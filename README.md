@@ -1608,6 +1608,16 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.5.6** · Dec 4, 2026
+- **The hub starts on Windows\*** ([issue #7](https://github.com/akienm/CC0AC-Weather/issues/7)).
+  The AcuRite Access hub needs a certificate, and the station made one by running the
+  `openssl` program, which Windows doesn't have. The hub stopped right at start, and
+  the station restarted about once a second, forever. The station now makes the
+  certificate itself, so nothing extra needs installing.
+- **A part that stops on an error no longer restarts the station every second.** The
+  boot loader read the station's exit as "settings saved, restart now". It now says
+  which part stopped and why, and waits 10 seconds before starting it again.
+
 **1.5.5** · Nov 24, 2026
 - **A Weather Underground import waits out WU's limit instead of stopping.** WU allows
   30 requests a minute; the import asked about 46 times a minute, and after some

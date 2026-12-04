@@ -363,9 +363,18 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         signal.signal(signal.SIGTERM, on_stop)
 
     source_threads = []
+    failed: list[str] = []
+
+    def run_source(source: Any) -> None:
+        try:
+            source.run(cfg, emit)
+        except BaseException:
+            log.exception("Source %s stopped on an error", source.NAME)
+            failed.append(source.NAME)
+
     for source in load_sources():
         if source.enabled(cfg):
-            thread = threading.Thread(target=source.run, args=(cfg, emit), daemon=True, name=source.NAME)
+            thread = threading.Thread(target=run_source, args=(source,), daemon=True, name=source.NAME)
             thread.start()
             source_threads.append(thread)
             log.info("Source on: %s", source.NAME)
@@ -380,6 +389,13 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         threading.Event().wait()
     for thread in source_threads:
         thread.join()
+    if failed:
+        # A clean exit tells the boot loader "settings saved, restart now": a source that
+        # fails at start then restarted the station every second, forever (issue #7).
+        # Exiting 1 gets "stopped (exit 1); starting it again in 10 s" and the error above.
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+        os._exit(1)
     # A source reading recordings ([capture] read) finishes; let the outputs drain.
     for _, todo in queues:
         while not todo.empty():

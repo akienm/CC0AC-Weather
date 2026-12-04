@@ -15,7 +15,6 @@ import configparser
 import json
 import logging
 import ssl
-import subprocess
 import sys
 import time
 import urllib.error
@@ -27,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from cc0ac import selfsigned
 from cc0ac.iolog import report
 from cc0ac.sources import Emit, Reading
 
@@ -229,11 +229,8 @@ def _hub_tls_context(cfg: configparser.ConfigParser) -> ssl.SSLContext:
     crt, key = cert_dir / "hub.crt", cert_dir / "hub.key"
     if not crt.exists() or not key.exists():
         log.info("Generating self-signed hub certificate in %s", cert_dir)
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
-             "-subj", "/CN=atlasapi.myacurite.com", "-keyout", str(key), "-out", str(crt)],
-            check=True, capture_output=True,
-        )
+        # No `openssl` program: Windows has none, and the hub source died there (issue #7).
+        selfsigned.write(crt, key, "atlasapi.myacurite.com")
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     # The Access speaks TLS 1.1; modern OpenSSL refuses that by default.
     ctx.minimum_version = ssl.TLSVersion.TLSv1
