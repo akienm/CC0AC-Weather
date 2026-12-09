@@ -269,6 +269,13 @@ If any of them fails, it switches back to the previous version, writes down why
 in `updates.log` (which the diagnostics bundle includes), and tries again at the
 next scheduled check.
 
+When the new version proves itself and it carries a changed boot loader (1.5.7
+did), the boot loader puts its new self in place and starts again, so the station
+restarts a **second** time, once, right after "is healthy" in `updates.log`
+("The boot loader itself was updated"). That's expected. How long after the first
+restart depends on how soon a sensor is heard again: under a minute on a radio,
+a few minutes on a hub.
+
 Rolling back is just switching the program folder back, because migrations only
 **add**, and only in ways the previous version doesn't mind. A migration that
 can't be made harmless is marked `NO_ROLLBACK`, and the boot loader won't roll
