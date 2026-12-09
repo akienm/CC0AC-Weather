@@ -702,7 +702,13 @@ def install(args: Any) -> Boot:
             "last_check": date.today().isoformat(), "installed": datetime.now().isoformat(timespec="seconds")}))
     boot = Boot(root)
     if boot.state["current"] and boot.version_dir().is_dir() and not args.source and not args.tag:
-        log.info("Already installed (%s); it keeps itself up to date", boot.state["current"])
+        # Running the installer again is asking for the newest version (issue #7): without
+        # this, a revision waited for the station's weekly day however often it was run.
+        log.info("Already installed (%s); looking for a newer version", boot.state["current"])
+        try:
+            log.info("%s", ask_for_update(boot, "all"))
+        except Exception as exc:   # no network, say: the installed version still stands
+            log.warning("Couldn't look for a newer version (%s); keeping %s", exc, boot.state["current"])
         tree = boot.version_dir()
     else:
         staging = root / "versions" / ".install.new"
@@ -809,6 +815,17 @@ def asked_by_hand(boot: Boot) -> str | None:
     return None
 
 
+def ask_for_update(boot: Boot, what: str) -> str:
+    """An update asked for by hand (`update`, or the installer run again). A running boot
+    loader owns state.json and the station, so it is asked to do the work; else it's done here
+    and the service takes the new version when it next starts."""
+    alive = boot.root / ALIVE
+    if alive.exists() and time.time() - alive.stat().st_mtime < 150:
+        (boot.root / ASKED).write_text(what)
+        return f"Asked the running boot loader to check; see {boot.root / 'updates.log'}"
+    return check_for_updates(boot, None, what)
+
+
 def _scheduled(boot: Boot, station: Station, what: str) -> None:
     try:
         log.info("Scheduled check (%s): %s", what, check_for_updates(boot, station, what))
@@ -872,14 +889,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "run":
         run(boot)
     elif args.cmd == "update":
-        what = "security" if args.security_only else "all"
-        alive = boot.root / ALIVE
-        if alive.exists() and time.time() - alive.stat().st_mtime < 150:
-            # The running boot loader owns state.json and the station, so it does the work.
-            (boot.root / ASKED).write_text(what)
-            print(f"Asked the running boot loader to check; see {root / 'updates.log'}")
-        else:
-            print(check_for_updates(boot, None, what))
+        print(ask_for_update(boot, "security" if args.security_only else "all"))
     elif args.cmd in ("backup", "disks"):
         said = upkeep(boot, args.cmd)
         if not said:

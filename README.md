@@ -164,7 +164,8 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 
 Every installer below sets up the same program and then hands it to a small
 boot loader that starts it and keeps it patched
-([UPDATES.md](UPDATES.md)). Each is safe to run again. When it finishes it
+([UPDATES.md](UPDATES.md)). Each is safe to run again, and running it again
+takes the newest version. When it finishes it
 prints an address: open it and answer the setup page.
 
 | Computer | Run this | Notes |
@@ -1607,6 +1608,14 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.5.7** · Dec 8, 2026
+- **Running the installer again takes the newest version** ([issue #7](https://github.com/akienm/CC0AC-Weather/issues/7)).
+  It used to say "Already installed" and stop, so a new version waited for the
+  station's weekly check however often the installer ran. Now it looks for a newer
+  version first: a running station is asked to take it (and tries it, rolling back if
+  it doesn't work); a stopped one takes it when it next starts. With no internet, the
+  installed version stays.
 
 **1.5.6** · Dec 4, 2026
 - **The hub starts on Windows\*** ([issue #7](https://github.com/akienm/CC0AC-Weather/issues/7)).

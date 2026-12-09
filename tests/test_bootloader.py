@@ -152,6 +152,35 @@ class Install(unittest.TestCase):
                          (first.state["weekday"], first.state["jitter_min"]))
         self.assertFalse((self.home / "m2").exists())
 
+    def test_installing_again_takes_a_newer_version(self):
+        # Issue #7, 2026-12-08: a Windows station ran the installer again for 1.5.6 and was told
+        # "Already installed (1.5.5)"; a revision waited for its weekly day however often it ran.
+        release(self.releases, "v1.2.0", "1.2.0/1")
+        self.install()
+        release(self.releases, "v1.2.1", "1.2.1/1", migrations={"0002_marker.py": MARKER.format(name="m2")})
+        again = self.install(tag=None)
+        self.assertEqual((again.state["current"], again.state["previous"]), ("1.2.1", "1.2.0"))
+        self.assertTrue(again.state["trial"])                    # proved when the service next starts
+        self.assertTrue((self.home / "m2").exists())
+        self.assertEqual((self.root / "bootloader.py").read_bytes(),
+                         (self.root / "versions" / "1.2.1" / "updates" / "bootloader.py").read_bytes())
+
+    def test_installing_again_asks_a_running_boot_loader_to_update(self):
+        release(self.releases, "v1.2.0", "1.2.0/1")
+        self.install()
+        release(self.releases, "v1.2.1", "1.2.1/1")
+        (self.root / bl.ALIVE).write_text("1")                   # `run` owns the station: it does the work
+        again = self.install(tag=None)
+        self.assertEqual(again.state["current"], "1.2.0")
+        self.assertEqual((self.root / bl.ASKED).read_text(), "all")
+
+    def test_installing_again_with_no_way_to_the_releases_keeps_what_is_there(self):
+        release(self.releases, "v1.2.0", "1.2.0/1")
+        self.install()
+        shutil.rmtree(self.releases)
+        again = self.install(tag=None)
+        self.assertEqual(again.state["current"], "1.2.0")
+
     def test_installing_again_with_a_new_hub_port_runs_the_hub_steps_again(self):
         # 2026-11-16: akientiny was installed without a hub, then again with --hub-network
         # enx40ae306d0c58, and 0003 was skipped as already run: the hub got no network.
