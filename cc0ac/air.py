@@ -338,44 +338,57 @@ def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str 
     out: dict[str, Any] = {"source": "Open-Meteo (CAMS model)", "errors": {}}
     sources = pollen_sources(lat, lon, google_key, zip_code)
     pollen_due = 0.0
-    while True:
-        wait = EVERY_S
-        pollen_due = keep_history(db_path, lat, lon, contact, zip_code, pollen_due, time.time())
-        try:
-            out.update(fetch(lat, lon, contact))
-            out["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            out["errors"].pop("air", None)
-            iolog.report("open-meteo-air", True, "air quality fetched")
-        except Exception as exc:
-            # Loud in the log, named on the page; the last good copy stays.
-            log.warning("Air quality fetch failed: %s", exc)
-            iolog.report("open-meteo-air", False, f"air: {exc}")
-            out["errors"]["air"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: {exc}"
-            wait = RETRY_S
-        if sources:
-            failed = []
-            for name, get in sources:     # the first that answers
-                try:
-                    forecast = get()
-                    if not forecast["days"]:
-                        raise ValueError("no days in its answer")
-                    out["pollen_forecast"] = {**forecast, "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-                    try:
-                        keep_pollen(db_path, forecast)
-                    except Exception as exc:     # the card still shows it; only the history missed a day
-                        log.warning("Pollen history not stored: %s", exc)
-                    iolog.report(name, True, "pollen fetched")
-                    break
-                except Exception as exc:
-                    said = _redact(str(exc), google_key)
-                    log.warning("Pollen from %s failed: %s", name, said)
-                    iolog.report(name, False, f"pollen: {said}")
-                    failed.append(f"{name}: {said}")
-            if len(failed) < len(sources):
-                out["errors"].pop("pollen", None)    # one that failed before the next answered is in the log
-            else:
-                out["errors"]["pollen"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: " + "; ".join(failed)
-                wait = RETRY_S
+    air_at = pollen_at = 0.0     # when each is next fetched: a pollen site that's down for days
+    while True:                  # is retried on its own, without the air quality fetched every 5 min
+        now = time.time()
+        if now >= air_at:       # the history too: its air hours come from the same service
+            pollen_due = keep_history(db_path, lat, lon, contact, zip_code, pollen_due, now)
+            air_at = now + fetch_air(out, lat, lon, contact)
+        if sources and now >= pollen_at:
+            pollen_at = now + fetch_pollen(out, sources, google_key, db_path)
         out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         write(write_path, out)
-        time.sleep(wait)
+        time.sleep(max(1.0, min([air_at] + ([pollen_at] if sources else [])) - time.time()))
+
+
+def fetch_air(out: dict, lat: float, lon: float, contact: str) -> float:
+    """The air quality into `out`; seconds until the next fetch."""
+    try:
+        out.update(fetch(lat, lon, contact))
+        out["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        out["errors"].pop("air", None)
+        iolog.report("open-meteo-air", True, "air quality fetched")
+        return EVERY_S
+    except Exception as exc:
+        # Loud in the log, named on the page; the last good copy stays.
+        log.warning("Air quality fetch failed: %s", exc)
+        iolog.report("open-meteo-air", False, f"air: {exc}")
+        out["errors"]["air"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: {exc}"
+        return RETRY_S
+
+
+def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None) -> float:
+    """The pollen forecast into `out` from the first source that answers; seconds until the next fetch."""
+    failed = []
+    for name, get in sources:     # the first that answers
+        try:
+            forecast = get()
+            if not forecast["days"]:
+                raise ValueError("no days in its answer")
+            out["pollen_forecast"] = {**forecast, "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            try:
+                keep_pollen(db_path, forecast)
+            except Exception as exc:     # the card still shows it; only the history missed a day
+                log.warning("Pollen history not stored: %s", exc)
+            iolog.report(name, True, "pollen fetched")
+            break
+        except Exception as exc:
+            said = _redact(str(exc), google_key)
+            log.warning("Pollen from %s failed: %s", name, said)
+            iolog.report(name, False, f"pollen: {said}")
+            failed.append(f"{name}: {said}")
+    if len(failed) < len(sources):
+        out["errors"].pop("pollen", None)    # one that failed before the next answered is in the log
+        return EVERY_S
+    out["errors"]["pollen"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: " + "; ".join(failed)
+    return RETRY_S

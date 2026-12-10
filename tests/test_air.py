@@ -142,6 +142,20 @@ class Stop(Exception):
     pass
 
 
+class Clock:
+    """time.time and time.sleep for run(): a sleep moves the clock on, so each pass is when it would be."""
+    def __init__(self, then=None):
+        self.now, self.then = 1_800_000_000.0, then
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += s
+        if self.then:
+            self.then(s)
+
+
 class Running(unittest.TestCase):
     def run_twice(self, results):
         """run() with fetch answering `results` in turn; returns air.json after each pass."""
@@ -155,8 +169,10 @@ class Running(unittest.TestCase):
                 self.assertTrue(js.startswith("window.ACURITE_AIR = "))
                 if len(seen) == len(results):
                     raise Stop
+            clock = Clock(after_pass)
             with mock.patch.object(air, "fetch", side_effect=results), \
-                 mock.patch.object(air.time, "sleep", side_effect=after_pass), \
+                 mock.patch.object(air.time, "time", side_effect=clock.time), \
+                 mock.patch.object(air.time, "sleep", side_effect=clock.sleep), \
                  mock.patch.object(air.iolog, "report"):
                 with self.assertRaises(Stop):
                     air.run(32.77, -108.28, "test", path)

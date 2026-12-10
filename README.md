@@ -1609,6 +1609,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.5.8** · Dec 10, 2026
+- **A diagnostics file leaves out the station's name.** Every alert starts with the
+  station's name, and the file keeps a log of the alerts sent, so a station named by
+  its street address put that address in the file. It's now replaced with `****`,
+  like the sensor names.
+- **When the pollen site is down, the air quality is still fetched once an hour.**
+  pollen.com sometimes stops answering for a day or more. The station retried
+  every 5 minutes, as it should, but fetched the air quality from Open-Meteo every
+  5 minutes along with it. Now only the pollen is retried, and the last forecast
+  keeps showing until pollen.com answers again.
+
 **1.5.7** · Dec 8, 2026
 - **Running the installer again takes the newest version** ([issue #7](https://github.com/akienm/CC0AC-Weather/issues/7)).
   It used to say "Already installed" and stop, so a new version waited for the

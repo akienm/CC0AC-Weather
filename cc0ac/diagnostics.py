@@ -6,7 +6,7 @@ lines of the last few days, what was sent to other services and their answers,
 the service's log, the radio and console settings, the sensor IDs, the
 versions, the alert rules, and when each alert and dashboard banner came and went
 (not their words). Passwords, station keys and IDs, MACs, public IP addresses,
-positions and sensor names are replaced with ****. Location, alert addresses and
+positions, sensor names and the station's name are replaced with ****. Location, alert addresses and
 everything else in config.ini are left out. In Docker, where there is no
 journal, the station keeps its own log for this (station.log beside config.ini,
 2 MB at most, and one older file).
@@ -188,6 +188,11 @@ def bundle(cfg: configparser.ConfigParser, out_dir: Path | None = None) -> Path:
     out_dir = out_dir or Path.home()
     path = out_dir / f"cc0ac-diagnostics-{datetime.now():%Y%m%d-%H%M}.tar.gz"
     names = [t for sid, t in sensor_config.titles(cfg).items() if t != sid]
+    # The station's own name heads every alert, so it's in the email and ntfy logs, and
+    # people name a station by its street address (a station's file, 2026-12-09).
+    station_name = cfg.get("station", "name", fallback="").strip()
+    if len(station_name) >= 4 and station_name not in ("CC0AC Weather", "Weather station"):
+        names.append(station_name)
     # Station IDs, keys and the like, wherever they turn up (a CWOP answer names its station).
     # The values themselves, a file: reference followed, so a secret that turns up in a log is caught.
     names += [v.strip() for s in cfg.sections() if s != "sensors"

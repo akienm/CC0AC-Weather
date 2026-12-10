@@ -111,6 +111,20 @@ class Stop(Exception):
     pass
 
 
+class Clock:
+    """time.time and time.sleep for run(): a sleep moves the clock on, so each pass is when it would be."""
+    def __init__(self, then=None):
+        self.now, self.then = 1_800_000_000.0, then
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += s
+        if self.then:
+            self.then(s)
+
+
 class Running(unittest.TestCase):
     """run() with a database: the first round backfills, the next asks for a day."""
 
@@ -131,19 +145,21 @@ class Running(unittest.TestCase):
                 passes.append(1)
                 if len(passes) == 2:
                     raise Stop
+            clock = Clock(after_pass)
             with mock.patch.object(air, "fetch", return_value=air.parse({"current": {"us_aqi": 30}})), \
                  mock.patch.object(air, "fetch_history", side_effect=history), \
                  mock.patch.object(air, "fetch_pollen_com", return_value=forecast), \
                  mock.patch.object(air, "fetch_pollen_com_history",
                                    return_value=[{"day": "2026-11-01", "index": 5.0, "types": []}]) as backfill, \
-                 mock.patch.object(air.time, "sleep", side_effect=after_pass), \
+                 mock.patch.object(air.time, "time", side_effect=clock.time), \
+                 mock.patch.object(air.time, "sleep", side_effect=clock.sleep), \
                  mock.patch.object(air.iolog, "report"):
                 with self.assertRaises(Stop):
                     air.run(32.77, -108.28, "test", path, zip_code="88061", db_path=db)
             self.assertEqual(asked, [air.BACKFILL_DAYS, 1])
             self.assertEqual(backfill.call_count, 1)        # once a day, not every hour
             con = sqlite3.connect(db)
-            self.assertEqual(con.execute("SELECT count(*) FROM air_hours").fetchone()[0], 3)
+            self.assertEqual(con.execute("SELECT count(*) FROM air_hours").fetchone()[0], 4)   # 3, then the next hour
             self.assertEqual(con.execute("SELECT day FROM pollen_days ORDER BY day").fetchall(),
                              [("2026-11-01",), ("2026-11-15",)])
             con.close()
