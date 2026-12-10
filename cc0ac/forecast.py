@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog
+from cc0ac import iolog, pace
 from cc0ac.config import station_settings
 from cc0ac.fsutil import write_atomic
 from cc0ac.sources import online
@@ -32,7 +32,13 @@ NWS_API = "https://api.weather.gov"
 
 DEFAULT_CONTACT = "github.com/akienm/CC0AC-Weather"
 
+# Each is a default: [forecast] forecast_every, observation_every and alerts_every
+# change it, never below its floor (pace.py).
 FORECAST_EVERY_S = 3600      # the Weather Service reissues forecasts about hourly
+FORECAST_FLOOR_S = 900
+OBSERVATION_FLOOR_S = 600
+ALERTS_FLOOR_S = 120
+ALERTS_SLOW_S = 1800         # slower than this, the log says what it costs
 
 OBSERVATION_EVERY_S = 1200   # airports report hourly, some more often
 
@@ -114,21 +120,28 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         return
     lat, lon = station["latitude"], station["longitude"]
     contact = cfg.get("forecast", "contact", fallback=DEFAULT_CONTACT).strip() or DEFAULT_CONTACT
+    every = {"point": POINT_EVERY_S,
+             "forecast": pace.every(cfg, "forecast", "forecast_every", FORECAST_EVERY_S, FORECAST_FLOOR_S),
+             "observation": pace.every(cfg, "forecast", "observation_every", OBSERVATION_EVERY_S, OBSERVATION_FLOOR_S),
+             "alerts": pace.every(cfg, "forecast", "alerts_every", ALERTS_EVERY_S, ALERTS_FLOOR_S)}
     if online.choose(cfg, "forecast", lat, lon) == "open-meteo":
-        run_open_meteo_forecast(lat, lon, contact, write_path)
+        run_open_meteo_forecast(lat, lon, contact, write_path, every["forecast"])
         return
+    if every["alerts"] > ALERTS_SLOW_S:
+        log.warning("[forecast] alerts_every = %s: a tornado or flood warning can reach the page up to %s late",
+                    pace.say(every["alerts"]), pace.say(every["alerts"]))
     out: dict[str, Any] = {"source": "National Weather Service", "errors": {}}
     due = {"point": 0.0, "forecast": 0.0, "observation": 0.0, "alerts": 0.0}
     point: dict | None = None
     stations: list | None = None
 
-    def fetch(part: str, every: float, work: Callable[[], None]) -> bool:
+    def fetch(part: str, work: Callable[[], None]) -> bool:
         if time.time() < due[part]:
             return False
         try:
             work()
             out["errors"].pop(part, None)
-            due[part] = time.time() + every
+            due[part] = time.time() + every[part]
             iolog.report("weather-service", True, f"{part} fetched")
         except Exception as exc:
             # Loud in the log, and named on the page; the last good copy stays.
@@ -143,7 +156,7 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
             nonlocal point, stations
             point = _nws_get(f"{NWS_API}/points/{lat:.4f},{lon:.4f}", contact)["properties"]
             stations = _nws_get(point["observationStations"], contact)["features"]
-        changed = fetch("point", POINT_EVERY_S, get_point)
+        changed = fetch("point", get_point)
         if point:
             def get_forecast() -> None:
                 assert point is not None   # fetched first
@@ -156,9 +169,9 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
                 out["observation"] = _observation(nearest, doc, lat, lon)
             def get_alerts() -> None:
                 out["alerts"] = _alerts(_nws_get(f"{NWS_API}/alerts/active?point={lat:.4f},{lon:.4f}", contact))
-            changed |= fetch("forecast", FORECAST_EVERY_S, get_forecast)
-            changed |= fetch("observation", OBSERVATION_EVERY_S, get_observation)
-            changed |= fetch("alerts", ALERTS_EVERY_S, get_alerts)
+            changed |= fetch("forecast", get_forecast)
+            changed |= fetch("observation", get_observation)
+            changed |= fetch("alerts", get_alerts)
         if changed:
             out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             body = json.dumps(out, indent=2)
@@ -167,7 +180,8 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         time.sleep(60)
 
 
-def run_open_meteo_forecast(lat: float, lon: float, contact: str, write_path: Path) -> None:
+def run_open_meteo_forecast(lat: float, lon: float, contact: str, write_path: Path,
+                            every: float = FORECAST_EVERY_S) -> None:
     """Outside the US ([forecast] source = auto there, or open-meteo): the hourly and
     7-day cards from Open-Meteo. It has no alerts and no airport sky."""
     out: dict[str, Any] = {"source": "Open-Meteo", "errors": {}}
@@ -175,7 +189,7 @@ def run_open_meteo_forecast(lat: float, lon: float, contact: str, write_path: Pa
         try:
             out.update(online.open_meteo_forecast(lat, lon, contact))
             out["errors"].pop("forecast", None)
-            wait = FORECAST_EVERY_S
+            wait = every
             iolog.report("open-meteo", True, "forecast fetched")
         except Exception as exc:
             log.warning("Open-Meteo forecast fetch failed: %s", exc)

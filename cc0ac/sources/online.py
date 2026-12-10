@@ -33,6 +33,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from cc0ac import pace
 from cc0ac.sources import Emit, Reading, derive
 
 log = logging.getLogger("acurite")
@@ -43,6 +44,8 @@ OPEN_METEO_API = "https://api.open-meteo.com/v1/forecast"
 DEFAULT_CONTACT = "github.com/akienm/CC0AC-Weather"
 NWS_EVERY_S = 1200          # airports report hourly, some more often
 OPEN_METEO_EVERY_S = 900    # Open-Meteo's current conditions are 15-minute steps
+NWS_FLOOR_S = 600           # [online] every changes either, never below its floor (pace.py)
+OPEN_METEO_FLOOR_S = 900
 RETRY_S = 300
 STALE_OBSERVATION_S = 3 * 3600   # an older one means the station has stopped; try the next
 STATIONS_TRIED = 6     # small airports often report no temperature at all
@@ -214,10 +217,12 @@ def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
     contact = _contact(cfg)
     source = choose(cfg, "online", lat, lon)
     log.info("online: readings from %s", "the Weather Service" if source == "nws" else "Open-Meteo")
+    every = (pace.every(cfg, "online", "every", NWS_EVERY_S, NWS_FLOOR_S) if source == "nws"
+             else pace.every(cfg, "online", "every", OPEN_METEO_EVERY_S, OPEN_METEO_FLOOR_S))
     last = None
     stations: list = []
     while True:
-        wait = NWS_EVERY_S if source == "nws" else OPEN_METEO_EVERY_S
+        wait = every
         try:
             if source == "nws":
                 if not stations:

@@ -1440,6 +1440,26 @@ The dashboard and charts, with the readings they show, are open to anyone who
 can reach the computer; the settings page, `/mcp` and the raw files (the database,
 `history.csv`) answer only your own network.
 
+### How often it asks
+
+Each service on the internet is asked at a pace that suits it. A setting in
+config.ini (the settings page, `/config`) changes it: `6h`, `30m`, `90s`, `2d`, or
+a bare number of minutes. Slower is always allowed. Faster than the floor is used at
+the floor, and the log says so: the free services ask callers not to hammer them.
+
+| What | Setting | Default | Floor |
+|---|---|---|---|
+| Forecast | `[forecast] forecast_every` | 1h | 15m |
+| Airport visibility and clouds | `[forecast] observation_every` | 20m | 10m |
+| Weather alerts | `[forecast] alerts_every` | 10m | 2m |
+| Readings from the internet | `[online] every` | 20m (Weather Service), 15m (Open-Meteo) | 10m, 15m |
+| Air quality | `[air] every` | 1h | 1h |
+| Pollen | `[air] pollen_every` | 6h (Google), 1h (pollen.com) | 1h |
+
+A fetch that fails is tried again in 5 minutes whatever the setting. Slowing the
+alerts saves little and costs a lot: past 30 minutes, the log says how late a
+tornado or flood warning could reach the page.
+
 ## Seeing it from outside your house
 
 At first the dashboard only works at home, on your own Wi-Fi. Two ways to see
@@ -1609,7 +1629,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
-**1.5.8** · Dec 10, 2026
+**1.5.9** · Dec 9, 2026
+- **How often the station asks each service on the internet is a setting.**
+  `forecast_every`, `observation_every` and `alerts_every` under `[forecast]`,
+  `every` under `[online]`, `every` and `pollen_every` under `[air]`; written `6h`,
+  `30m` and the like. Each has a floor it won't go below. Nothing changes for a
+  station that doesn't set them. The table is under
+  [How often it asks](#how-often-it-asks).
+- **Google's pollen is asked every 6 hours, not every hour.** Its forecast is
+  daily, and each call counts against the keeper's own key: about 125 calls a
+  month now, against Google's free allowance. pollen.com is still asked hourly.
+
+**1.5.8** · Dec 9, 2026
 - **A diagnostics file leaves out the station's name.** Every alert starts with the
   station's name, and the file keeps a log of the alerts sent, so a station named by
   its street address put that address in the file. It's now replaced with `****`,

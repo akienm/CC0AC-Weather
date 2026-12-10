@@ -364,6 +364,12 @@ source = auto
 ; them (sent in the User-Agent). A website or an email address.
 contact = github.com/akienm/CC0AC-Weather
 
+; How often to ask (6h, 30m, 90s, 2d; a bare number is minutes). Slower is
+; always allowed; faster than the floor in brackets is used at the floor.
+; forecast_every = 1h        [15m]
+; observation_every = 20m    [10m]  the airport's visibility and clouds
+; alerts_every = 10m         [2m]   slower means a warning reaches the page later
+
 [air]
 ; Air quality from Open-Meteo (air-quality-api.open-meteo.com; free, no key,
 ; worldwide) for [station] latitude and longitude: the US Air Quality Index and
@@ -385,6 +391,12 @@ enabled = false
 ; Free and no key, but its API is the one its own page uses, not a published
 ; one, so it may stop working without notice.
 ; pollen_zip = 12345
+;
+; How often to ask (6h, 30m, 2d; a bare number is minutes), never faster than 1h:
+; every = 1h          the air quality; the model is hourly
+; pollen_every = 6h   the pollen; by default 6h from Google (a daily forecast,
+;                     and each call counts against your key's free allowance),
+;                     1h from pollen.com
 
 [climate]
 ; Records (hottest, coldest, highest gust, wettest day; for the day, month, year
@@ -413,6 +425,9 @@ cooling_base_f = 65
 ; (its ID is open-meteo, or nws- and the station, e.g. nws-kbjc).
 enabled = false
 source = auto
+; How often to ask: by default 20m from the Weather Service (at least 10m),
+; 15m from Open-Meteo (at least 15m).
+; every = 30m
 
 [alerts]
 ; A message when readings stop, and another when they come back. Checked every

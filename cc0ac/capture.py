@@ -79,7 +79,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air
+from cc0ac import air, pace
 from cc0ac.recorder import (
     Recorder,
 )
@@ -319,8 +319,11 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         at = station_settings(cfg)
         if at:
             contact = cfg.get("forecast", "contact", fallback="").strip() or "github.com/akienm/CC0AC-Weather"
+            asked = cfg.get("air", "pollen_every", fallback="").strip()
             pollen = {"google_key": cfg.get("air", "google_api_key", fallback="").strip(),
-                      "zip_code": cfg.get("air", "pollen_zip", fallback="").strip(), "db_path": db_path}
+                      "zip_code": cfg.get("air", "pollen_zip", fallback="").strip(), "db_path": db_path,
+                      "every": pace.every(cfg, "air", "every", air.EVERY_S, air.EVERY_S),
+                      "pollen_every": pace.every(cfg, "air", "pollen_every", 0, air.POLLEN_FLOOR_S) if asked else None}
             threading.Thread(target=air.run, args=(at["latitude"], at["longitude"], contact, write_path), kwargs=pollen,
                              daemon=True, name="air").start()
         else:

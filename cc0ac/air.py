@@ -47,8 +47,11 @@ from cc0ac.fsutil import write_atomic
 log = logging.getLogger("acurite")
 
 AIR_API = "https://air-quality-api.open-meteo.com/v1/air-quality"
-EVERY_S = 3600
+EVERY_S = 3600             # [air] every: the model is hourly, so never faster
 RETRY_S = 300
+POLLEN_EVERY_S = {"google-pollen": 6 * 3600,   # [air] pollen_every: a daily forecast, and calls count against a key
+                  "pollen-com": 3600}
+POLLEN_FLOOR_S = 3600
 
 POLLUTANTS = ["us_aqi", "us_aqi_pm2_5", "us_aqi_pm10", "us_aqi_ozone", "us_aqi_nitrogen_dioxide",
               "pm2_5", "pm10", "ozone", "nitrogen_dioxide", "dust", "uv_index"]
@@ -332,7 +335,7 @@ def keep_pollen(db_path: Path | None, forecast: dict) -> None:
 
 
 def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str = "", zip_code: str = "",
-        db_path: Path | None = None) -> None:
+        db_path: Path | None = None, every: float = EVERY_S, pollen_every: float | None = None) -> None:
     """Forever: air.json every hour, the last good copy of each part kept through a failed fetch,
     and (given db_path) the history the charts draw from."""
     out: dict[str, Any] = {"source": "Open-Meteo (CAMS model)", "errors": {}}
@@ -343,22 +346,22 @@ def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str 
         now = time.time()
         if now >= air_at:       # the history too: its air hours come from the same service
             pollen_due = keep_history(db_path, lat, lon, contact, zip_code, pollen_due, now)
-            air_at = now + fetch_air(out, lat, lon, contact)
+            air_at = now + fetch_air(out, lat, lon, contact, every)
         if sources and now >= pollen_at:
-            pollen_at = now + fetch_pollen(out, sources, google_key, db_path)
+            pollen_at = now + fetch_pollen(out, sources, google_key, db_path, pollen_every)
         out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         write(write_path, out)
         time.sleep(max(1.0, min([air_at] + ([pollen_at] if sources else [])) - time.time()))
 
 
-def fetch_air(out: dict, lat: float, lon: float, contact: str) -> float:
+def fetch_air(out: dict, lat: float, lon: float, contact: str, every: float = EVERY_S) -> float:
     """The air quality into `out`; seconds until the next fetch."""
     try:
         out.update(fetch(lat, lon, contact))
         out["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         out["errors"].pop("air", None)
         iolog.report("open-meteo-air", True, "air quality fetched")
-        return EVERY_S
+        return every
     except Exception as exc:
         # Loud in the log, named on the page; the last good copy stays.
         log.warning("Air quality fetch failed: %s", exc)
@@ -367,9 +370,12 @@ def fetch_air(out: dict, lat: float, lon: float, contact: str) -> float:
         return RETRY_S
 
 
-def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None) -> float:
-    """The pollen forecast into `out` from the first source that answers; seconds until the next fetch."""
+def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None,
+                 every: float | None = None) -> float:
+    """The pollen forecast into `out` from the first source that answers; seconds until the next fetch:
+    `every` if set, else the pace of the source that answered."""
     failed = []
+    answered = ""
     for name, get in sources:     # the first that answers
         try:
             forecast = get()
@@ -381,6 +387,7 @@ def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None
             except Exception as exc:     # the card still shows it; only the history missed a day
                 log.warning("Pollen history not stored: %s", exc)
             iolog.report(name, True, "pollen fetched")
+            answered = name
             break
         except Exception as exc:
             said = _redact(str(exc), google_key)
@@ -389,6 +396,6 @@ def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None
             failed.append(f"{name}: {said}")
     if len(failed) < len(sources):
         out["errors"].pop("pollen", None)    # one that failed before the next answered is in the log
-        return EVERY_S
+        return every or POLLEN_EVERY_S.get(answered, EVERY_S)
     out["errors"]["pollen"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: " + "; ".join(failed)
     return RETRY_S
