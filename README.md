@@ -1664,8 +1664,9 @@ tested part ran on.
 - **The Kindle screen shows the forecast fit to here.\*** Its highs and lows take the
   same correction as the dashboard's 7-day list, the footer says
   `Highs/lows fit to here` when one has changed a number, and Today says `5° cooler`
-  or `as yesterday` beside its name. Run under Lua 5.1 with the station's forecast
-  file; not yet on a Kindle. To have it, copy the new `weather.lua` over the old one.
+  or `as yesterday` beside its name. Runs on a Kindle 8th gen; the corrected numbers
+  were drawn only on a computer so far, as the station has yet to learn any. To have
+  it, copy the new `weather.lua` over the old one.
 
 **1.6.1** · Dec 11, 2026
 - **A forecast is only credited with what was still ahead of it.** 1.6.0 kept a
