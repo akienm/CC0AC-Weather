@@ -370,6 +370,12 @@ contact = github.com/akienm/CC0AC-Weather
 ; observation_every = 20m    [10m]  the airport's visibility and clouds
 ; alerts_every = 10m         [2m]   slower means a warning reaches the page later
 
+; The station keeps each forecast's numbers and corrects the 7-day highs and
+; lows by how the forecast has done here (README: How the forecast has done
+; here). It compares the outdoor sensor with a wind reading; to choose another,
+; give its id.
+; compare_sensor = 00000505
+
 [air]
 ; Air quality from Open-Meteo (air-quality-api.open-meteo.com; free, no key,
 ; worldwide) for [station] latitude and longitude: the US Air Quality Index and

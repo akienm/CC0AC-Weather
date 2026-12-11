@@ -5,16 +5,17 @@ from __future__ import annotations
 import configparser
 import json
 import logging
+import sqlite3
 import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog, pace
-from cc0ac.config import station_settings
+from cc0ac import forecast_check, iolog, pace
+from cc0ac.config import database_path, sensor_map, station_settings
 from cc0ac.fsutil import write_atomic
 from cc0ac.sources import online
 
@@ -120,8 +121,8 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         return
     lat, lon = station["latitude"], station["longitude"]
     contact = cfg.get("forecast", "contact", fallback=DEFAULT_CONTACT).strip() or DEFAULT_CONTACT
-    every = {"point": POINT_EVERY_S,
-             "forecast": pace.every(cfg, "forecast", "forecast_every", FORECAST_EVERY_S, FORECAST_FLOOR_S),
+    forecast_every = pace.every(cfg, "forecast", "forecast_every", FORECAST_EVERY_S, FORECAST_FLOOR_S)
+    every = {"point": POINT_EVERY_S, "forecast": forecast_every, "grid": forecast_every,
              "observation": pace.every(cfg, "forecast", "observation_every", OBSERVATION_EVERY_S, OBSERVATION_FLOOR_S),
              "alerts": pace.every(cfg, "forecast", "alerts_every", ALERTS_EVERY_S, ALERTS_FLOOR_S)}
     if online.choose(cfg, "forecast", lat, lon) == "open-meteo":
@@ -131,7 +132,22 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         log.warning("[forecast] alerts_every = %s: a tornado or flood warning can reach the page up to %s late",
                     pace.say(every["alerts"]), pace.say(every["alerts"]))
     out: dict[str, Any] = {"source": "National Weather Service", "errors": {}}
-    due = {"point": 0.0, "forecast": 0.0, "observation": 0.0, "alerts": 0.0}
+    due = {"point": 0.0, "forecast": 0.0, "grid": 0.0, "observation": 0.0, "alerts": 0.0}
+    db_path = database_path(cfg) if cfg.has_option("device", "write_path") else None
+
+    def kept(work: Callable[[sqlite3.Connection], Any]) -> Any:
+        """The forecast and the sky into weather.db; a failure there is logged and never stops forecast.json."""
+        if db_path is None:
+            return None
+        try:
+            con = sqlite3.connect(db_path, timeout=30)
+            try:
+                return work(con)
+            finally:
+                con.close()
+        except Exception as exc:
+            log.warning("Forecast record not kept: %s", exc)
+            return None
     point: dict | None = None
     stations: list | None = None
 
@@ -167,9 +183,20 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
                 nearest = stations[0]
                 doc = _nws_get(f"{NWS_API}/stations/{nearest['properties']['stationIdentifier']}/observations/latest", contact)
                 out["observation"] = _observation(nearest, doc, lat, lon)
+                kept(lambda con: forecast_check.keep_sky(con, out["observation"]))
+            def get_grid() -> None:
+                assert point is not None   # fetched first
+                props = _nws_get(point["forecastGridData"], contact)["properties"]
+                new = kept(lambda con: forecast_check.keep_grid(con, props))
+                if new or out.get("local", {}).get("today") != date.today().isoformat():
+                    # Worked out only when there's a new grid: that's when there's anything new to correct.
+                    found = kept(lambda con: forecast_check.local(con, cfg, date.today(), sensor_map(cfg)))
+                    if found is not None:
+                        out["local"] = found
             def get_alerts() -> None:
                 out["alerts"] = _alerts(_nws_get(f"{NWS_API}/alerts/active?point={lat:.4f},{lon:.4f}", contact))
             changed |= fetch("forecast", get_forecast)
+            changed |= fetch("grid", get_grid)
             changed |= fetch("observation", get_observation)
             changed |= fetch("alerts", get_alerts)
         if changed:

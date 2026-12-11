@@ -599,6 +599,34 @@ the Sun & moon card; and a banner while any alert is active. Forecasts refresh
 hourly, the airport every 20 minutes, alerts every 10. A failed fetch keeps
 the last good copy and says so on the page.
 
+### How the forecast has done here
+
+With the Weather Service forecast on, the station keeps the forecast's numbers
+for each of the next 7 days, every time a new one is issued: high, low, rain
+chance and amount, wind, gusts, and cloud cover by day and by night (percent of
+sky, as the Weather Service's own grid gives it). It keeps the nearest airport's
+cloud cover beside them, the thickest layer as a percent (few 19, scattered 44,
+broken 75, overcast 100). Airport sensors see cloud only below 12,000 feet. All
+of it goes in `weather.db` (`forecast_days`, `sky_obs`); the words of the
+forecast are not kept.
+
+Each finished day is then set against what the station measured, and the
+7-day list uses what it learns:
+
+- **The highs and lows are corrected** by how far the forecast has missed here,
+  for each day ahead: `58° / 27° (NWS 56°/31°)`. The days just gone count most,
+  halving each week, and the same weeks in other years count too. A new station
+  has nothing to go on and shows the forecast as it is; a correction grows as the
+  days do, and never passes 8°. Worked out only when a new forecast arrives.
+- **Today says how it compares with yesterday**: `5° cooler than yesterday`, or
+  `about the same as yesterday` within 2°F. Forecast against forecast, so a cold
+  morning doesn't decide it.
+- **A day's detail says how often it has rained here after that chance**, once
+  there are 5 days to go on: `after a 20–40% chance, it rained on 1 of 6 days`.
+
+The station's outdoor sensor with a wind reading is the one compared. To choose
+another, set `[forecast] compare_sensor` to its id.
+
 ### Charts
 
 `📈 Charts` on the dashboard opens `charts.html`: every reading from
@@ -1449,7 +1477,7 @@ the floor, and the log says so: the free services ask callers not to hammer them
 
 | What | Setting | Default | Floor |
 |---|---|---|---|
-| Forecast | `[forecast] forecast_every` | 1h | 15m |
+| Forecast (the words, and the numbers kept) | `[forecast] forecast_every` | 1h | 15m |
 | Airport visibility and clouds | `[forecast] observation_every` | 20m | 10m |
 | Weather alerts | `[forecast] alerts_every` | 10m | 2m |
 | Readings from the internet | `[online] every` | 20m (Weather Service), 15m (Open-Meteo) | 10m, 15m |
@@ -1564,6 +1592,7 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/store.py` | The database: storing readings, daily summaries, the history and summary queries behind the charts |
 | `cc0ac/config.py` | Reading and saving `config.ini`, and the options the pages and daemon share |
 | `cc0ac/forecast.py` | The National Weather Service (or Open-Meteo) forecast, observation and alerts |
+| `cc0ac/forecast_check.py` | Keeps the forecast's numbers and the airport's sky; how the forecast has done here |
 | `cc0ac/status.py` | `/status.json`: uptime, history depth, each receiver and service |
 | `cc0ac/web.py` | The web server: pages, data files, `/config.cgi`, `/status`, `/history.json` |
 | `cc0ac/fsutil.py` | Small file helpers (atomic writes) |
@@ -1628,6 +1657,15 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.6.0** · Dec 11, 2026
+- **The station keeps the forecast and learns how it does here.** Each new
+  Weather Service forecast's numbers for the next 7 days are kept, with the
+  airport's cloud cover. The 7-day list corrects the highs and lows by how far the
+  forecast has missed at this station (`58° / 27° (NWS 56°/31°)`), says how today
+  compares with yesterday, and says how often it has rained here after a given
+  chance. Zero to start; it learns as the days go by. See
+  [How the forecast has done here](#how-the-forecast-has-done-here).
 
 **1.5.9** · Dec 9, 2026
 - **How often the station asks each service on the internet is a setting.**

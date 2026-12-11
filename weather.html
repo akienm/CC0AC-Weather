@@ -247,6 +247,32 @@ function hourlyCard(fc, moonEmoji) {
   </div>`;
 }
 
+// forecast.json "local" (forecast_check.py): how the forecast has done at this station.
+const ABOUT_THE_SAME_F = 2;
+function localDay(fc, key) {
+  const loc = fc.local;
+  if (!loc || !loc.today) return null;
+  const [y, m, d] = loc.today.split('-').map(Number);
+  return { loc, lead: Math.round((new Date(key) - new Date(y, m - 1, d)) / 86400000) };
+}
+// The correction for `name` (high, low) `lead` days ahead, in °F; 0 when there's nothing to go on.
+function correction(loc, name, lead) {
+  const c = loc.corrections && loc.corrections[name] && loc.corrections[name][lead];
+  return c && c.days ? c.add : 0;
+}
+function vsYesterday(loc) {
+  const d = loc.vs_yesterday_f;
+  if (d == null) return '';
+  if (Math.abs(d) <= ABOUT_THE_SAME_F) return 'about the same as yesterday';
+  const n = Math.round(Math.abs(Units.value('temperature', d, true)));
+  return `${n}° ${d > 0 ? 'warmer' : 'cooler'} than yesterday`;
+}
+function rainHere(loc, pop) {
+  const band = (loc.rain || []).find(b => pop >= b.from && (pop < b.to || b.to === 100));
+  return band && band.days >= 5
+    ? `<p><b>Here:</b> after a ${band.from}–${band.to}% chance, it rained on ${band.rained} of ${band.days} days.</p>` : '';
+}
+
 function dailyCard(fc, moonEmoji) {
   if (!fc.daily) return '';
   // Day and night halves, paired by date; the first day may be night only.
@@ -259,18 +285,30 @@ function dailyCard(fc, moonEmoji) {
   }
   const rows = days.map(d => {
     const lead = d.day || d.night;
-    const hi = d.day ? `${Units.num('temperature', d.day.temp_f, 0)}°` : '',
-          lo = d.night ? `${Units.num('temperature', d.night.temp_f, 0)}°` : '';
+    const here = localDay(fc, d.key);
+    // A night's low is the next morning's: the correction one day further ahead.
+    const addHi = here && d.day ? correction(here.loc, 'high', here.lead) : 0,
+          addLo = here && d.night ? correction(here.loc, 'low', here.lead + 1) : 0;
+    const t = (f, add) => `${Units.num('temperature', f + add, 0)}°`;
+    const hi = d.day ? t(d.day.temp_f, addHi) : '',
+          lo = d.night ? t(d.night.temp_f, addLo) : '';
+    const plainHi = d.day ? t(d.day.temp_f, 0) : '', plainLo = d.night ? t(d.night.temp_f, 0) : '';
+    const adjusted = hi !== plainHi || lo !== plainLo;
+    const nws = adjusted ? ` <span class="ts">(NWS ${[plainHi, plainLo].filter(Boolean).join('/')})</span>` : '';
     const pop = Math.max(d.day?.pop ?? 0, d.night?.pop ?? 0);
     const name = d.day ? d.day.name : d.night.name;
+    const compared = here && here.lead === 0 && d.day ? vsYesterday(here.loc) : '';
+    const signed = f => { const n = Units.value('temperature', f, true); return `${n >= 0 ? '+' : ''}${n.toFixed(1)}°`; };
+    const why = adjusted ? `<p><b>Here:</b> adjusted for how the forecast has done at ${here.loc.sensor_name}:
+      the high ${signed(addHi)}, the low ${signed(addLo)}.</p>` : '';
     const detail = [d.day, d.night].filter(Boolean)
-      .map(p => `<p><b>${p.name}:</b> ${p.detail}</p>`).join('');
+      .map(p => `<p><b>${p.name}:</b> ${p.detail}</p>`).join('') + why + (here ? rainHere(here.loc, pop) : '');
     return `<details><summary>
       <span>${name}</span>
       <span class="e">${skyEmoji(lead.sky, !!d.day, moonEmoji)}</span>
-      <span>${hi}${hi && lo ? ' / ' : ''}<span class="ts">${lo}</span></span>
+      <span>${hi}${hi && lo ? ' / ' : ''}<span class="ts">${lo}</span>${nws}</span>
       <span>${popText(pop)}</span>
-      <span class="sky-text">${lead.sky}</span>
+      <span class="sky-text">${lead.sky}${compared ? ` · ${compared}` : ''}</span>
     </summary><div class="detail">${detail}</div></details>`;
   }).join('');
   return `<div class="card outdoor days">
@@ -741,7 +779,8 @@ function drawForecast() {
   const first = fc.hourly && fc.hourly.periods.find(h => new Date(h.start).getTime() + 3600000 > now);
   pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key()].join('|'),
        hourlyCard(fc, moonEmoji));
-  pane('p-daily', [fc.daily?.updated, err.forecast, moonEmoji, Units.key()].join('|'), dailyCard(fc, moonEmoji));
+  pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key()].join('|'),
+       dailyCard(fc, moonEmoji));
   // Sun & moon move slowly; a ten-minute bucket redraws it often enough.
   if (data) pane('p-sky', [JSON.stringify(fc.observation), err.observation, Math.floor(now / 600000), Units.key(), data.sun_moon_icon].join('|'),
                  skyCard(data.station, sk, data.sun_moon_icon));
