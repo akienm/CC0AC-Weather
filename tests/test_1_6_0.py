@@ -24,6 +24,10 @@ def at(day: date, hour: int = 0) -> str:
     return (datetime(day.year, day.month, day.day) + timedelta(hours=hour)).astimezone().isoformat()
 
 
+def issued(g: dict) -> float:
+    return datetime.fromisoformat(g["updateTime"]).timestamp()
+
+
 def grid(day0: date = DAY0, issued_hour: int = 5, high_c: float = 20.0) -> dict:
     """A made-up grid: highs 6 am + 12 h, lows 6 pm + 14 h, the sky 30% by day and 80% at
     night, wind 10 mph gusting 20, a 40% chance in each 6 hours and 0.1 in in each."""
@@ -46,25 +50,40 @@ def grid(day0: date = DAY0, issued_hour: int = 5, high_c: float = 20.0) -> dict:
 
 class Grid(unittest.TestCase):
     def test_a_row_for_each_day_in_our_units(self):
-        rows = fc.grid_days(grid(), DAY0)
+        g = grid()
+        rows = fc.grid_days(g, issued(g))
         self.assertEqual([r["lead"] for r in rows], list(range(7)))
-        r = rows[0]
-        self.assertEqual(r["day"], "2026-12-11")
-        self.assertEqual(r["high_f"], 69.8)                  # 21 °C: the period starting that morning
-        self.assertEqual(r["low_f"], 23.0)                   # -5 °C: the night before, ending that morning
+        r = rows[1]
+        self.assertEqual(r["day"], "2026-12-12")
+        self.assertEqual(r["high_f"], 71.6)                  # 22 °C: the period starting that morning
+        self.assertEqual(r["low_f"], 24.8)                   # -4 °C: the night before, ending that morning
         self.assertEqual((r["sky_day_pct"], r["sky_night_pct"]), (30, 80))
         self.assertEqual((r["wind_avg_mph"], r["gust_max_mph"], r["wind_night_mph"]), (10.0, 20.0, 10.0))
         self.assertEqual((r["pop_pct"], r["qpf_in"]), (40, 0.4))
 
+    def test_nothing_already_under_way_when_issued(self):
+        g = grid()                                           # issued 5 am on day 0
+        r = fc.grid_days(g, issued(g))[0]
+        self.assertEqual((r["high_f"], r["sky_day_pct"]), (69.8, 30))   # still ahead at 5 am
+        self.assertEqual([r[k] for k in ("low_f", "pop_pct", "qpf_in", "wind_avg_mph", "gust_max_mph",
+                                         "wind_night_mph", "sky_night_pct")], [None] * 7)
+
+    def test_issued_late_at_night_the_day_ending_has_no_row(self):
+        g = grid(day0=DAY0 - timedelta(days=1), issued_hour=23)
+        rows = fc.grid_days(g, issued(g))
+        self.assertEqual((rows[0]["day"], rows[0]["lead"]), ("2026-12-11", 1))
+        self.assertIsNone(rows[0]["low_f"])                  # its night began at 6 pm, before the issue
+        self.assertEqual(rows[0]["high_f"], 71.6)
+
     def test_the_whole_period_wins_over_what_is_left_of_one(self):
         g = grid()
-        g["maxTemperature"]["values"].insert(0, {"validTime": f"{at(DAY0, 16)}/PT2H", "value": 99})
-        self.assertEqual(fc.grid_days(g, DAY0)[0]["high_f"], 69.8)
+        g["maxTemperature"]["values"].insert(0, {"validTime": f"{at(DAY0 + timedelta(days=1), 16)}/PT2H", "value": 99})
+        self.assertEqual(fc.grid_days(g, issued(g))[1]["high_f"], 71.6)
 
     def test_rain_amount_only_for_a_day_the_grid_covers(self):
         g = grid()
-        g["quantitativePrecipitation"]["values"] = g["quantitativePrecipitation"]["values"][:6]   # to midday on day 0
-        self.assertIsNone(fc.grid_days(g, DAY0)[0]["qpf_in"])
+        g["quantitativePrecipitation"]["values"] = g["quantitativePrecipitation"]["values"][:10]   # to midday on day 1
+        self.assertIsNone(fc.grid_days(g, issued(g))[1]["qpf_in"])
 
     def test_each_issue_kept_once(self):
         con = sqlite3.connect(":memory:")
@@ -72,6 +91,16 @@ class Grid(unittest.TestCase):
         self.assertFalse(fc.keep_grid(con, grid()))
         self.assertTrue(fc.keep_grid(con, grid(issued_hour=6)))
         self.assertEqual(con.execute("SELECT count(*), count(DISTINCT issued_utc) FROM forecast_days").fetchone(), (14, 2))
+
+    def test_rows_kept_under_the_old_rule_are_dropped_once(self):
+        con = sqlite3.connect(":memory:")
+        fc.keep_grid(con, grid())
+        con.execute("UPDATE forecast_rule SET rule = 1")
+        fc.open_tables(con)
+        self.assertEqual(con.execute("SELECT count(*) FROM forecast_days").fetchone()[0], 0)
+        fc.keep_grid(con, grid())
+        fc.open_tables(con)
+        self.assertEqual(con.execute("SELECT count(*) FROM forecast_days").fetchone()[0], 7)
 
 
 class Sky(unittest.TestCase):

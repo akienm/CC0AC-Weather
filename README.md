@@ -608,7 +608,9 @@ sky, as the Weather Service's own grid gives it). It keeps the nearest airport's
 cloud cover beside them, the thickest layer as a percent (few 19, scattered 44,
 broken 75, overcast 100). Airport sensors see cloud only below 12,000 feet. All
 of it goes in `weather.db` (`forecast_days`, `sky_obs`); the words of the
-forecast are not kept.
+forecast are not kept. A number is kept only if its stretch of time hadn't begun
+when the forecast was issued, so the forecast is never credited with what had
+already happened.
 
 Each finished day is then set against what the station measured, and the
 7-day list uses what it learns:
@@ -1657,6 +1659,13 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.6.1** · Dec 11, 2026
+- **A forecast is only credited with what was still ahead of it.** 1.6.0 kept a
+  late-evening forecast's numbers for the day that was ending, so the station
+  compared the forecast with a day it had mostly watched happen. Now each number
+  is kept only if its stretch of time hadn't begun at the issue. The rows 1.6.0
+  kept are cleared once.
 
 **1.6.0** · Dec 11, 2026
 - **The station keeps the forecast and learns how it does here.** Each new

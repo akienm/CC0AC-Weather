@@ -40,6 +40,7 @@ from cc0ac.sources import OUTDOOR_TYPES
 log = logging.getLogger("acurite")
 
 DAYS_AHEAD = 7
+RULE = 2   # what forecast_days means; a change of meaning drops the rows kept under the old one
 RECENT_DAYS = 30
 HALF_LIFE_DAYS = 7.0
 SEASON_WINDOW = 15          # days either side of the date, in other years
@@ -58,7 +59,8 @@ def open_tables(con: sqlite3.Connection) -> None:
     con.execute("""CREATE TABLE IF NOT EXISTS forecast_days (
         issued_utc TEXT NOT NULL,     -- the grid's updateTime
         day TEXT NOT NULL,            -- the local date forecast, YYYY-MM-DD
-        lead INTEGER NOT NULL,        -- days ahead of the issued date (local)
+        lead INTEGER NOT NULL,        -- days ahead of the issued date (local); a value is kept
+                                      -- only if its period starts after the issue
         source TEXT NOT NULL,
         high_f REAL, low_f REAL,      -- low: the night ending that morning
         pop_pct REAL,                 -- the highest chance of rain in the day
@@ -71,6 +73,14 @@ def open_tables(con: sqlite3.Connection) -> None:
     con.execute("""CREATE TABLE IF NOT EXISTS sky_obs (
         time_utc TEXT PRIMARY KEY, station TEXT, cover_pct REAL,
         layers TEXT)                  -- as reported: FEW@4500 BKN@12000""")
+    # 1.6.0 kept values whose period was already under way at the issue (part hindsight).
+    # Its few hours of rows are dropped once.
+    con.execute("CREATE TABLE IF NOT EXISTS forecast_rule (rule INTEGER NOT NULL)")
+    if (con.execute("SELECT max(rule) FROM forecast_rule").fetchone()[0] or 0) < RULE:
+        con.execute("DELETE FROM forecast_days")
+        con.execute("DELETE FROM forecast_rule")
+        con.execute("INSERT INTO forecast_rule VALUES (?)", (RULE,))
+        con.commit()
 
 
 #
@@ -135,8 +145,12 @@ def _local_date(epoch: float) -> date:
     return datetime.fromtimestamp(epoch).date()
 
 
-def grid_days(props: dict, issued_day: date, days: int = DAYS_AHEAD) -> list[dict]:
-    """The grid's properties → a row for each local day from issued_day on."""
+def grid_days(props: dict, issued: float, days: int = DAYS_AHEAD) -> list[dict]:
+    """The grid's properties → a row for each local day from the issue's on (issued: epoch).
+    A value is kept only if its period starts at or after the issue: a forecast of
+    something already under way is part hindsight. So a morning high is forecast that
+    day only before 6 am, and a low (its night starts the evening before) never is."""
+    issued_day = _local_date(issued)
     highs, lows = _periods(props.get("maxTemperature", {})), _periods(props.get("minTemperature", {}))
     pop = _hourly(props.get("probabilityOfPrecipitation", {}))
     qpf = _hourly(props.get("quantitativePrecipitation", {}), spread=True)
@@ -152,13 +166,16 @@ def grid_days(props: dict, issued_day: date, days: int = DAYS_AHEAD) -> list[dic
         # wins: the grid starts with what's left of a period already under way.
         high = max((p for p in highs if _local_date(p[0]) == day), key=lambda p: p[1], default=None)
         low = max((p for p in lows if _local_date(p[0] + p[1] - 1) == day), key=lambda p: p[1], default=None)
+        high, low = (p if p and p[0] >= issued else None for p in (high, low))
+        ahead = lambda hours: hours if hours and hours[0] >= issued else []   # noqa: E731
+        whole, night, daytime = ahead(whole), ahead(night), ahead(daytime)
         pops = [pop[h] for h in whole if h in pop]
         winds, gusts = [wind[h] for h in whole if h in wind], [gust[h] for h in whole if h in gust]
         row = {"day": day.isoformat(), "lead": lead,
                "high_f": None if high is None else round(high[2], 1),
                "low_f": None if low is None else round(low[2], 1),
                "pop_pct": max(pops) if pops else None,
-               "qpf_in": round(sum(qpf[h] for h in whole), 2) if all(h in qpf for h in whole) else None,
+               "qpf_in": round(sum(qpf[h] for h in whole), 2) if whole and all(h in qpf for h in whole) else None,
                "wind_avg_mph": round(sum(winds) / len(winds), 1) if winds else None,
                "gust_max_mph": round(max(gusts), 1) if gusts else None,
                "wind_night_mph": _mean(wind, night),
@@ -177,7 +194,7 @@ def keep_grid(con: sqlite3.Connection, props: dict, source: str = "nws") -> bool
     open_tables(con)
     if con.execute("SELECT 1 FROM forecast_days WHERE issued_utc = ? LIMIT 1", (issued_utc,)).fetchone():
         return False
-    rows = grid_days(props, _local_date(datetime.fromisoformat(issued).timestamp()))
+    rows = grid_days(props, datetime.fromisoformat(issued).timestamp())
     for r in rows:
         con.execute("""INSERT OR IGNORE INTO forecast_days (issued_utc, day, lead, source, high_f, low_f, pop_pct,
             qpf_in, wind_avg_mph, gust_max_mph, wind_night_mph, sky_day_pct, sky_night_pct)
