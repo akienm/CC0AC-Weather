@@ -46,6 +46,7 @@ CHECK_EVERY_S = 60             # the readings check (--check): a receiver quiet 
 HEALTH_WAIT_S = 15 * 60        # a new version has this long to prove itself
 HEALTH_POLL_S = 10
 ALIVE = "running"        # touched every minute by `run`
+LAUNCHD_LABEL = "com.github.akienm.cc0ac-weather"   # migration 0002's
 ASKED = "update-now"     # `update` by hand, while `run` is running
 REPORTING_WINDOW_S = 30 * 60   # a sensor heard this recently counts as reporting
 DEFAULT_TIME = "06:00"
@@ -826,6 +827,67 @@ def ask_for_update(boot: Boot, what: str) -> str:
     return check_for_updates(boot, None, what)
 
 
+def loader_running(boot: Boot) -> bool:
+    """A boot loader's `run` touches ROOT/running every minute while it runs."""
+    alive = boot.root / ALIVE
+    return alive.exists() and time.time() - alive.stat().st_mtime < 150
+
+
+def start_service(boot: Boot, wait_s: float = 30) -> str:
+    """Start the service that runs the boot loader, if no boot loader is running, and say
+    whether it came up. Running the installer again, or `update`, used to leave a stopped
+    station stopped while saying it starts now (issue #7)."""
+    if loader_running(boot):
+        return "The boot loader is running."
+    how = {"windows": ["schtasks", "/Run", "/TN", "CC0AC-Weather"],
+           "pi": ["systemctl", "start", "cc0ac-weather.service"],
+           "debian": ["systemctl", "start", "cc0ac-weather.service"],
+           "macos": ["launchctl", "kickstart", f"gui/{os.getuid() if hasattr(os, 'getuid') else 0}/{LAUNCHD_LABEL}"]}
+    cmd = how.get(boot.platform)
+    if not cmd:
+        return "Start the container to run the station."
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Couldn't start the service ({' '.join(cmd)}): {exc}"
+    if out.returncode != 0:
+        return f"Couldn't start the service ({' '.join(cmd)}): {(out.stderr or out.stdout).strip()}"
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        if loader_running(boot):
+            log.info("Started the service; the boot loader is running")
+            return "Started the station."
+        time.sleep(1)
+    return (f"Asked the service to start ({' '.join(cmd)}), but no boot loader answered within "
+            f"{wait_s:.0f} s; see {boot.root / 'updates.log'}")
+
+
+def running_line(boot: Boot) -> str:
+    """For `status`: is the boot loader running, and is the station's web server answering?"""
+    if not loader_running(boot):
+        alive = boot.root / ALIVE
+        since = (f" (last seen {datetime.fromtimestamp(alive.stat().st_mtime).isoformat(timespec='minutes')})"
+                 if alive.exists() else "")
+        start = {"windows": 'schtasks /Run /TN CC0AC-Weather',
+                 "pi": "sudo systemctl start cc0ac-weather", "debian": "sudo systemctl start cc0ac-weather",
+                 "macos": f"launchctl kickstart gui/$(id -u)/{LAUNCHD_LABEL}"}.get(boot.platform)
+        return f"running: NO, the boot loader isn't running{since}" + (f"; start it: {start}" if start else "")
+    ports = [p.strip() for p in boot.cfg().get("web", "port", fallback="12345").split(",") if p.strip()]
+    import socket
+    answering = []
+    for port in ports:
+        try:
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=2):
+                answering.append(port)
+        except (OSError, ValueError):
+            pass
+    web = (f"web server answering on port(s) {', '.join(answering)}" if answering
+           else f"web server NOT answering on port(s) {', '.join(ports)}; see {boot.root / 'station.log'}"
+           if boot.platform in ("windows", "macos") else
+           f"web server NOT answering on port(s) {', '.join(ports)}")
+    return f"running: yes, boot loader running; {web}"
+
+
 def _scheduled(boot: Boot, station: Station, what: str) -> None:
     try:
         log.info("Scheduled check (%s): %s", what, check_for_updates(boot, station, what))
@@ -884,12 +946,20 @@ def main(argv: list[str] | None = None) -> None:
         boot = install(args)
         if args.then_run:
             run(boot)
+        elif not args.image:
+            said = start_service(boot)
+            log.info("%s", said)
+            print(said)
+            if not loader_running(boot):
+                raise SystemExit(3)   # the installer says it didn't start, not "starts now"
         return
     boot = Boot(root)
     if args.cmd == "run":
         run(boot)
     elif args.cmd == "update":
         print(ask_for_update(boot, "security" if args.security_only else "all"))
+        if not loader_running(boot):
+            print(start_service(boot))
     elif args.cmd in ("backup", "disks"):
         said = upkeep(boot, args.cmd)
         if not said:
@@ -909,7 +979,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"version {s['current']} (security revision {s['security']}), previous {s['previous'] or 'none'}\n" +
               (f"updates: yes, daily at {when} + {s['jitter_min']} min, new versions on {day}s; "
                f"last checked {s.get('last_check')}\n" if automatic else "updates: no\n") +
-              f"migrations run: {len(s['migrations'])}; platform {boot.platform}; log {root / 'updates.log'}")
+              f"migrations run: {len(s['migrations'])}; platform {boot.platform}; log {root / 'updates.log'}\n" +
+              running_line(boot))
 
 
 if __name__ == "__main__":

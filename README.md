@@ -1660,6 +1660,22 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.6.3** · Dec 11, 2026
+- **Running the installer again starts a station that isn't running, and says so if it
+  can't** (issue #7). Before, a station that had stopped stayed stopped while the
+  installer printed "The station starts now". `bootloader.py update` starts it too.
+  Tested on Windows 11; the Linux and macOS starts (`systemctl start`, `launchctl
+  kickstart`) are written but not yet run.\*
+- **`bootloader.py status` says whether it's running**: whether the boot loader is up,
+  whether the web server answers on its port, and if not, the command that starts it.
+- **Windows: the logon task no longer stops on battery or after 3 days.** The task
+  Task Scheduler made for us took its defaults: it wouldn't start on a laptop running
+  on battery, was ended when the charger came out, and was ended after 72 hours. It's
+  now made from a full task definition with none of those, and Task Scheduler starts
+  it again if it fails. Same name, CC0AC-Weather. Tested on Windows 11.
+- [UPDATES.md](UPDATES.md#the-boot-loader) says what "the service" is on each platform
+  (on Windows, a Task Scheduler task, not a Windows service), and how to start and stop it.
+
 **1.6.2** · Dec 11, 2026
 - **The Kindle screen shows the forecast fit to here.\*** Its highs and lows take the
   same correction as the dashboard's 7-day list, the footer says

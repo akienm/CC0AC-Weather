@@ -68,14 +68,25 @@ try {
     if ($Source) { $blArgs += @("--from", $Source) }
     if ($Tag) { $blArgs += @("--tag", $Tag) }
     & $python @blArgs
-    if ($LASTEXITCODE -ne 0) { throw "The boot loader stopped (exit $LASTEXITCODE); its log is $Root\updates.log" }
+    $started = $LASTEXITCODE -ne 3   # 3: installed, but the station didn't start
+    if ($LASTEXITCODE -ne 0 -and $started) { throw "The boot loader stopped (exit $LASTEXITCODE); its log is $Root\updates.log" }
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 
+if (-not $started) {
+    Write-Host @"
+
+Installed, but the station didn't start. Its logs: $Root\updates.log and $Root\station.log
+Start it by hand:   schtasks /Run /TN CC0AC-Weather
+or, to watch it run in this window (Ctrl+C stops it):
+                    & "$python" "$Root\bootloader.py" run
+"@
+} else {
 Write-Host @"
 
-All set. The station starts now and each time you log on. Open the setup page:
+All set. The station is running, and starts each time you log on (Task Scheduler runs
+the task CC0AC-Weather). Open the setup page:
 
     http://localhost:12345/setup
 
@@ -83,5 +94,7 @@ If Windows asks whether Python may use the network, say yes for private networks
 so phones and other computers in the house can see the dashboard.
 
 Status:   & "$python" "$Root\bootloader.py" status
+Start:    schtasks /Run /TN CC0AC-Weather      Stop: schtasks /End /TN CC0AC-Weather
 How updates work: https://github.com/akienm/CC0AC-Weather/blob/main/UPDATES.md
 "@
+}

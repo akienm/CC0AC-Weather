@@ -255,6 +255,22 @@ scheduled task, or the container) is always the boot loader. It is never the
 station program directly. That way updating, health-checking and rolling back
 work the same way on every platform.
 
+"The service" means this, by platform:
+
+| Platform | What starts the boot loader | Start it | Stop it |
+|---|---|---|---|
+| Windows | a task named **CC0AC-Weather** in Task Scheduler, run at your logon, no window. It is not a Windows service, so it isn't in services.msc. | `schtasks /Run /TN CC0AC-Weather` | `schtasks /End /TN CC0AC-Weather` |
+| Pi, Debian | the systemd unit `cc0ac-weather.service` | `sudo systemctl start cc0ac-weather` | `sudo systemctl stop cc0ac-weather` |
+| macOS | the launchd agent `com.github.akienm.cc0ac-weather` | `launchctl kickstart gui/$(id -u)/com.github.akienm.cc0ac-weather` | `launchctl bootout gui/$(id -u)/com.github.akienm.cc0ac-weather` |
+| Docker | the container | `docker start` | `docker stop` |
+
+`bootloader.py status` says whether the boot loader is running and whether the
+station's web server answers. To watch it run in a terminal instead, stop the
+service and run `bootloader.py run` (on Windows: `& python.exe
+"$env:LOCALAPPDATA\CC0AC-Weather\bootloader.py" run` in PowerShell); Ctrl+C stops it. On
+Windows and macOS the station's own output goes to `station.log` beside
+`updates.log`.
+
 ## Health check and rollback
 
 After it switches to a new version, the boot loader waits up to 15 minutes for
