@@ -1660,6 +1660,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.6.2** · Dec 11, 2026
+- **The Kindle screen shows the forecast fit to here.\*** Its highs and lows take the
+  same correction as the dashboard's 7-day list, the footer says
+  `Highs/lows fit to here` when one has changed a number, and Today says `5° cooler`
+  or `as yesterday` beside its name. Run under Lua 5.1 with the station's forecast
+  file; not yet on a Kindle. To have it, copy the new `weather.lua` over the old one.
+
 **1.6.1** · Dec 11, 2026
 - **A forecast is only credited with what was still ahead of it.** 1.6.0 kept a
   late-evening forecast's numbers for the day that was ending, so the station

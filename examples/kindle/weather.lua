@@ -62,6 +62,32 @@ end
 local function offset_of(s) local sign, oh, om = (s or ""):match("([+-])(%d%d):(%d%d)$")
   return sign and (sign == "+" and 1 or -1) * (oh * 3600 + om * 60) or 0 end
 
+-- forecast.json "local" (the station's forecast_check.py): how the forecast has done here.
+-- The correction for a period, in °F: a day's high `lead` days ahead, or a night's low, which
+-- belongs to the morning after. 0 when there's nothing to go on.
+local function days_from(today, start)                 -- "2026-12-11", "2026-12-12T06:00:00-07:00"
+  local function at(s) local y, m, d = (s or ""):match("^(%d+)-(%d+)-(%d+)")
+    return y and os.time({year = y, month = m, day = d, hour = 12}) end
+  local a, b = at(today), at(start)
+  return a and b and math.floor((b - a) / 86400 + 0.5) or nil
+end
+local function correction(loc, p)
+  local lead = loc and days_from(loc.today, p.start)
+  if not lead then return 0 end
+  if not p.day then lead = lead + 1 end
+  for _, c in ipairs(loc.corrections and loc.corrections[p.day and "high" or "low"] or {}) do
+    if c.lead == lead and (c.days or 0) > 0 then return c.add or 0 end
+  end
+  return 0
+end
+local SAME_F = 2                                       -- "about the same" as yesterday, as on the dashboard
+local function vs_yesterday(loc)
+  local d = loc and loc.vs_yesterday_f
+  if type(d) ~= "number" then return nil end
+  if math.abs(d) <= SAME_F then return "as yesterday" end
+  return string.format("%.0f° %s", math.abs(d), d > 0 and "warmer" or "cooler")
+end
+
 local function screen(cur, fc, n)
   local off = offset_of(fc and fc.daily and fc.daily.periods and fc.daily.periods[1] and fc.daily.periods[1].start)
   local now = os.time()
@@ -92,10 +118,17 @@ local function screen(cur, fc, n)
   -- forecast: the next four periods
   y = T + 314
   local periods = fc and fc.daily and fc.daily.periods or {}
+  local loc = fc and type(fc["local"]) == "table" and fc["local"] or nil
+  local adjusted = false
   for i = 1, math.min(4, #periods) do
     local p = periods[i]
-    text(p.name or "", 24, y, 27, true, 236)
-    text((p.day and "High " or "Low ") .. num(p.temp_f) .. "°", 240, y, 27, false, 380)
+    local t = p.temp_f and p.temp_f + correction(loc, p)
+    adjusted = adjusted or num(t) ~= num(p.temp_f)
+    -- the first daytime period of today says how it compares with yesterday
+    local vs = p.day and loc and days_from(loc.today, p.start) == 0 and vs_yesterday(loc)
+    text(p.name or "", 24, y, 27, true, vs and 118 or 236)
+    if vs then text(vs, 122, y + 7, 18, false, 238) end
+    text((p.day and "High " or "Low ") .. num(t) .. "°", 240, y, 27, false, 380)
     text((p.sky or "") .. ((p.pop or 0) >= 20 and ("  " .. p.pop .. "%") or ""), 384, y, 22, false)
     y = y + 42
   end
@@ -119,7 +152,8 @@ local function screen(cur, fc, n)
   local w = cur.written and iso_utc(cur.written)
   local age = w and (now - w) or nil
   text("Readings " .. (w and hm(w) or "?") ..
-       (age and age > 900 and ("  (" .. math.floor(age / 60) .. " min old!)") or "") .. "   Touch the screen to leave",
+       (age and age > 900 and ("  (" .. math.floor(age / 60) .. " min old!)") or "") ..
+       (adjusted and "   Highs/lows fit to here" or "") .. "   Touch to leave",
        24, H - 34, 18, age and age > 900)
   draw(n % 6 == 0)          -- a black flash every 6th refresh clears e-ink ghosting
 end

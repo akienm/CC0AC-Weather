@@ -29,6 +29,9 @@ Plug the Kindle into a computer by USB. It shows up as a drive.
 | `weather.lua`, `touch.lua`, `run.sh`, `gui.sh`, `leave.sh` | a new folder `cc0ac-weather/` at the top of the drive |
 | `cc0ac-weather.sh`, `cc0ac-weather-stop.sh` | the `documents/` folder |
 
+A newer `weather.lua` from a station update goes in the same way: stop the screen, copy it over
+the old one, start it again.
+
 ## 3. Tell it where your station is
 
 On the Kindle drive, open `documents/cc0ac-weather.sh` in a plain text editor and change the line
