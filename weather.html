@@ -88,9 +88,11 @@
   .days .sky-text { color: var(--muted); }
   .days .detail { color: var(--muted); padding: 0 0 8px 1em; }
   .days .detail p { margin-top: 4px; }
+  .days .vs { display: none; font-size: 12px; color: var(--muted); }   /* phones: see below */
   @media (max-width: 560px) {
     .days summary { grid-template-columns: 6.5em 2em 6em 3.5em; }
     .days .sky-text { display: none; }
+    .days .vs { display: block; }
   }
   .more { background: none; border: 1px solid var(--border); color: var(--accent); font: inherit;
           font-size: 12px; padding: 2px 8px; cursor: pointer; }
@@ -261,12 +263,14 @@ function correction(loc, name, lead) {
   const c = loc.corrections && loc.corrections[name] && loc.corrections[name][lead];
   return c && c.days ? c.add : 0;
 }
-function vsYesterday(loc) {
+// Today's high against yesterday's. Short (for a phone, under the day's name, as on the
+// Kindle): "as yesterday", "5° cooler".
+function vsYesterday(loc, short) {
   const d = loc.vs_yesterday_f;
   if (d == null) return '';
-  if (Math.abs(d) <= ABOUT_THE_SAME_F) return 'about the same as yesterday';
+  if (Math.abs(d) <= ABOUT_THE_SAME_F) return short ? 'as yesterday' : 'about the same as yesterday';
   const n = Math.round(Math.abs(Units.value('temperature', d, true)));
-  return `${n}° ${d > 0 ? 'warmer' : 'cooler'} than yesterday`;
+  return `${n}° ${d > 0 ? 'warmer' : 'cooler'}${short ? '' : ' than yesterday'}`;
 }
 function rainHere(loc, pop) {
   const band = (loc.rain || []).find(b => pop >= b.from && (pop < b.to || b.to === 100));
@@ -298,14 +302,15 @@ function dailyCard(fc, moonEmoji) {
     const nws = adjusted ? ` <span class="ts">(NWS ${[plainHi, plainLo].filter(Boolean).join('/')})</span>` : '';
     const pop = Math.max(d.day?.pop ?? 0, d.night?.pop ?? 0);
     const name = d.day ? d.day.name : d.night.name;
-    const compared = here && here.lead === 0 && d.day ? vsYesterday(here.loc) : '';
+    const today = here && here.lead === 0 && d.day;
+    const compared = today ? vsYesterday(here.loc) : '', comparedShort = today ? vsYesterday(here.loc, true) : '';
     const signed = f => { const n = Units.value('temperature', f, true); return `${n >= 0 ? '+' : ''}${n.toFixed(1)}°`; };
     const why = adjusted ? `<p><b>Here:</b> adjusted for how the forecast has done at ${here.loc.sensor_name}:
       the high ${signed(addHi)}, the low ${signed(addLo)}.</p>` : '';
     const detail = [d.day, d.night].filter(Boolean)
       .map(p => `<p><b>${p.name}:</b> ${p.detail}</p>`).join('') + why + (here ? rainHere(here.loc, pop) : '');
     return `<details><summary>
-      <span>${name}</span>
+      <span>${name}${comparedShort ? `<span class="vs">${comparedShort}</span>` : ''}</span>
       <span class="e">${skyEmoji(lead.sky, !!d.day, moonEmoji)}</span>
       <span>${hi}${hi && lo ? ' / ' : ''}<span class="ts">${lo}</span>${nws}</span>
       <span>${popText(pop)}</span>

@@ -1661,6 +1661,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.6.5** · Dec 12, 2026
+- **On a phone, today's high against yesterday's shows under "Today"**: "as yesterday" or
+  "5° cooler", as on the Kindle. A narrow screen hides the sky words, and 1.6.0 had put the
+  comparison there, so phones never showed it. Tested in Chrome at phone width.
+
 **1.6.4** · Dec 11, 2026
 - **A tip jar.** The dashboard's bottom line links to [ko-fi.com/akien](https://ko-fi.com/akien),
   as does this README. Nothing else changes; it never asks.
