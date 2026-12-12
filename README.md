@@ -55,7 +55,8 @@ AcuRite, Chaney Instrument Co., or any other company named here. See
 Keep your AcuRite weather station working on your own terms: your own
 dashboard, your own data files, Weather Underground uploads unchanged, and no
 dependence on AcuRite's cloud. Built by Claude Code ("cc0") with Akien
-MacIain; contributions welcome.
+MacIain; contributions welcome. It's free; if it's earned a coffee, there's a
+[tip jar](https://ko-fi.com/akien).
 
 To be clear there are two other excellent choices for this right now. We each do things a little differently:
 - https://github.com/acuparse/acuparse
@@ -1660,6 +1661,10 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.6.4** · Dec 11, 2026
+- **A tip jar.** The dashboard's bottom line links to [ko-fi.com/akien](https://ko-fi.com/akien),
+  as does this README. Nothing else changes; it never asks.
+
 **1.6.3** · Dec 11, 2026
 - **Running the installer again starts a station that isn't running, and says so if it
   can't** (issue #7). Before, a station that had stopped stayed stopped while the
@@ -2206,7 +2211,8 @@ brand name isn't spelled out. It has since learned to read nearly every weather
 station whose radio is published, so the AC is history now, but by then the name
 was out in the world.
 
-MIT license, see `LICENSE`.
+MIT license, see `LICENSE`. Free, and it stays free. If it's useful to you and
+you'd like to say so, Akien has a tip jar at [ko-fi.com/akien](https://ko-fi.com/akien).
 
 ## Trademarks, your own risk, and no warranty
 
