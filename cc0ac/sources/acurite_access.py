@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import selfsigned
+from cc0ac.config import hub_ids
 from cc0ac.iolog import report
 from cc0ac.sources import Emit, Reading
 
@@ -89,7 +90,7 @@ def _raw_dir(cfg: configparser.ConfigParser) -> Path:
 def raw_readings(cfg: configparser.ConfigParser) -> Iterator[Any]:
     """Every request in the raw hub logs: a Reading for each one from our hub,
     None for anything else (other paths, other hubs)."""
-    hub_id = cfg.get("hub", "hub_id", fallback="").strip().upper()
+    hubs = hub_ids(cfg)
     for log_file in sorted(_raw_dir(cfg).glob("*.log")):
         for line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
             stamp, _, request = line.partition("\t")
@@ -97,7 +98,7 @@ def raw_readings(cfg: configparser.ConfigParser) -> Iterator[Any]:
             path, _, query = target.partition("?")
             params = dict(urllib.parse.parse_qsl(query))
             # The same test the live listener applies before it records a reading.
-            if path != HUB_UPDATE_PATH or (hub_id and params.get("id", "").upper() != hub_id):
+            if path != HUB_UPDATE_PATH or (hubs and params.get("id", "").upper() not in hubs):
                 yield None
             else:
                 yield reading(query, stamp)
@@ -139,9 +140,9 @@ def _relay(relay_url: str, path_and_query: str, method: str = "GET", body: bytes
 def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHTTPRequestHandler]:
     relay_on = cfg.getboolean("hub", "relay", fallback=True)
     relay_url = cfg.get("hub", "relay_url", fallback=ACCESS_RELAY_URL).rstrip("/")
-    # If set, only readings from this hub (its Device ID / MAC) are recorded;
-    # anything else is relayed but not kept. Matters once 443 faces the internet.
-    hub_id = cfg.get("hub", "hub_id", fallback="").strip().upper()
+    # If set, only readings from these hubs (each one's Device ID / MAC, comma-separated)
+    # are recorded; anything else is relayed but not kept. Matters once 443 faces the internet.
+    hubs = hub_ids(cfg)
     raw_dir = _raw_dir(cfg)
     # [sanity] hold_back_from_acurite: what sanity.py held back is taken out of the
     # reading before it is passed on, so AcuRite (and Weather Underground through
@@ -171,7 +172,7 @@ def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHT
                 if body and "form-urlencoded" in self.headers.get("Content-Type", ""):
                     query += "&" + body.decode(errors="replace")
                 params = dict(urllib.parse.parse_qsl(query))
-                if hub_id and params.get("id", "").upper() != hub_id:
+                if hubs and params.get("id", "").upper() not in hubs:
                     log.warning("HUB reading from unknown id %r not recorded", params.get("id"))
                     self._answer(403, "application/json", b'{"error":"unknown hub"}')
                     return

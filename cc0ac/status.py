@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import diagnostics, iolog, sensor_config, upkeep
-from cc0ac.config import database_path, page_title, station_version
+from cc0ac.config import database_path, page_title, receiver_kind, station_version
 from cc0ac.sources import acurite_access
 from cc0ac.store import epoch_to_iso
 
@@ -113,13 +113,18 @@ def system_status(cfg: configparser.ConfigParser, write_path: Path, now: float |
                         "updated": e.get("updated"), "battery": (e.get("fields") or {}).get("battery"),
                         "calibration": sensor_config.calibration(cfg).get((e.get("sensor_id") or "").lower()),
                         "suspect": e.get("suspect") or {}, "held_back_24h": held.get(e.get("sensor_id"), 0),
-                        "reception": heard, "logs": {who: {"f": f"{who}-raw/{_log_days(raw[who])[0]}",
-                                                           "find": _raw_mark(who, e.get("sensor_id") or "")}
-                                                     for who in heard if who in raw and _log_days(raw[who])}})
+                        "reception": heard, "logs": {who: {"f": f"{kind}-raw/{_log_days(raw[kind])[0]}",
+                                                           "find": _raw_mark(kind, e.get("sensor_id") or "")}
+                                                     for who in heard if (kind := receiver_kind(who)) in raw
+                                                     and _log_days(raw[kind])}})
     sources = []
     for who, folder in raw.items():
         days = _log_days(folder)
-        if days or who in receivers:
+        # Several hubs (or dongles) share their kind's log folder, and each gets a row of its own.
+        numbered = sorted(r for r in receivers if r != who and receiver_kind(r) == who)
+        if numbered:
+            sources += [{"name": r, "last": receivers[r], "logs": [f"{who}-raw/{d}" for d in days]} for r in numbered]
+        elif days or who in receivers:
             # A receiver drops out of current.json's reception once it goes quiet, but its log
             # was written when it last heard something: a log with lines in it is never "never".
             last = receivers.get(who)

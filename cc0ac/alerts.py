@@ -43,6 +43,7 @@ from email.message import EmailMessage
 from pathlib import Path
 
 from cc0ac import alert_rules, units
+from cc0ac.config import receiver_kind, receiver_names
 from cc0ac.iolog import report
 
 log = logging.getLogger("acurite")
@@ -330,7 +331,8 @@ def _receiver(look: Look, rule: alert_rules.Rule, was: dict) -> dict[str, Hit]:
     found = _quiet_receivers(look.cfg, look.snapshot, look.now, look.state, look.state_path,
                              (rule.trigger or RECEIVER_QUIET_MINUTES) * 60)
     return {k: Hit(message, "a sensor needs a look", look.now, label=label)
-            for k, (label, message) in found.items() if rule.watches(k.split(":", 1)[1], label)}
+            for k, (label, message) in found.items()
+            if rule.watches(k.split(":", 1)[1], label, receiver_kind(k.split(":", 1)[1]))}
 
 
 def _held_back(look: Look, rule: alert_rules.Rule, was: dict) -> dict[str, Hit]:
@@ -809,12 +811,15 @@ RTL_433_LAST_EXIT = Path.home() / ".cc0ac-weather" / "rtl_433-last-exit.txt"   #
 
 
 def _receivers_on(cfg: configparser.ConfigParser) -> list[str]:
+    """Each receiver switched on, by its name (config.receiver_names): several hubs
+    listed in [hub] hub_id, or dongles in [capture] device_index, are each one."""
     from cc0ac.sources import acurite_access, console_upload, rtl_433
+    names = receiver_names(cfg)
     on = []
     if rtl_433.enabled(cfg) and not cfg.get("capture", "read", fallback="").strip():
-        on.append("radio")
+        on += sorted({n for n in names.values() if n.startswith("radio")})
     if acurite_access.enabled(cfg):
-        on.append("hub")
+        on += sorted({n for n in names.values() if n.startswith("hub")}) or ["hub"]
     if console_upload.enabled(cfg):
         on.append("console")
     return on
@@ -856,8 +861,10 @@ def _quiet_receivers(cfg: configparser.ConfigParser, snapshot: dict, now: float,
     cycle.update(now_cycle)
     _save_state(state_path, "receivers_every", cycle)
     try:
+        # A raw log is one per kind: with two hubs, it being written says only that one of them sent.
+        on = _receivers_on(cfg)
         for who, at in _raw_log_written(cfg).items():
-            if at > float(heard.get(who) or 0):
+            if who in on and at > float(heard.get(who) or 0):
                 heard[who] = at
     except OSError:
         pass
@@ -868,11 +875,14 @@ def _quiet_receivers(cfg: configparser.ConfigParser, snapshot: dict, now: float,
         wait = max(quiet, min(RECEIVER_CYCLES * float(cycle.get(who) or 0), RECEIVER_QUIET_CAP_S))
         if last is None or now - float(last) <= wait:
             continue
-        label, hint = RECEIVER_WORDS[who]
+        kind = receiver_kind(who)
+        label, hint = RECEIVER_WORDS[kind]
+        if who != kind:     # "The hub" -> "Hub 2"; "The radio (rtl_433)" -> "Radio 2 (rtl_433)"
+            label = who.capitalize() + label[len("The ") + len(kind):]
         since = datetime.fromtimestamp(float(last)).astimezone().strftime("%a %b %d %H:%M")
         message = (f"{label} hasn't heard any sensor since {since} ({(now - float(last)) / 60:.0f} minutes). "
                    f"{hint} Status: {status_url(cfg)}")
-        if who == "radio":
+        if kind == "radio":
             try:
                 said = RTL_433_LAST_EXIT.read_text().strip()
                 if said and RTL_433_LAST_EXIT.stat().st_mtime > float(last):

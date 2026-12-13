@@ -525,12 +525,17 @@ function sensorFoot(s) {
   const f = s.fields, rx = s.reception || {}, parts = [];
   if (s.channel) parts.push(`ch ${esc(s.channel)}`);
   if (f.battery) parts.push(battery(f) || '🔋 ok');
-  for (const who of RECEIVER_ORDER) {
+  // Several hubs or dongles are "hub 1", "hub 2" (config.ini lists them), each its own figure.
+  const kind = who => who.split(' ')[0];
+  const order = Object.keys(rx).filter(who => RECEIVER_ORDER.includes(kind(who)))
+    .sort((a, b) => RECEIVER_ORDER.indexOf(kind(a)) - RECEIVER_ORDER.indexOf(kind(b)) || a.localeCompare(b));
+  let barsShown = false;
+  for (const who of order) {
     const r = rx[who];
-    if (!r) continue;
     let text = r.percent == null ? `${who} ${r.heard}` : `${who} ${r.percent}%`;
-    if (who === 'radio' && r.snr_db != null) text += ` · ${num(r.snr_db, 0)} dB`;
-    if (who === 'hub' && f.signal != null) text += ` · ${f.signal}/4`;
+    if (kind(who) === 'radio' && r.snr_db != null) text += ` · ${num(r.snr_db, 0)} dB`;
+    // The bars are the sensor's latest hub reading's; with several hubs, shown once.
+    if (kind(who) === 'hub' && f.signal != null && !barsShown) { text += ` · ${f.signal}/4`; barsShown = true; }
     const span = !r.window_s || r.window_s === 3600 ? 'hour'
       : r.window_s % 3600 === 0 ? `${r.window_s / 3600} hours` : `${Math.round(r.window_s / 60)} minutes`;
     const title = r.expected == null ? `${r.heard} readings in the last ${span}`

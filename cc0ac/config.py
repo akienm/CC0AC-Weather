@@ -130,6 +130,36 @@ def reception_window_s(cfg: configparser.ConfigParser) -> float:
     return minutes * 60
 
 
+def listed(cfg: configparser.ConfigParser, section: str, key: str) -> list[str]:
+    """A comma-separated setting as its items, blanks dropped; [] when unset."""
+    return [v.strip() for v in cfg.get(section, key, fallback="").split(",") if v.strip()]
+
+
+def hub_ids(cfg: configparser.ConfigParser) -> list[str]:
+    """[hub] hub_id: the hubs whose readings are kept, upper case. [] keeps every hub's."""
+    return [h.upper() for h in listed(cfg, "hub", "hub_id")]
+
+
+def dongles(cfg: configparser.ConfigParser) -> list[str]:
+    """[capture] device_index: the radio dongles rtl_433 listens with, one rtl_433 each."""
+    return listed(cfg, "capture", "device_index") or ["0"]
+
+
+def receiver_kind(who: str) -> str:
+    """"hub 2" -> "hub"; "radio" -> "radio"."""
+    return who.split(" ", 1)[0]
+
+
+def receiver_names(cfg: configparser.ConfigParser) -> dict[str, str]:
+    """What each receiver is called on the pages and in alerts, from what a reading
+    says received it (a hub's ID, "rtl_433 dongle 1"). One hub is "hub" and one radio
+    "radio", as always; with several, each is numbered in the order config.ini lists
+    them: "hub 1", "hub 2". Hubs nobody listed are all "hub"."""
+    def numbered(kind: str, raw: list[str]) -> dict[str, str]:
+        return {r: kind if len(raw) == 1 else f"{kind} {n}" for n, r in enumerate(raw, 1)}
+    return {**numbered("hub", hub_ids(cfg)), **numbered("radio", [f"rtl_433 dongle {d}" for d in dongles(cfg)])}
+
+
 def strike_limit(cfg: configparser.ConfigParser) -> float | None:
     """[lightning] ignore_beyond_mi: strikes farther than this many miles are not
     counted, charted, reported or alerted on. None (the default): every strike is."""

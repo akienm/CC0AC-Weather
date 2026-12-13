@@ -328,6 +328,12 @@ program first; it is the same for both.
 anything changed, a factory reset of the hub doesn't undo it, and nothing on
 the internet can reach the hub.
 
+**More than one hub?** Use **A** for each of them: point every hub's server name
+at the same computer and list their IDs in `hub_id`, comma-separated
+(`hub_id = 24C86E0B0000, 24C86E0B1111`). Each hub then has its own reception
+figure on the cards ("hub 1 100% · hub 2 96%") and its own notice if it goes
+quiet. **B** is for one hub: its cable has one port to go into.
+
 ### Install the program
 
 You need: Python 3.8+ and openssl (both come with Raspberry Pi OS).
@@ -1362,6 +1368,17 @@ Sensors that send wind, rain, UV, light or lightning get an outdoor card on
 the dashboard; the rest get a room card. One dongle hears one band at a time,
 so for AcuRite and Ambient gear together a second dongle beats hopping.
 
+**More than one dongle** (1.7.0 on\*): list them in `device_index` and each runs
+its own rtl_433, with its own reception figure ("radio 1", "radio 2") and its
+own notice if it goes quiet. As many frequencies as dongles gives each its own
+band, in order:
+
+```ini
+[capture]
+device_index = 0, 1
+frequency = 433.92M, 915M   # dongle 0 on AcuRite's band, dongle 1 on Ambient's
+```
+
 What we've measured (2026-10-16): 13 real radio recordings from the rtl_433
 project went through rtl_433 25.02 and this program on a Pi and decoded right,
 among them the Ambient F007TH, WH31E and WH31B, the Ecowitt WH40, the Fine
@@ -1660,6 +1677,19 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.0** · Dec 12, 2026
+- **More than one hub.** `[hub] hub_id` takes a list, comma-separated; readings from every
+  hub listed are kept, and any other hub's are not, as before. Each hub gets its own reception
+  figure on the sensor cards ("hub 1 100% · hub 2 96%"), its own row on the status page, and its
+  own notice if it goes quiet while another still sends. With several hubs, point each one's
+  server name at this computer ([A. Change the hub's server name](#a-change-the-hubs-server-name));
+  the cable way is for one hub. One `hub_id` works exactly as before. Tested with requests from
+  made-up hubs, not with two real ones; the card line for several hubs is not yet seen in a browser\*.
+- **More than one radio dongle\*.** `[capture] device_index` takes a list too (`0, 1`): each
+  dongle runs its own rtl_433 and is its own receiver ("radio 1", "radio 2"). As many
+  frequencies as dongles gives each its own band, in order. The commands are tested; two
+  dongles on one computer are not, for want of a second one.
 
 **1.6.5** · Dec 12, 2026
 - **On a phone, today's high against yesterday's shows under "Today"**: "as yesterday" or

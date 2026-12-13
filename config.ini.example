@@ -136,7 +136,10 @@ tls = true
 relay = true
 relay_url = https://atlasapi.myacurite.com
 ; Only record readings from this hub (Device ID on its local page). Set it if
-; port 443 is reachable from outside.
+; port 443 is reachable from outside. More than one hub: list them all,
+; comma-separated, and each gets its own reception figure and quiet notice
+; ("hub 1", "hub 2", in this order). Several hubs: point each one's server
+; name at this computer (README, "A. Change the hub's server name").
 ; hub_id = 24C86E0B0000   (yours is on the hub's local page as its MAC)
 ; Self-signed certificate is generated here on first run.
 ; cert_dir = ~/.cc0ac-weather
@@ -550,7 +553,10 @@ port = 12346
 ; Radio capture with a USB SDR and rtl_433. Off unless you have the dongle.
 enabled = false
 
-; RTL-SDR device index (0 = first dongle found).
+; RTL-SDR device index (0 = first dongle found). More than one dongle: list
+; them, comma-separated (0, 1); each runs its own rtl_433 and is its own
+; receiver ("radio 1", "radio 2"). Give frequency as many entries as dongles
+; and each listens on its own band, in order: frequency = 433.92M, 915M.
 device_index = 0
 
 ; rtl_433 protocol numbers to decode (rtl_433 25.02's numbering; `rtl_433 -R help`

@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import sensor_config
+from cc0ac.config import dongles
 from cc0ac.sources import FIELDS, Emit, Reading, derive
 
 log = logging.getLogger("acurite")
@@ -70,12 +71,14 @@ def enabled(cfg: configparser.ConfigParser) -> bool:
     return cfg.getboolean("capture", "enabled", fallback=False)
 
 
-def command(cfg: configparser.ConfigParser) -> list[str]:
+def command(cfg: configparser.ConfigParser, device: str | None = None) -> list[str]:
     """The rtl_433 command line. [capture] read = a recording (.cu8) or several,
     comma-separated, decodes those instead of the dongle: for testing.
     protocols = all leaves the choice to rtl_433 (its default decoders);
     frequency = one or more, comma-separated (e.g. 915M); with several, the
-    radio hops between them every hop_seconds and misses what's sent elsewhere."""
+    radio hops between them every hop_seconds and misses what's sent elsewhere.
+    device: one of several dongles in device_index (None: device_index as it is).
+    As many frequencies as dongles gives each dongle its own, in order, no hopping."""
     protocols = DEFAULT_PROTOCOLS
     if cfg.has_option("capture", "protocols"):
         protocols = [p.strip() for p in cfg.get("capture", "protocols").split(",") if p.strip()]
@@ -88,8 +91,11 @@ def command(cfg: configparser.ConfigParser) -> list[str]:
         for f in files:
             cmd += ["-r", str(Path(f).expanduser())]
     else:
-        cmd += ["-d", cfg.get("capture", "device_index", fallback="0")]
+        cmd += ["-d", device if device is not None else cfg.get("capture", "device_index", fallback="0")]
         freqs = [f.strip() for f in cfg.get("capture", "frequency", fallback="").split(",") if f.strip()]
+        devices = dongles(cfg)
+        if device is not None and len(devices) > 1 and len(freqs) == len(devices):
+            freqs = [freqs[devices.index(device)]]
         for f in freqs:
             cmd += ["-f", f]
         if len(freqs) > 1:
@@ -352,10 +358,27 @@ def _keep_tail(stream) -> tuple[deque, threading.Thread]:
 
 
 def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
-    cmd = command(cfg)
+    """One rtl_433 per dongle in [capture] device_index, each a receiver of its own
+    (config.receiver_names: "radio 1", "radio 2"); one dongle runs here as always."""
+    devices = dongles(cfg)
+    if len(devices) == 1 or cfg.get("capture", "read", fallback="").strip():
+        _run_one(cfg, emit, None)
+        return
+    threads = [threading.Thread(target=_run_one, args=(cfg, emit, d), daemon=True, name=f"rtl_433-{d}")
+               for d in devices]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+def _run_one(cfg: configparser.ConfigParser, emit: Emit, device: str | None) -> None:
+    cmd = command(cfg) if device is None else command(cfg, device)
     reading_files = "-r" in cmd
-    receiver = "rtl_433 file" if reading_files else f"rtl_433 dongle {cfg.get('capture', 'device_index', fallback='0')}"
-    rain = RainCounter(CONFIG_DIR / "rtl_433-rain.json" if not reading_files else None)
+    receiver = "rtl_433 file" if reading_files else f"rtl_433 dongle {device if device is not None else cfg.get('capture', 'device_index', fallback='0')}"
+    # Each dongle keeps its own rain counts, in its own file: two never write one file.
+    rain_file = "rtl_433-rain.json" if device is None else f"rtl_433-rain-{device}.json"
+    rain = RainCounter(CONFIG_DIR / rain_file if not reading_files else None)
     raw_log = RawLog(CONFIG_DIR / "radio-raw") if not reading_files else None
     sensors = _sensors(cfg)
     if not sensors:

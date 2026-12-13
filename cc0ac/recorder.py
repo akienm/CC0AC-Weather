@@ -40,11 +40,16 @@ HEARD_WINDOW_S = 3600
 RECEIVERS = {"rtl_433": "radio", "acurite-access": "hub", "console": "console", "online": "online"}
 
 
-def _receiver_of(source: str, receiver: str | None = None) -> str:
+def _receiver_of(source: str, receiver: str | None = None, names: dict[str, str] | None = None) -> str:
+    """"radio", "hub", "console", "online", or with several hubs or dongles listed in
+    config.ini the one it was: "hub 2", "radio 1" (config.receiver_names)."""
+    r = receiver or ""
+    named = (names or {}).get(r) or (names or {}).get(r.upper())
+    if named:
+        return named
     if source in RECEIVERS:
         return RECEIVERS[source]
     # A stored row knows only the receiver: "rtl_433 dongle 0", "api.weather.gov" or a hub's id.
-    r = receiver or ""
     return "radio" if r.startswith("rtl_433") else "online" if r.startswith("api.") else "hub"
 
 
@@ -97,8 +102,10 @@ class Recorder:
     pressure trend and the open database. One lives for the whole run (run_daemon makes
     it); a test makes its own, so nothing carries over from one to the next."""
 
-    def __init__(self, ignore_beyond_mi: float | None = None, heard_window_s: float = HEARD_WINDOW_S) -> None:
+    def __init__(self, ignore_beyond_mi: float | None = None, heard_window_s: float = HEARD_WINDOW_S,
+                 receivers: dict[str, str] | None = None) -> None:
         self._current: dict[str, dict] = {}
+        self.receivers = receivers or {}   # config.receiver_names: a hub's ID -> "hub 2"
         self.lock = threading.Lock()   # guards everything below
 
         # Pressure trend: the barometer is the hub's, so every sensor's reading carries
@@ -154,7 +161,7 @@ class Recorder:
             log.warning("Reception counts start empty, the store is unreadable: %s", exc)
             return
         for sid, receiver, at in rows:
-            self._note_heard(sid, _receiver_of("", receiver), iso_to_epoch(at))
+            self._note_heard(sid, _receiver_of("", receiver, self.receivers), iso_to_epoch(at))
 
     def reception(self, sensor_id: str, now: float) -> dict[str, Reception]:
         """{receiver: Reception} for the last hour."""
@@ -351,7 +358,7 @@ class Recorder:
                             entry["fields"][name] = kept
             if reading.channel:
                 entry["channel"] = reading.channel
-            self._note_heard(sensor_id, _receiver_of(reading.source, reading.receiver), iso_to_epoch(now), reading.snr_db)
+            self._note_heard(sensor_id, _receiver_of(reading.source, reading.receiver, self.receivers), iso_to_epoch(now), reading.snr_db)
             if isinstance(fields.get("pressure_inhg"), (int, float)):
                 # Wind under 1 mph has no direction worth counting.
                 calm = not (entry["fields"].get("wind_mph") or 0) >= 1

@@ -473,15 +473,19 @@ def _current_json(cfg: configparser.ConfigParser) -> dict:
 
 def hub_heard(cfg: configparser.ConfigParser, now: float | None = None, receiver: str = "hub") -> float | None:
     """Minutes since the hub (or the radio: receiver="radio") last sent anything
-    (current.json's reception), or None if never."""
+    (current.json's reception), or None if never. With several hubs ("hub 1", "hub 2"),
+    the one heard most lately."""
     newest = None
     for s in _current_json(cfg).get("sensors") or []:
-        last = ((s.get("reception") or {}).get(receiver) or {}).get("last") if isinstance(s, dict) else None
-        try:
-            t = datetime.fromisoformat(str(last).replace("Z", "+00:00")).timestamp()
-        except ValueError:
-            continue
-        newest = t if newest is None else max(newest, t)
+        heard = (s.get("reception") or {}) if isinstance(s, dict) else {}
+        for who, r in heard.items():
+            if who.split(" ", 1)[0] != receiver:
+                continue
+            try:
+                t = datetime.fromisoformat(str((r or {}).get("last")).replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            newest = t if newest is None else max(newest, t)
     if newest is None:
         return None
     return max(0.0, round(((time.time() if now is None else now) - newest) / 60, 1))
