@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CC0AC Weather</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 <style>
   :root {
@@ -159,7 +165,7 @@
   <iframe id="lower-frame" loading="lazy" title="Lower pane"></iframe>
 </div>
 
-<div class="pages"><a href="/charts.html">📈 Charts</a><span id="local-pages" hidden>
+<div class="pages"><a href="/charts.html">📈 Charts</a><a href="#" id="fullscreen" hidden>⛶ Full screen</a><span id="local-pages" hidden>
   <a href="/status">Status</a><a href="/noaa">NOAA summary</a><a href="/config.cgi">Config</a><a href="/setup">Setup</a>
   <a href="/log?f=service" target="_blank" rel="noopener">Service log</a><a href="/diagnostics" download>Diagnostics file</a></span></div>
 <div class="credit">CC0AC Weather <span id="version"></span> · made by Akien MacIain and Claude Code ·
@@ -1008,12 +1014,54 @@ const loadStationAlerts = () => loadScript('station-alerts-data', 'alerts.js', r
 function reloadIfStale() {
   if (!lastWritten || Date.now() - lastWritten <= STALE_MINUTES * 60000) return;
   if (performance.now() < STALE_MINUTES * 60000) return;
-  loadScript('probe', 'current.js', () => location.reload());
+  loadScript('probe', 'current.js', () => { rememberFullScreen(); location.reload(); });
 }
+
+// Full screen from a button: what the kiosk app does, minus the lock-down, on any browser
+// that allows it (not the iPhone's). An installed app (manifest.webmanifest, over https)
+// opens full screen by itself. While full screen, the screen is kept on where the browser
+// lets a page ask (Wake Lock: https only). A reload ends full screen and only a touch may
+// start it again, so the first touch after one does.
+const fullButton = document.getElementById('fullscreen');
+let wakeLock = null;
+function inFullScreen() {
+  return !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+}
+function showFullButton() {
+  fullButton.hidden = !document.fullscreenEnabled || matchMedia('(display-mode: fullscreen)').matches;
+  fullButton.textContent = document.fullscreenElement ? '⛶ Leave full screen' : '⛶ Full screen';
+}
+async function keepAwake() {
+  if (!inFullScreen() || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
+}
+function rememberFullScreen() {
+  try { if (document.fullscreenElement) sessionStorage.setItem('fullscreen', '1'); } catch (e) {}
+}
+fullButton.addEventListener('click', e => {
+  e.preventDefault();
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+});
+document.addEventListener('fullscreenchange', () => {
+  showFullButton();
+  if (document.fullscreenElement) keepAwake();
+  else if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+});
+try {
+  if (sessionStorage.getItem('fullscreen')) {
+    sessionStorage.removeItem('fullscreen');
+    document.addEventListener('pointerdown', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }, { once: true });
+  }
+} catch (e) {}
+showFullButton();
+keepAwake();
 
 // A phone that slept, or a tab left in the background, catches up when looked at.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadStationAlerts(); }
+  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadStationAlerts(); keepAwake(); }
 });
 
 loadCurrent();

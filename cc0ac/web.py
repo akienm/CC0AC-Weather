@@ -40,11 +40,13 @@ from cc0ac.store import history, noaa_summary, summaries
 log = logging.getLogger("acurite")
 
 
-SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js")
+# manifest.webmanifest and its icons let a browser install the dashboard as a full-screen app.
+SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js",
+                 "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
 PAGE_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "application/javascript",
               ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
-              ".ico": "image/x-icon", ".webp": "image/webp"}
+              ".ico": "image/x-icon", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 
 PAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -59,7 +61,8 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
 OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js",
-                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/alerts.js", "/history.json"}
+                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/alerts.js", "/history.json",
+                 "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
 
 
 def _local_client(address: str) -> bool:

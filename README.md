@@ -1458,6 +1458,14 @@ developer options on, the same thing from a computer:
 
 ## Wall displays: old Android phones as weather kiosks
 
+**Just full screen?** The dashboard's **⛶ Full screen** link, at the bottom, fills the
+screen with the weather on any phone, tablet or computer whose browser allows it (all
+but the iPhone's); a touch on that link again, or the back button, leaves it. If the
+station answers on `https://` with a real certificate (`[web]` in config.ini), the
+browser's **Install app** (or *Add to Home screen*) makes an app that opens full screen
+by itself and keeps the screen on. Over plain `http://` the same menu makes only a
+shortcut to a browser tab. For a phone on the wall that nobody can leave, use the app:
+
 The Android app's kiosk mode shows only your weather page, full screen. It goes
 dark when idle and wakes at a touch. Switch it on from the app itself, or, for a
 spare phone on the wall that nobody can leave (no lock screen, no way out), lock
@@ -1677,6 +1685,13 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.1** · Dec 14, 2026
+- **Full screen without the app.** A **⛶ Full screen** link at the bottom of the dashboard
+  fills the screen in any browser that allows a page to (not the iPhone's), and a reload
+  takes the next touch to go back to full screen. Tried on an Android phone with the live
+  station. Served over https, the dashboard can be
+  installed as an app that opens full screen and keeps the screen on\*.
 
 **1.7.0** · Dec 12, 2026
 - **More than one hub.** `[hub] hub_id` takes a list, comma-separated; readings from every
