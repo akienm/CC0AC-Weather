@@ -1727,6 +1727,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.12** · Dec 15, 2026
+- **The setup page's save messages named the wrong step**: the internet's weather moved to
+  step 4 when the radio became step 2, but "Nothing to record yet" still said step 3. The
+  messages now read the step numbers from the page, so they follow when steps move. And a
+  radio on its own, with no sensor heard yet, can be saved: it was refused as "nothing to
+  record".
+
 **1.7.11** · Dec 15, 2026
 - **The setup page finds where you are.** Type a ZIP or postal code (better privacy: it
   finds the town), or the full address (sent to the US Census Bureau, or to OpenStreetMap

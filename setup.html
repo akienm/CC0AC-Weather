@@ -583,12 +583,25 @@ $("backupnow").onclick = async () => {
   } catch (e) { say("bkstatus", e.message, true); }
 };
 
+// The number of the step a field is in, read from its heading, so a message can't name the
+// wrong step when the steps move.
+function stepOf(id) {
+  let n = "?";
+  for (const el of document.querySelectorAll(`h2, #${id}`)) {
+    if (el.id === id) return n;
+    n = el.querySelector(".n")?.textContent || n;
+  }
+  return n;
+}
+
 $("save").onclick = async () => {
   try {
     const a = answers();
-    if (a.online && a.station.latitude === "") throw new Error("The internet's weather needs the location (step 3).");
-    if (!a.sensors.length && !a.online && !a.hub)
-      throw new Error("Nothing to record yet. Tick the hub (step 1), or the internet's weather (step 3).");
+    if (a.online && a.station.latitude === "")
+      throw new Error(`The internet's weather needs the location (step ${stepOf("where")}).`);
+    if (!a.sensors.length && !a.online && !a.hub && !a.radio.enabled)
+      throw new Error(`Nothing to record yet. Tick the hub (step ${stepOf("hubon")}), the radio (step ${stepOf("radioon")}), ` +
+                      `or the internet's weather (step ${stepOf("online")}).`);
     $("save").disabled = true;
     say("status", "Saving…");
     const r = await post(a);
