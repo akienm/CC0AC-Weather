@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, diagnostics, mcp_server, private, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, private, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     DEFAULT_TITLE,
@@ -157,6 +157,14 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if path in ("/alerts", "/alert-rules.json"):
                 self._alerts_page(path)
+                return
+            if path == "/hubs.json":
+                # The Access hubs on the house network (a few seconds' scan): setup step 1's button.
+                if self._config_allowed():
+                    pointed = hub_point.pointed_names()
+                    hubs = [dict(hub_point.public(h), here=h["server"] in pointed or h["server"] == hub_point.name_for(
+                        hub_point.facing(h["ip"]) or "")) for h in hub_point.find()]
+                    self._send(json.dumps({"hubs": hubs}).encode(), "application/json")
                 return
             if path == "/update.json":
                 if self._config_allowed():
@@ -305,7 +313,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/mcp" and mcp_server_ is not None:
                 self._mcp()
                 return
-            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi"):
+            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -323,6 +331,9 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                     return
                 alerts.dismiss(cfg, alert_id)
                 self._answer(200, "Cancelled.")
+                return
+            if target == "/hub.cgi":
+                self._point_hub()
                 return
             if target == "/update.cgi":
                 if not release.boot_loader_running():
@@ -372,6 +383,23 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             self._answer(200, "Saved; restarting.")
             alerts.mark_restart()
             restart_soon()
+
+        def _point_hub(self) -> None:
+            """Point a hub on the house network at this station ("here") or back at AcuRite
+            ("back"): {"ip": "...", "to": "here"|"back"} -> {"ok": ..., "why"|"hub": ...}."""
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                ask = json.loads(self.rfile.read(length)) if 0 < length <= 1000 else {}
+                ip = str(ipaddress.ip_address(ask.get("ip", "")))
+            except (ValueError, AttributeError):
+                self._answer(400, "Which hub? Press Find first.")
+                return
+            if not ipaddress.ip_address(ip).is_private or ask.get("to") not in ("here", "back"):
+                self._answer(400, "Only a hub on the house network, pointed here or back.")
+                return
+            log.info("hub pointing: %s asked to point %s %s", self.client_address[0], ip, ask["to"])
+            done = hub_point.point_here(ip) if ask["to"] == "here" else hub_point.point_back(ip)
+            self._send(json.dumps(done).encode(), "application/json")
 
         def _setup_answers(self, body: str) -> str | None:
             """The setup page's answers as the new config.ini text; or None,

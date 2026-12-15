@@ -900,6 +900,18 @@ def _reprove(boot: Boot, station: Station, since: float) -> None:
         judge(boot, station, since)
 
 
+def utf8_mode() -> int | None:
+    """Windows opens text files in its own code page (cp1252) unless Python is in UTF-8
+    mode, and config.ini.example (an icon) and readings aren't cp1252: a fresh install died
+    in its first migration (measured 2026-12-14). So on Windows the boot loader runs itself
+    again in UTF-8 mode, and the station it starts inherits PYTHONUTF8. The exit code to
+    leave with, or None to carry on here."""
+    if sys.platform != "win32" or sys.flags.utf8_mode:
+        return None
+    os.environ["PYTHONUTF8"] = "1"
+    return subprocess.call([sys.executable, "-X", "utf8", *sys.argv])
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="CC0AC-Weather's boot loader (UPDATES.md)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -984,4 +996,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    again = utf8_mode()
+    if again is not None:
+        sys.exit(again)
     main()

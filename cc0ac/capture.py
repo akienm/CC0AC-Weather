@@ -80,7 +80,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, pace
+from cc0ac import air, hub_point, pace
 from cc0ac.recorder import (
     Recorder,
 )
@@ -308,6 +308,8 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
 
     if cfg.getboolean("web", "enabled", fallback=False):
         threading.Thread(target=run_web_server, args=(cfg, write_path, config_path), daemon=True).start()
+
+    threading.Thread(target=hub_point.run, daemon=True, name="hub-point").start()
 
     if cfg.getboolean("duckdns", "enabled", fallback=False):
         threading.Thread(target=secure_web.run_duckdns, args=(cfg,), daemon=True, name="duckdns").start()

@@ -58,6 +58,11 @@
 <section>
   <h2><span class="n">1</span>The hub</h2>
   <div id="hub">Looking for the hub…</div>
+  <div id="pointer" hidden>
+    <p>The hub sends its readings to AcuRite until it's told to send them here. This computer can tell it:
+       <button type="button" id="findhubs">Find my hub</button></p>
+    <div id="hublist"></div>
+  </div>
   <p>The hub is switched on to start with. No hub (a radio or a console only)? Untick the box below and press Save.</p>
   <p><label><input type="checkbox" id="hubon"> <b>I have an AcuRite Access hub</b> (untick if you don't), sending
      its readings here by its cable or by its server name. Saving with this ticked starts listening for it.</label></p>
@@ -198,12 +203,14 @@ function showHub(hub) {
     $("hub").textContent = hub.why + " Readings come from the radio, a console, or the internet."
       + " If you have an Access hub, tick the box below and save.";
     $("recheck").hidden = true;
+    $("pointer").hidden = true;
     $("nosensors").textContent = "No sensors yet. A sensor the radio or a console hears shows up here once it reports.";
     return;
   }
   $("recheck").hidden = false;
   const m = hub.heard_minutes;
   const working = m !== undefined && m !== null && m <= 15;
+  $("pointer").hidden = !hub.by_name || working;
   const ago = working ? `last heard ${m < 1.5 ? "just now" : Math.round(m) + " minutes ago"}` : "";
   if (working && !hub.found) {
     $("hub").innerHTML = `<span class="good">Working:</span> ${ago}. Its sensors are listed below.`;
@@ -217,6 +224,51 @@ function showHub(hub) {
   bits.push(`hears ${hub.sensors.length} sensor${hub.sensors.length == 1 ? "" : "s"}`);
   if (working) bits.push(ago);
   $("hub").innerHTML = bits.join(", ") + ".";
+}
+
+async function findHubs() {
+  $("hublist").textContent = "Looking around the house network (about ten seconds)…";
+  const r = await fetch("hubs.json", {cache: "no-store"});
+  if (!r.ok) { $("hublist").innerHTML = `<span class="bad">Couldn't look (${r.status}).</span>`; return; }
+  const hubs = (await r.json()).hubs;
+  if (!hubs.length) {
+    $("hublist").innerHTML = `<span class="bad">No hub found.</span> Is it plugged in, with its network light on, `
+      + `and on the same router as this computer? Then press Find again.`;
+    return;
+  }
+  $("hublist").innerHTML = hubs.map(h => `<p>Hub ${esc(h.hub_id)} at ${esc(h.ip)}, hearing ${h.sensors} sensor`
+    + `${h.sensors == 1 ? "" : "s"}, sends to <b>${h.here ? "this computer" : esc(h.server || "nothing")}</b>. `
+    + (h.here ? `<button type="button" data-ip="${esc(h.ip)}" data-to="back">Send it back to AcuRite</button>`
+              : `<button type="button" data-ip="${esc(h.ip)}" data-to="here">Send its readings here</button>`)
+    + `</p>`).join("");
+}
+
+async function pointHub(ip, to) {
+  $("hublist").textContent = to == "here"
+    ? "Telling the hub. It restarts, which takes up to a minute…"
+    : "Sending the hub back to AcuRite. It restarts, which takes up to a minute…";
+  const r = await fetch("hub.cgi", {method: "POST", headers: {"X-CC0AC-Config": "save", "Content-Type": "application/json"},
+                                    body: JSON.stringify({ip, to})});
+  if (!r.ok) { $("hublist").innerHTML = `<span class="bad">${esc(await r.text())}</span>`; return; }
+  const done = await r.json();
+  if (!done.ok) { $("hublist").innerHTML = `<span class="bad">Not changed.</span> ${esc(done.why)}`; return; }
+  if (to == "back") { $("hublist").innerHTML = `<span class="good">Done:</span> the hub sends to AcuRite again.`; return; }
+  $("hublist").innerHTML = `<span class="good">Done:</span> the hub now sends here. Waiting for its first reading `
+    + `(it sends every few minutes)… <button type="button" data-ip="${esc(ip)}" data-to="back">Undo</button>`;
+  for (let i = 0; i < 40; i++) {
+    await new Promise(ok => setTimeout(ok, 15000));
+    const r = await fetch("setup.json", {cache: "no-store"}).catch(() => null);
+    const state = r && r.ok ? await r.json() : null;
+    const m = state && state.hub.heard_minutes;
+    if (m !== undefined && m !== null && m <= 15) {
+      await start(false);
+      $("hub").innerHTML = `<span class="good">Your hub is talking to us.</span> Its sensors are listed below.`;
+      $("hublist").textContent = "";
+      return;
+    }
+  }
+  $("hublist").innerHTML = `<span class="bad">No reading from the hub after ten minutes.</span> The usual cause is `
+    + `Windows' firewall: run the install line again and answer Yes. <button type="button" data-ip="${esc(ip)}" data-to="back">Undo</button>`;
 }
 
 function showRadio(radio) {
@@ -403,6 +455,8 @@ async function post(body) {
 function say(el, msg, bad) { $(el).textContent = msg; $(el).className = bad ? "bad" : "good"; }
 
 $("recheck").onclick = () => start(false);
+$("findhubs").onclick = findHubs;
+$("hublist").addEventListener("click", e => { if (e.target.dataset.to) pointHub(e.target.dataset.ip, e.target.dataset.to); });
 $("radiocheck").onclick = () => start(false);
 
 $("test").onclick = async () => {

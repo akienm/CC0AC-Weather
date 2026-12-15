@@ -158,8 +158,39 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 ## Install
 
 - **Easiest:** a ready-made Raspberry Pi card, [below](#the-easy-way-a-ready-made-raspberry-pi-card).
+- **A Windows computer, step by step:** [Start here on Windows](#start-here-on-windows).
 - **Any other computer:** [one command](#other-computers-one-command).
 - **By hand,** if you want to know every step: [Setup with an Access hub, by hand](#setup-with-an-access-hub-by-hand).
+
+## Start here on Windows
+
+No typing beyond one pasted line, and nothing to know about networks.
+
+1. Press the **Windows key and R** together. A small "Run" box opens.
+2. Paste this line into it and press Enter:
+
+   `powershell -NoExit -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 | iex"`
+
+3. A blue window works for a few minutes: it installs Python (the language the
+   station is written in) if it's missing, then the station.
+4. Windows asks **"Do you want to allow this app to make changes to your device?"**
+   Click **Yes**. That lets your hub and your phone reach the station, from your
+   own house network only.
+5. Your web browser opens the setup page. Under **1 The hub**, click **Find my hub**,
+   then **Send its readings here**. The hub restarts, and within a few minutes the
+   page says **"Your hub is talking to us"**. Changed your mind? **Undo** sends it
+   back to AcuRite.
+6. Answer the rest of the page (your sensors' names, your town) and press **Save**.
+
+The computer is the station: leave it on, and it starts by itself when you log
+on. To see the weather on your phone, open the address the setup page shows
+(something like `http://192.168.1.20:12345`) in the phone's browser while it's
+on your home Wi-Fi; on Android, **Add to Home screen** makes it an app
+([On Android](#on-android-a-home-screen-widget-and-kiosk-mode)).
+
+The hub keeps sending to AcuRite too, through the station, so the AcuRite app
+keeps working, and so does its Weather Underground upload. If the computer gets
+a new address from your router, the station tells the hub within the hour.
 
 ## Other computers: one command
 
@@ -174,9 +205,12 @@ prints an address: open it and answer the setup page.
 | **A Pi already running Raspberry Pi OS** | `curl -fsSL https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.sh \| sudo bash` | Takes over the Pi's network port for the hub, unless the Pi itself is plugged into your router there (`--no-hub-network` to be sure) |
 | **Debian or Ubuntu** (an old laptop works well) | the same line | Lists the wired ports your network isn't on and asks which one the hub's cable goes into; Enter for none. Stops if no other port reaches the internet. Without a terminal to ask: `--hub-network PORT` |
 | **Mac** | the same line **without** `sudo` | Needs Python 3 from python.org or Homebrew; runs while you're logged in. Untested: no Mac to test on |
-| **Windows 10/11** | in PowerShell: `irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 \| iex` | Installs Python if it's missing; starts when you log on. Untested |
+| **Windows 10/11** | in PowerShell: `irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 \| iex` ([step by step](#start-here-on-windows)) | Installs Python if it's missing (winget, else python.org's installer), asks once to let the hub and phones through the firewall, starts when you log on, and opens the setup page. Tested on Windows 11 through a hub-style upload |
 | **Docker** (anything) | `cd setup/docker && docker compose up -d` in a copy of this project (a git clone or the zip). The station updates its own code; to update the image too, run `docker compose up -d --build` in a newer copy's `setup/docker`, which finds the same volume | Readings and settings in the volume `cc0ac-weather-data`. Tested to the setup page on Docker Desktop, Windows 11, and by a station keeper running it with a hub on Linux, updating itself 1.4.18 → 1.5.2 |
 
+Any of them can hear the hub over your house network: the setup page's
+**Find my hub** points it at the computer
+([A. Change the hub's server name](#a-change-the-hubs-server-name), done for you).
 Only a Pi or a Debian machine with a spare wired port can take the hub's
 cable. A laptop usually has one network port, and it's the one it reaches your
 network by; a USB network adapter adds a second, for the hub. The adapter's
@@ -361,7 +395,14 @@ the hub's ID (its MAC), every sensor ID it hears, and its current settings.
 
 ### A. Change the hub's server name
 
-You also need a router that can forward port 443.
+**The setup page does this for you** (1.7.2): under **1 The hub**, **Find my hub**
+looks for it on your house network and **Send its readings here** sets its server name
+to this computer's address spelled for [sslip.io](https://sslip.io), a free public
+name service (`192.168.1.20` becomes `192-168-1-20.sslip.io`), keeping its Weather
+Underground settings. No router setup. A router that refuses such names ("DNS
+rebinding protection") is named on the page; then use the steps below, or B.
+
+By hand, you also need a router that can forward port 443.
 
 0. **The hub is on by default** (1.4.2 and later, on every platform). If it was
    switched off, open the setup page, tick **"I have an AcuRite Access hub"** and
@@ -1490,7 +1531,10 @@ does go out, and only when it's switched on:
   forecast and the internet's weather, and to NOAA (or Open-Meteo outside the
   US) for the normals;
 - **alerts** to ntfy, your email server or healthchecks.io;
-- a look at **GitHub** for a new version, daily or weekly, if you said yes to updates.
+- a look at **GitHub** for a new version, daily or weekly, if you said yes to updates;
+- if the setup page pointed your hub here, the hub (and the station, to check) looks up
+  this computer's name at **sslip.io**: the name is the computer's house address, and
+  nothing else goes with it.
 
 The dashboard and charts, with the readings they show, are open to anyone who
 can reach the computer; the settings page, `/mcp` and the raw files (the database,
@@ -1685,6 +1729,21 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.2** · Dec 14, 2026
+- **The setup page points the hub at the computer.** **Find my hub** looks for AcuRite Access
+  hubs on the house network (a few seconds), and **Send its readings here** sets the hub's
+  server name to this computer, keeping its Weather Underground settings, then waits for the
+  first reading: "Your hub is talking to us". **Undo** sends it back to AcuRite. The name is the
+  computer's address at sslip.io, so no router setup; if the computer's address changes, the
+  station re-points the hub within the hour. Tried on the live station's own hub (firmware 051),
+  there and back.
+- **Windows, grandma-grade.** [Start here on Windows](#start-here-on-windows): one pasted line.
+  The installer asks once to let the hub and phones through the firewall (the house network
+  only), installs Python from python.org where there's no winget, and opens the setup page.
+- **A fresh Windows install works again.** The boot loader died in its first step on Windows
+  (the settings' icons aren't in Windows' own text encoding); it now runs in UTF-8. Installed on
+  Windows 11, and a hub-style upload over the house network was recorded.
 
 **1.7.1** · Dec 14, 2026
 - **Full screen without the app.** A **⛶ Full screen** link at the bottom of the dashboard

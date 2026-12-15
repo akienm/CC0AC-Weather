@@ -11,8 +11,13 @@
 #
 # Everything goes in %LOCALAPPDATA%\CC0AC-Weather; settings in
 # %LOCALAPPDATA%\CC0AC-Weather\station\.cc0ac-weather\config.ini.
-# Windows can't take the AcuRite hub's cable; it uses the radio dongle, console
-# uploads, or the internet's weather.
+# Windows can't take the AcuRite hub's cable: the setup page points the hub at
+# this computer over the house network instead ("Find my hub"), or it uses the
+# radio dongle, console uploads, or the internet's weather.
+#
+# One question needs an administrator (Windows asks "Do you want to allow this
+# app to make changes?"): a firewall rule letting the hub (port 443) and the
+# house's phones (port 12345) reach the station, from the house network only.
 param(
     [string]$Source = "",   # install the program from this folder instead of downloading a release
     [string]$Tag = ""       # install this release (default: the newest)
@@ -42,12 +47,22 @@ function Find-Python {
 Write-Host "Installing CC0AC-Weather for: windows"
 $python = Find-Python
 if (-not $python) {
-    Write-Host "`n== Python (from winget)"
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        throw "Python 3 is needed. Install it from https://www.python.org/downloads/windows/ (tick 'Add python.exe to PATH'), then run this again."
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host "`n== Python (from winget)"
+        winget install --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
+        $python = Find-Python
     }
-    winget install --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
-    $python = Find-Python
+    if (-not $python) {
+        # No winget (an older Windows 10, or no one logged on): python.org's own installer, for this user only.
+        Write-Host "`n== Python (from python.org)"
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+        $setup = Join-Path ([IO.Path]::GetTempPath()) "python-3.12.10-$arch.exe"
+        Invoke-WebRequest -UseBasicParsing -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-$arch.exe" -OutFile $setup
+        Start-Process $setup -Wait -ArgumentList @("/quiet", "InstallAllUsers=0", "PrependPath=1",
+                                                   "Include_launcher=0", "Include_test=0", "Shortcuts=0")
+        Remove-Item $setup -ErrorAction SilentlyContinue
+        $python = Find-Python
+    }
     if (-not $python) { throw "Python was installed but can't be found yet. Open a new PowerShell window and run this again." }
 }
 Write-Host "Python: $python"
@@ -74,6 +89,21 @@ try {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 
+$RuleName = "CC0AC-Weather"
+if (-not (Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue)) {
+    Write-Host "`n== The firewall"
+    Write-Host "Windows will ask whether to allow changes: say Yes, so the hub and your phone can reach the station."
+    $rule = "New-NetFirewallRule -DisplayName '$RuleName' -Direction Inbound -Action Allow -Protocol TCP " +
+            "-LocalPort 443,12345 -RemoteAddress LocalSubnet -Profile Any | Out-Null"
+    try {
+        Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $rule)
+    } catch {
+        Write-Host "No firewall rule (the question was answered No). The hub and phones can't reach this"
+        Write-Host "computer until it's added: run this install line again and answer Yes."
+    }
+}
+
 if (-not $started) {
     Write-Host @"
 
@@ -86,7 +116,7 @@ or, to watch it run in this window (Ctrl+C stops it):
 Write-Host @"
 
 All set. The station is running, and starts each time you log on (Task Scheduler runs
-the task CC0AC-Weather). Open the setup page:
+the task CC0AC-Weather). The setup page opens in your browser now; if it doesn't:
 
     http://localhost:12345/setup
 
@@ -97,4 +127,6 @@ Status:   & "$python" "$Root\bootloader.py" status
 Start:    schtasks /Run /TN CC0AC-Weather      Stop: schtasks /End /TN CC0AC-Weather
 How updates work: https://github.com/akienm/CC0AC-Weather/blob/main/UPDATES.md
 "@
+    Start-Sleep -Seconds 3
+    Start-Process "http://localhost:12345/setup"
 }

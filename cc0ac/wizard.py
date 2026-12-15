@@ -412,9 +412,9 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         # No cable port on this computer (Docker, Windows, a Mac): the hub reaches it by its
         # server name instead, so there is no hub page to read. What it has sent is in current.json.
         hub = {"found": False, "by_name": True, "sensors": [],
-               "why": "The hub is switched on here. Point its server name at this computer "
-                      "(README, \"A. Change the hub's server name\"); its sensors show up below "
-                      "once it sends, every five minutes."}
+               "why": "The hub is switched on here, but nothing from it yet. Press Find my hub "
+                      "to send its readings to this computer; its sensors show up below "
+                      "once it sends, every few minutes."}
     heard = hub_heard(cfg)
     if heard is not None:
         hub["heard_minutes"] = heard
