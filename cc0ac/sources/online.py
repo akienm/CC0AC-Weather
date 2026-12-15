@@ -48,6 +48,7 @@ NWS_FLOOR_S = 600           # [online] every changes either, never below its flo
 OPEN_METEO_FLOOR_S = 900
 RETRY_S = 300
 STALE_OBSERVATION_S = 3 * 3600   # an older one means the station has stopped; try the next
+REPORTS_LOOKED_AT = 6   # each station's newest few, newest first
 STATIONS_TRIED = 6     # small airports often report no temperature at all
 HOURS_KEPT = 48
 DAILY_PERIODS_KEPT = 14   # 7 days and nights, as the Weather Service gives
@@ -150,20 +151,32 @@ def nws_fields(props: dict) -> dict:
 
 
 def _nws_latest(stations: list, contact: str) -> tuple[dict, str] | None:
-    """The newest usable observation from the nearest stations: (station, body)."""
+    """The newest usable observation from the nearest station that has one: (station, body).
+
+    Each station's last few reports, not only its "latest": that one is now and then empty or
+    stale for a moment, and on it alone a station 12 miles away lost to one 48 miles away
+    (Silver City → Deming, 2026-12-15). A nearby report an hour old beats a far one."""
     for station in stations[:STATIONS_TRIED]:
         sid = station["properties"]["stationIdentifier"]
         try:
-            body = _get(f"{NWS_API}/stations/{sid}/observations/latest", contact)
-        except urllib.error.HTTPError as exc:
-            log.info("online: station %s has no latest observation (%s)", sid, exc)
+            reports = json.loads(_get(f"{NWS_API}/stations/{sid}/observations?limit={REPORTS_LOOKED_AT}",
+                                      contact))["features"]
+        except (urllib.error.HTTPError, ValueError, KeyError) as exc:
+            log.info("online: station %s has no recent observations (%s)", sid, exc)
             continue
-        props = json.loads(body)["properties"]
-        when = props.get("timestamp")
-        fresh = when and (datetime.now(timezone.utc) - datetime.fromisoformat(when)).total_seconds() < STALE_OBSERVATION_S
-        if fresh and _q(props, "temperature")[0] is not None:
-            return station, body
-        log.info("online: station %s's latest observation is old or has no temperature; trying the next", sid)
+        newest = None
+        for report in reports:
+            props = report.get("properties") or {}
+            when = props.get("timestamp")
+            if not when:
+                continue
+            newest = newest or when
+            if (datetime.now(timezone.utc) - datetime.fromisoformat(when)).total_seconds() >= STALE_OBSERVATION_S:
+                break   # newest first: the rest are older still
+            if _q(props, "temperature")[0] is not None:
+                return station, json.dumps(report)
+        log.info("online: station %s has no report with a temperature in the last %s (newest: %s); trying the next",
+                 sid, pace.say(STALE_OBSERVATION_S), newest or "none")
     return None
 
 

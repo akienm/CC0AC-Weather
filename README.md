@@ -1727,6 +1727,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.13** · Dec 15, 2026
+- **The internet's weather card keeps to the nearest airport.** In Silver City it showed
+  Deming, 48 miles off, instead of Grant County, 12 miles off: Grant County's newest report had
+  come back from the Weather Service without a temperature for a moment, and the station went
+  to the next airport out. It now looks at each airport's last few reports, so a nearby report
+  from an hour ago wins over a far one from now, and the log says what was missing.
+
 **1.7.12** · Dec 15, 2026
 - **The setup page's save messages named the wrong step**: the internet's weather moved to
   step 4 when the radio became step 2, but "Nothing to record yet" still said step 3. The
