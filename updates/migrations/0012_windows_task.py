@@ -14,13 +14,19 @@ from xml.sax.saxutils import escape
 
 PLATFORMS = ("windows",)
 TASK = "CC0AC-Weather"
+# Task Scheduler shows "At log on" beside this, which read as "updates at log on" (Akien
+# 2026-12-15). The trigger starts the station; updates are checked at the setup page's time.
+DESCRIPTION = ("Starts the CC0AC-Weather station when you sign in; it then runs for as long as "
+               "the computer is on. It looks for updates once a day at the time on its setup page "
+               "(6:00 unless you changed it), not when you sign in. "
+               "https://github.com/akienm/CC0AC-Weather/blob/main/UPDATES.md")
 
 
 def task_xml(command: str, arguments: str, user: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>CC0AC-Weather: the boot loader runs the weather station and keeps it patched. https://github.com/akienm/CC0AC-Weather/blob/main/UPDATES.md</Description>
+    <Description>{escape(DESCRIPTION)}</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

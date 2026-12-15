@@ -1727,6 +1727,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.9** · Dec 15, 2026
+- **Windows: the scheduled task says what it does.** Task Scheduler shows "At log on" beside
+  it, and its old description ("keeps it patched") read as an update every sign-in. It starts
+  the station when you sign in, and the station runs while the computer is on; updates are
+  checked once a day at the setup page's time (6:00 unless changed).
+
 **1.7.8** · Dec 15, 2026
 - **A time zone set on Windows no longer fills the log.** Windows keeps its own zone (the
   computer's); the boot loader had complained once a second that it couldn't find the zone's
