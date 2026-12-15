@@ -468,6 +468,16 @@ def dashboard_answers(port: int) -> bool:
         return False
 
 
+def _source_of(sensor_id: str) -> str:
+    """What a new version must hear again for this sensor: the sensor itself, but for the
+    internet's weather the service, since the airport it reads may change between versions
+    (Silver City went Deming -> Grant County in 1.7.13, and 1.7.13 failed its trial for it)."""
+    for family in ("nws-", "open-meteo"):
+        if sensor_id.startswith(family):
+            return family
+    return sensor_id
+
+
 def healthy(boot: Boot, station: Station, before: list[str], since: float,
             wait_s: float = HEALTH_WAIT_S) -> tuple[bool, str]:
     """Within `wait_s`: the station is running, the dashboard answers, and a new reading has
@@ -477,8 +487,9 @@ def healthy(boot: Boot, station: Station, before: list[str], since: float,
     while True:
         running = station.alive()
         answers = port is None or (running and dashboard_answers(port))
+        wanted = {_source_of(b) for b in before}
         heard = not before or any(
-            s["sensor_id"] in before and _utc(s["updated"]) > since
+            _source_of(s["sensor_id"]) in wanted and _utc(s["updated"]) > since
             for s in _current_json(boot).get("sensors", []) if "updated" in s)
         if running and answers and heard:
             return True, ""

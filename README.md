@@ -1727,6 +1727,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.14** · Dec 15, 2026
+- **An update isn't rolled back because the internet's weather changed airport.** After an
+  update, the boot loader waits to hear again from a sensor it heard before; for the internet's
+  weather it took the airport as the sensor, so 1.7.13, reading Grant County where 1.7.12 read
+  Deming, was rolled back on a station with no hub or radio. Any of the Weather Service's
+  airports now counts (and Open-Meteo for Open-Meteo).
+
 **1.7.13** · Dec 15, 2026
 - **The internet's weather card keeps to the nearest airport.** In Silver City it showed
   Deming, 48 miles off, instead of Grant County, 12 miles off: Grant County's newest report had

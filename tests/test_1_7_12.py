@@ -74,3 +74,29 @@ class TheNearestStationKeepsTheCard(unittest.TestCase):
 
     def test_none_usable_is_none(self):
         self.assertIsNone(self.pick({"KSVC": [_report(5, None)], "KDMN": []}))
+
+
+sys.path.insert(0, str(HERE / "updates"))
+import bootloader as bl   # noqa: E402
+
+
+class TheInternetsWeatherMayChangeAirport(unittest.TestCase):
+    """1.7.13 failed its trial on the Windows box: it read Grant County where 1.7.12 had read
+    Deming, and the boot loader waited for Deming (2026-12-15)."""
+
+    def heard(self, before, now_heard):
+        since = datetime.now(timezone.utc).timestamp() - 60
+        fresh = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        station = mock.Mock(alive=lambda: True)
+        with mock.patch.object(bl, "dashboard_port", return_value=None), \
+             mock.patch.object(bl, "_current_json",
+                               return_value={"sensors": [{"sensor_id": s, "updated": fresh} for s in now_heard]}):
+            return bl.healthy(mock.Mock(), station, before, since, wait_s=0)[0]
+
+    def test_another_weather_service_airport_counts(self):
+        self.assertTrue(self.heard(["nws-kdmn"], ["nws-ksvc"]))
+        self.assertTrue(self.heard(["open-meteo"], ["open-meteo"]))
+
+    def test_a_real_sensor_still_has_to_be_itself(self):
+        self.assertFalse(self.heard(["3029"], ["3030"]))
+        self.assertFalse(self.heard(["nws-kdmn"], ["open-meteo"]))
