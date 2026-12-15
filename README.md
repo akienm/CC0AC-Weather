@@ -1727,6 +1727,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.11** · Dec 15, 2026
+- **The setup page finds where you are.** Type a ZIP or postal code (better privacy: it
+  finds the town), or the full address (sent to the US Census Bureau, or to OpenStreetMap
+  outside the US; the page says so first), and press Look it up. It fills in the latitude and
+  longitude, the elevation at that spot and the time zone, from free services with no key;
+  where more than one place matches, you pick. It looks up again only when the code or the
+  address changes, and whatever you change by hand stays. The address itself is never kept:
+  only a fingerprint of it, so the same address isn't sent twice, and the day it was looked up.
+
 **1.7.10** · Dec 15, 2026
 - **1.7.9 couldn't install over an install made from an administrator window**: the boot
   loader isn't allowed to re-register that task, so the step failed and stopped the update.

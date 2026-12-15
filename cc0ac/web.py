@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, private, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, place, private, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     DEFAULT_TITLE,
@@ -313,7 +313,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/mcp" and mcp_server_ is not None:
                 self._mcp()
                 return
-            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi"):
+            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -334,6 +334,9 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if target == "/hub.cgi":
                 self._point_hub()
+                return
+            if target == "/place.cgi":
+                self._look_up_place()
                 return
             if target == "/radio.cgi":
                 if not wizard.radio_can_install():
@@ -412,6 +415,38 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             log.info("hub pointing: %s asked to point %s %s", self.client_address[0], ip, ask["to"])
             done = hub_point.point_here(ip) if ask["to"] == "here" else hub_point.point_back(ip)
             self._send(json.dumps(done).encode(), "application/json")
+
+        def _look_up_place(self) -> None:
+            """Where the station is, from {"postal": "..."} or {"address": "..."} ->
+            {"places": [{label, latitude, longitude, elevation_ft, timezone}, ...]}, and for an
+            address {"stamp": ...} to save in its place; {"same": true} for the address
+            already looked up, which isn't sent anywhere again."""
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                ask = json.loads(self.rfile.read(length)) if 0 < length <= 1000 else {}
+                postal, address = str(ask.get("postal") or ""), str(ask.get("address") or "")
+            except (ValueError, AttributeError):
+                self._answer(400, "Type a ZIP or postal code, or an address.")
+                return
+            try:
+                if address.strip():
+                    assert config_path is not None   # _config_allowed
+                    cfg = load_config(config_path)
+                    if place.same_address(address, cfg.get("station", "address_lookup", fallback="")):
+                        self._send(json.dumps({"same": True}).encode(), "application/json")
+                        return
+                    found = {"places": place.by_address(address), "stamp": place.stamp(address)}
+                elif postal.strip():
+                    found = {"places": place.by_postal(postal)}
+                else:
+                    raise ValueError("Type a ZIP or postal code, or an address.")
+            except ValueError as e:
+                self._answer(400, str(e))
+                return
+            except OSError as e:
+                self._answer(502, f"Couldn't look it up just now ({e}); try again in a minute.")
+                return
+            self._send(json.dumps(found).encode(), "application/json")
 
         def _setup_answers(self, body: str) -> str | None:
             """The setup page's answers as the new config.ini text; or None,

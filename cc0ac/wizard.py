@@ -300,6 +300,16 @@ def apply_setup(text: str, answers: dict) -> str:
         if not lo <= f <= hi:
             raise ValueError(f"{key} {v} is out of range")
         values[key] = f"{f:g}"
+    if "postal_code" in station:
+        code = _one_line(station.get("postal_code"))
+        if code and not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z -]{1,11}", code):
+            raise ValueError(f"not a postal code: {code!r}")
+        values["postal_code"] = code or None
+    if "address_lookup" in station:   # a fingerprint and a day (place.stamp), never the address
+        stamp = str(station.get("address_lookup") or "").strip()
+        if stamp and not re.fullmatch(r"[0-9a-f]{16}:[0-9a-f]{32}:\d{4}-\d{2}-\d{2}", stamp):
+            raise ValueError("not an address fingerprint")
+        values["address_lookup"] = stamp or None
     if "timezone" in station:
         tz = str(station.get("timezone") or "").strip()
         if tz and not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", tz):
@@ -392,7 +402,8 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensors": sensor_config.titles(cfg),
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
-        "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone")},
+        "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
+        "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),
         "online": cfg.getboolean("online", "enabled", fallback=False),
         "updates": {"automatic": cfg.getboolean("updates", "automatic", fallback=True),

@@ -95,10 +95,21 @@
   <h2><span class="n">4</span>Where is the station?</h2>
   <label for="name">Station name (shown at the top of every page)</label>
   <input type="text" id="name" placeholder="My Weather">
+  <p class="help">Where the station is, for sunrise, sunset and the forecast. Type one of these and press Look it up;
+     it fills in the location, the elevation and the time zone below.</p>
+  <label for="postal">ZIP or postal code <span class="help">(better privacy)</span></label>
+  <div class="row"><input type="text" id="postal" autocomplete="postal-code" placeholder="80202">
+    <button type="button" id="postalgo">Look it up</button></div>
+  <label for="address">Full address <span class="help">(gets sent over the web to be looked up: to the US Census
+    Bureau, or to OpenStreetMap outside the US. Is that what you want?)</span></label>
+  <div class="row"><input type="text" id="address" autocomplete="street-address" placeholder="Number, street, town, ZIP">
+    <button type="button" id="addressgo">Look it up</button></div>
+  <p class="help" id="placesays"></p>
+  <div id="places"></div>
   <label for="where">Location: latitude, longitude</label>
   <input type="text" id="where" placeholder="40.7128, -74.0060">
-  <p class="help">Easiest way: open Google Maps, right-click your house, and click the numbers at the top of the menu
-     that pops up. That copies them; paste them here. They're used for sunrise, sunset and the forecast.</p>
+  <p class="help">Filled in by Look it up. To give it exactly: open Google Maps, right-click your house, and click the
+     numbers at the top of the menu that pops up; that copies them, so paste them here.</p>
   <label for="elev">Elevation (feet)</label>
   <input type="number" id="elev" step="1">
   <p class="help" id="elevhelp"></p>
@@ -271,6 +282,56 @@ async function pointHub(ip, to) {
     + `Windows' firewall: run the install line again and answer Yes. <button type="button" data-ip="${esc(ip)}" data-to="back">Undo</button>`;
 }
 
+// Where the station is: looked up only when the code or the address is new (Akien 2026-12-15:
+// "never reread unless they change"); what it fills in can be changed by hand, and stays.
+let savedPostal = "", addressStamp = null;
+
+function placeSays(text, bad) {
+  $("placesays").textContent = text;
+  $("placesays").className = bad ? "help bad" : "help";
+}
+
+function usePlace(p, kind, stamp) {
+  $("where").value = `${p.latitude}, ${p.longitude}`;
+  if (p.elevation_ft != null) {
+    $("elev").value = p.elevation_ft;
+    $("elevhelp").textContent = "From the lookup: the ground's height at that spot.";
+  }
+  if (p.timezone) $("tz").value = p.timezone;
+  if (kind === "address") addressStamp = stamp;
+  $("places").innerHTML = "";
+  placeSays(`Found: ${p.label}. Filled in below; change any of it by hand if it's off, then Save.`);
+}
+
+async function lookUp(kind) {
+  const value = $(kind).value.trim();
+  if (!value) { placeSays(kind === "postal" ? "Type the ZIP or postal code first." : "Type the address first.", true); return; }
+  if (kind === "postal" && value === savedPostal && $("where").value.trim()) {
+    placeSays("That's the code already looked up; nothing changed."); return;
+  }
+  placeSays("Looking it up…");
+  $("places").innerHTML = "";
+  let r;
+  try {
+    r = await fetch("place.cgi", {method: "POST", body: JSON.stringify({[kind]: value}),
+                                  headers: {"Content-Type": "application/json", "X-CC0AC-Config": "save"}});
+  } catch (e) { placeSays("The station didn't answer; try again.", true); return; }
+  if (!r.ok) { placeSays(await r.text(), true); return; }
+  const got = await r.json();
+  if (got.same) { placeSays("That's the address already looked up; nothing changed."); return; }
+  if (!got.places.length) { placeSays("Nothing found for that. Check it, or give the latitude and longitude below.", true); return; }
+  if (got.places.length === 1) { usePlace(got.places[0], kind, got.stamp); return; }
+  placeSays("More than one place matches. Which one?");
+  for (const p of got.places) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.label;
+    b.style.margin = "2px 4px 2px 0";
+    b.onclick = () => usePlace(p, kind, got.stamp);
+    $("places").appendChild(b);
+  }
+}
+
 let radioInstalling = false;
 
 async function installRadio() {
@@ -403,6 +464,10 @@ async function start(first) {
   const st = state.current.station, al = state.current.alerts;
   $("name").value = st.name || "";
   if (st.latitude && st.longitude) $("where").value = `${st.latitude}, ${st.longitude}`;
+  savedPostal = st.postal_code || "";
+  $("postal").value = savedPostal;
+  if (state.current.address_looked_up)
+    $("address").placeholder = `Looked up ${state.current.address_looked_up} from your address (not kept here)`;
   $("elev").value = st.elevation_ft || (state.hub.elevation_ft || "");
   $("tz").value = st.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   if (!st.elevation_ft && state.hub.elevation_ft) $("elevhelp").textContent = "Filled in from the hub's own setting.";
@@ -470,7 +535,8 @@ function answers() {
   return {
     sensors: rows.map(r => ({id: r.id, name: r.name.trim() || (r.type === "Atlas" ? "Outside" : ""), disposition: r.use})),
     station: {name: $("name").value.trim(), latitude, longitude, elevation_ft: $("elev").value.trim(),
-              timezone: $("tz").value.trim()},
+              timezone: $("tz").value.trim(), postal_code: $("postal").value.trim(),
+              ...(addressStamp ? {address_lookup: addressStamp} : {})},
     forecast: $("forecast").checked && latitude !== "",
     online: $("online").checked,
     hub: $("hubon").checked,
@@ -494,6 +560,10 @@ $("recheck").onclick = () => start(false);
 $("findhubs").onclick = findHubs;
 $("hublist").addEventListener("click", e => { if (e.target.dataset.to) pointHub(e.target.dataset.ip, e.target.dataset.to); });
 $("radiocheck").onclick = () => start(false);
+for (const kind of ["postal", "address"]) {
+  $(kind + "go").onclick = () => lookUp(kind);
+  $(kind).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); lookUp(kind); } });
+}
 $("radio").addEventListener("click", e => { if (e.target.id === "radioinstall") installRadio(); });
 
 $("test").onclick = async () => {
