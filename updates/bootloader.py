@@ -114,11 +114,19 @@ class GitHub:
         return [t["name"] for t in json.loads(body)]
 
     def fetch(self, tag: str, dest: Path) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            archive = Path(tmp) / f"{tag}.tar.gz"
+        # Unpacked beside dest in a plain folder, never in a tempfile one: since Python 3.13
+        # a temp folder on Windows is locked to its owner, the lock moves with the folder,
+        # and an install from an admin window made the owner "Administrators" — so the
+        # station, running as the user, couldn't read its own program (1.7.3).
+        work = dest.parent / f"{dest.name}.download"
+        shutil.rmtree(work, ignore_errors=True)
+        (work / "x").mkdir(parents=True)
+        try:
+            archive = work / f"{tag}.tar.gz"
             archive.write_bytes(_download(f"https://github.com/{self.repo}/archive/refs/tags/{tag}.tar.gz"))
-            (Path(tmp) / "x").mkdir()
-            shutil.move(str(_safe_extract(archive, Path(tmp) / "x")), str(dest))
+            _safe_extract(archive, work / "x").rename(dest)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 class Folder:

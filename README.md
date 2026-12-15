@@ -1730,6 +1730,14 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.3** · Dec 15, 2026
+- **Windows: the station starts after an install from an admin window.** With Python 3.13 or
+  newer, the downloaded program landed in a folder only Administrators could open, so the
+  station (which runs as you) couldn't read it and restarted every 10 seconds, its setup page
+  never answering. The boot loader now unpacks a download beside where it goes, in an ordinary
+  folder. Already caught by it? Run the install line again. Reinstalled on Windows 11 with
+  Python 3.14 from an admin window.\*
+
 **1.7.2** · Dec 14, 2026
 - **The setup page points the hub at the computer.** **Find my hub** looks for AcuRite Access
   hubs on the house network (a few seconds), and **Send its readings here** sets the hub's
