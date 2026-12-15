@@ -1727,6 +1727,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.10** · Dec 15, 2026
+- **1.7.9 couldn't install over an install made from an administrator window**: the boot
+  loader isn't allowed to re-register that task, so the step failed and stopped the update.
+  The new description is now only tried; where Windows says no, the update goes on, and
+  running the installer again changes the words.
+
 **1.7.9** · Dec 15, 2026
 - **Windows: the scheduled task says what it does.** Task Scheduler shows "At log on" beside
   it, and its old description ("keeps it patched") read as an update every sign-in. It starts

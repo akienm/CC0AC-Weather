@@ -34,5 +34,18 @@ class TheTaskSaysWhatItDoes(unittest.TestCase):
         self.assertEqual(ran[0][:6], ["schtasks", "/Create", "/F", "/TN", "CC0AC-Weather", "/XML"])
 
 
+    def test_windows_saying_no_never_stops_the_update(self):
+        import logging
+        import subprocess
+        step = load("0013_windows_task_words")
+
+        def refuse(cmd, **kw):
+            raise subprocess.CalledProcessError(1, cmd)
+
+        ctx = types.SimpleNamespace(bootloader_cmd=["python.exe", "b.py"], image=True, run=refuse,
+                                    log=logging.getLogger("t"))
+        with mock.patch("subprocess.run"), self.assertLogs("t", "WARNING"):
+            step.apply(ctx)
+
 if __name__ == "__main__":
     unittest.main()
