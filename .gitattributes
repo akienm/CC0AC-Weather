@@ -2,3 +2,4 @@
 # image runs the shell scripts under Linux, where "set -e\r" is an error.
 * text=auto eol=lf
 *.png binary
+*.bat -text

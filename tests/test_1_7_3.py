@@ -52,5 +52,13 @@ class FetchUnpacksBesideTheDestination(unittest.TestCase):
         self.assertEqual(list(self.versions.iterdir()), [])
 
 
+class TheBatchFileIsThePastedLine(unittest.TestCase):
+    def test_bat_runs_the_line_the_readme_gives(self):
+        bat = (HERE / "setup" / "install-windows.bat").read_bytes()
+        self.assertIn(b"\r\n", bat)   # cmd wants Windows line endings
+        line = [l for l in bat.decode().splitlines() if l.startswith("powershell ")][0]
+        self.assertIn(f"`{line}`", (HERE / "README.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

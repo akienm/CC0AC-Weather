@@ -164,23 +164,27 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 
 ## Start here on Windows
 
-No typing beyond one pasted line, and nothing to know about networks.
+No typing, and nothing to know about networks.
 
-1. Press the **Windows key and R** together. A small "Run" box opens.
-2. Paste this line into it and press Enter:
+1. Download **[install-windows.bat](https://github.com/akienm/CC0AC-Weather/releases/latest/download/install-windows.bat)**
+   and double-click it. If Windows says "Windows protected your PC", click **More info**,
+   then **Run anyway**: the file is the one line below.
+
+   Or, with no download: press the **Windows key and R** together, paste this line into
+   the "Run" box, and press Enter:
 
    `powershell -NoExit -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 | iex"`
 
-3. A blue window works for a few minutes: it installs Python (the language the
+2. A blue window works for a few minutes: it installs Python (the language the
    station is written in) if it's missing, then the station.
-4. Windows asks **"Do you want to allow this app to make changes to your device?"**
+3. Windows asks **"Do you want to allow this app to make changes to your device?"**
    Click **Yes**. That lets your hub and your phone reach the station, from your
    own house network only.
-5. Your web browser opens the setup page. Under **1 The hub**, click **Find my hub**,
+4. Your web browser opens the setup page. Under **1 The hub**, click **Find my hub**,
    then **Send its readings here**. The hub restarts, and within a few minutes the
    page says **"Your hub is talking to us"**. Changed your mind? **Undo** sends it
    back to AcuRite.
-6. Answer the rest of the page (your sensors' names, your town) and press **Save**.
+5. Answer the rest of the page (your sensors' names, your town) and press **Save**.
 
 The computer is the station: leave it on, and it starts by itself when you log
 on. To see the weather on your phone, open the address the setup page shows
@@ -1737,6 +1741,8 @@ tested part ran on.
   never answering. The boot loader now unpacks a download beside where it goes, in an ordinary
   folder. Already caught by it? Run the install line again. Reinstalled on Windows 11 with
   Python 3.14 from an admin window.\*
+- **install-windows.bat**: a file to download and double-click instead of pasting the line
+  ([Start here on Windows](#start-here-on-windows)). It runs that same line.\*
 
 **1.7.2** · Dec 14, 2026
 - **The setup page points the hub at the computer.** **Find my hub** looks for AcuRite Access
