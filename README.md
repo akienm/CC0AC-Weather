@@ -1727,6 +1727,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.5** · Dec 15, 2026
+- **…and from an admin window too.** An admin can open the locked folder, so 1.7.4's installer
+  didn't see the station couldn't; it now gives the installed version's folder its ordinary
+  permissions back first. Tried on a folder locked the 1.7.2 way on Windows 11: after the
+  reset, Users can read it again.
+
 **1.7.4** · Dec 15, 2026
 - **Running the installer again mends an install 1.7.3's bug left stuck.** The stuck boot
   loader couldn't read its own program either, so asking it to update failed; the installer now

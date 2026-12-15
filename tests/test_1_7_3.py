@@ -85,5 +85,18 @@ class Readable(unittest.TestCase):
                 self.assertFalse(bl.readable(Path(d)))
 
 
+class ResetPermissions(unittest.TestCase):
+    def test_icacls_reset_runs_over_the_whole_tree(self):
+        with mock.patch.object(bl.subprocess, "run") as run:
+            run.return_value = mock.Mock(stdout="Successfully processed 9 files", stderr="", returncode=0)
+            bl.reset_permissions(Path("C:/x/versions/1.7.2"))
+        cmd = run.call_args[0][0]
+        self.assertEqual((cmd[0], cmd[2:]), ("icacls", ["/reset", "/T", "/C", "/Q"]))
+
+    def test_no_icacls_is_only_a_warning(self):
+        with mock.patch.object(bl.subprocess, "run", side_effect=FileNotFoundError("icacls")):
+            bl.reset_permissions(Path("/x"))
+
+
 if __name__ == "__main__":
     unittest.main()

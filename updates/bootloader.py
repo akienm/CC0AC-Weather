@@ -710,6 +710,8 @@ def install(args: Any) -> Boot:
             "weekday": random.randrange(7), "jitter_min": random.randrange(JITTER_MIN),
             "last_check": date.today().isoformat(), "installed": datetime.now().isoformat(timespec="seconds")}))
     boot = Boot(root)
+    if boot.platform == "windows" and boot.state["current"] and boot.version_dir().is_dir():
+        reset_permissions(boot.version_dir())
     stuck = bool(boot.state["current"]) and boot.version_dir().is_dir() and not readable(boot.version_dir())
     if stuck:
         # The running boot loader can't read it either, so asking it to update fails: stop it,
@@ -855,6 +857,18 @@ def readable(tree: Path) -> bool:
         return True
     except PermissionError:
         return False
+
+
+def reset_permissions(tree: Path) -> None:
+    """Give a version folder its parent's ordinary permissions again (Windows). Mends 1.7.3's
+    bug in place when the installer runs from an admin window — which, as an admin, would
+    read the folder fine and never see that the station, running as the user, can't."""
+    try:
+        out = subprocess.run(["icacls", str(tree), "/reset", "/T", "/C", "/Q"],
+                             capture_output=True, text=True, timeout=300)
+        log.info("Reset the permissions of %s: %s", tree, (out.stdout or out.stderr).strip() or out.returncode)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("Couldn't reset the permissions of %s: %s", tree, exc)
 
 
 def stop_service(boot: Boot) -> None:
