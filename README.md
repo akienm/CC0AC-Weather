@@ -166,15 +166,8 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 
 No typing, and nothing to know about networks.
 
-1. Download **[install-windows.bat](https://github.com/akienm/CC0AC-Weather/releases/latest/download/install-windows.bat)**
-   and double-click it. If Windows says "Windows protected your PC", click **More info**,
-   then **Run anyway**: the file is the one line below.
-
-   Or, with no download: press the **Windows key and R** together, paste this line into
-   the "Run" box, and press Enter:
-
-   `powershell -NoExit -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 | iex"`
-
+1. **Download [install-windows.bat](https://github.com/akienm/CC0AC-Weather/releases/latest/download/install-windows.bat) and run it.**
+   (If Windows says "Windows protected your PC": **More info**, then **Run anyway**.)
 2. A blue window works for a few minutes: it installs Python (the language the
    station is written in) if it's missing, then the station.
 3. Windows asks **"Do you want to allow this app to make changes to your device?"**

@@ -60,5 +60,15 @@ class TheBatchFileIsThePastedLine(unittest.TestCase):
         self.assertIn(f"`{line}`", (HERE / "README.md").read_text(encoding="utf-8"))
 
 
+class TheBatchFileRunsTheInstaller(unittest.TestCase):
+    def test_bat_runs_install_ps1_and_the_readme_links_it(self):
+        bat = (HERE / "setup" / "install-windows.bat").read_bytes()
+        self.assertIn(b"\r\n", bat)   # cmd wants Windows line endings
+        self.assertIn(b'-ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/akienm/'
+                      b'CC0AC-Weather/main/setup/install.ps1 | iex"', bat)
+        self.assertIn("releases/latest/download/install-windows.bat",
+                      (HERE / "README.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
