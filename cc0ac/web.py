@@ -313,7 +313,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/mcp" and mcp_server_ is not None:
                 self._mcp()
                 return
-            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi"):
+            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -334,6 +334,18 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if target == "/hub.cgi":
                 self._point_hub()
+                return
+            if target == "/radio.cgi":
+                if not wizard.radio_can_install():
+                    self._answer(409, "The station installs the radio software itself only on a Raspberry Pi "
+                                      "or Debian computer it was installed on with the boot loader.")
+                    return
+                try:
+                    release.ask("radio")
+                except OSError as e:
+                    self._answer(500, f"Couldn't ask for the radio software: {e}")
+                    return
+                self._answer(200, "Installing the radio software: a minute or two.")
                 return
             if target == "/update.cgi":
                 if not release.boot_loader_running():

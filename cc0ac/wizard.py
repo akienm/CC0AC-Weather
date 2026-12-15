@@ -21,6 +21,7 @@ import configparser
 import json
 import re
 import shutil
+import sys
 import time
 import urllib.request
 from datetime import datetime
@@ -449,13 +450,20 @@ def _read(path: Path) -> str:
         return ""
 
 
+def radio_can_install() -> bool:
+    """On Linux under the boot loader, the boot loader (root) installs rtl_433 when asked."""
+    from cc0ac import release
+    return sys.platform.startswith("linux") and release.boot_loader_running()
+
+
 def radio_state(cfg: configparser.ConfigParser, usb: Path = USB) -> dict:
     """What the setup page shows about the radio: is rtl_433 here, is a radio plugged
     in, is capture on, which band, and when the radio last heard a sensor."""
     state = {"installed": shutil.which("rtl_433") is not None, "radios": radios(usb),
              "enabled": cfg.getboolean("capture", "enabled", fallback=False),
              "frequency": cfg.get("capture", "frequency", fallback="").strip() or "433.92M",
-             "bands": BANDS}
+             "bands": BANDS, "can_install": radio_can_install(),
+             "system": "windows" if sys.platform == "win32" else "macos" if sys.platform == "darwin" else "linux"}
     heard = hub_heard(cfg, receiver="radio")
     if heard is not None:
         state["heard_minutes"] = heard

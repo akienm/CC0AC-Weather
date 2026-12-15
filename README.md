@@ -1727,6 +1727,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.6** · Dec 15, 2026
+- **The setup page installs the radio software for you** on a Raspberry Pi or Debian: one
+  button, no typing and no sudo password (the boot loader, which runs with administrator rights,
+  installs rtl-433 and rtl-sdr, then restarts the station so it finds them).\* On Windows and
+  macOS the page no longer shows the Debian command.
+
 **1.7.5** · Dec 15, 2026
 - **…and from an admin window too.** An admin can open the locked folder, so 1.7.4's installer
   didn't see the station couldn't; it now gives the installed version's folder its ordinary

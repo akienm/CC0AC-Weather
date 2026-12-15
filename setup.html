@@ -271,15 +271,51 @@ async function pointHub(ip, to) {
     + `Windows' firewall: run the install line again and answer Yes. <button type="button" data-ip="${esc(ip)}" data-to="back">Undo</button>`;
 }
 
+let radioInstalling = false;
+
+async function installRadio() {
+  radioInstalling = true;
+  $("radio").textContent = "Installing the radio software (a minute or two)…";
+  const r = await fetch("radio.cgi", {method: "POST", headers: {"X-CC0AC-Config": "save"}});
+  if (!r.ok) {
+    radioInstalling = false;
+    $("radio").innerHTML = `<span class="bad">${esc(await r.text())}</span>`;
+    return;
+  }
+  for (let i = 0; i < 40; i++) {          // up to ten minutes
+    await new Promise(ok => setTimeout(ok, 15000));
+    const state = await load();
+    if (state && state.radio.installed) {
+      radioInstalling = false;
+      showRadio(state.radio);
+      return;
+    }
+  }
+  radioInstalling = false;
+  $("radio").innerHTML = `<span class="bad">The radio software didn't install.</span> The station's log says why
+    (the status page, or updates.log).`;
+}
+
 function showRadio(radio) {
   const m = radio.heard_minutes;
   const ago = m !== undefined && m !== null ? `last heard a sensor ${m < 1.5 ? "just now" : Math.round(m) + " minutes ago"}` : "";
   const list = radio.radios;
   let says;
   if (!radio.installed) {
-    says = `<span class="bad">The radio software isn't installed here.</span> On a Raspberry Pi or Debian:
-      <code>sudo apt install rtl-433 rtl-sdr</code>, then unplug the radio and plug it back in.
-      (An update through the boot loader installs it by itself.)`;
+    if (radio.can_install) {
+      says = radioInstalling
+        ? `Installing the radio software (a minute or two)…`
+        : `The radio software isn't installed yet. <button type="button" id="radioinstall">Install it</button>
+          <span class="help">The station installs it with its own administrator rights: two packages, rtl-433
+          and rtl-sdr, from the internet.</span>`;
+    } else if (radio.system === "windows") {
+      says = `This page can't install the radio software on Windows; the AcuRite hub (above) works without it.`;
+    } else if (radio.system === "macos") {
+      says = `<span class="bad">The radio software isn't installed here.</span> With Homebrew: <code>brew install rtl_433</code>.`;
+    } else {
+      says = `<span class="bad">The radio software isn't installed here.</span>
+        <code>sudo apt install rtl-433 rtl-sdr</code>, then unplug the radio and plug it back in.`;
+    }
   } else if (list === null) {
     says = "This computer doesn't show its USB devices to the station, so I can't see whether a radio is plugged in."
       + (radio.enabled ? " The radio is switched on." : "");
@@ -458,6 +494,7 @@ $("recheck").onclick = () => start(false);
 $("findhubs").onclick = findHubs;
 $("hublist").addEventListener("click", e => { if (e.target.dataset.to) pointHub(e.target.dataset.ip, e.target.dataset.to); });
 $("radiocheck").onclick = () => start(false);
+$("radio").addEventListener("click", e => { if (e.target.id === "radioinstall") installRadio(); });
 
 $("test").onclick = async () => {
   try {

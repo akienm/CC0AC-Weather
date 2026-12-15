@@ -821,7 +821,8 @@ def run(boot: Boot) -> None:
 
 
 def asked_by_hand(boot: Boot) -> str | None:
-    """"all" or "security" if an update was asked for, the asking taken away; else None.
+    """"all" or "security" if an update was asked for, or "radio" if the setup page asked
+    for the radio software; the asking taken away. Else None.
     `update` by hand writes ROOT/update-now; the setup page's Update now button runs as
     the station's user, which can't write here, so it writes ~/.cc0ac-weather/update-now
     in the station's home."""
@@ -831,7 +832,7 @@ def asked_by_hand(boot: Boot) -> str | None:
             asked.unlink()
         except OSError:
             continue
-        what = what if what in ("all", "security") else "all"
+        what = what if what in ("all", "security", "radio") else "all"
         log.info("Asked by hand to check for updates (%s, %s)", what, asked)
         return what
     return None
@@ -969,7 +970,32 @@ def running_line(boot: Boot) -> str:
     return f"running: yes, boot loader running; {web}"
 
 
+RADIO_STEP = "0007_radio"
+
+
+def install_radio(boot: Boot, station: Station | None) -> str:
+    """The setup page's Install the radio software: the radio step again, run by the boot
+    loader (root on a Pi or Debian, so the user is never asked for sudo), then the station
+    restarted so it finds rtl_433."""
+    with boot.lock:
+        if boot.platform not in ("pi", "debian"):
+            return f"not on {boot.platform}: nothing done"
+        path = next((p for p in steps(boot.version_dir()) if p.stem == RADIO_STEP), None)
+        if path is None:
+            return "this version has no radio step"
+        _load(path).apply(boot.ctx(boot.version_dir()))
+        if station is not None:
+            station.stop()     # the run loop starts it again, and it looks for rtl_433 afresh
+        return "installed" if shutil.which("rtl_433") else "rtl_433 still isn't there (see the lines above)"
+
+
 def _scheduled(boot: Boot, station: Station, what: str) -> None:
+    if what == "radio":
+        try:
+            log.info("Radio software asked for by the setup page: %s", install_radio(boot, station))
+        except Exception as exc:
+            log.error("Radio software didn't install: %s", exc)
+        return
     try:
         log.info("Scheduled check (%s): %s", what, check_for_updates(boot, station, what))
     except Exception as exc:   # the next scheduled check tries again
