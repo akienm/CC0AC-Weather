@@ -218,17 +218,16 @@ password =
 keep = 8
 
 [buttons]
-; A row of buttons in a pane at the bottom of the dashboard. Each loads its page
-; into the pane: a radar map, a forecast, a webcam, anything that lets itself be
-; framed. buttonN = Label | URL, shown in number order. A blank one is not shown,
-; so you can keep spare slots. None set, and there is no pane.
-; Logging in to a site inside the pane needs the browser to allow third-party
-; cookies for the dashboard's address (in Chrome: the eye icon in the address bar).
-; Or add  | Target=<name>  and the button opens its page in a browser window of
-; that name instead, where logging in just works; pressing it again reuses that
-; window. Target=_blank opens a new tab every time.
-;   button2 = Weather Underground | https://www.wunderground.com/ | Target=wu
-button1 = Radar | https://www.wunderground.com/wundermap?lat=<lat>&lon=<lon>&zoom=12&radar=true
+; A row of buttons at the bottom of the dashboard, each opening its page in a browser
+; window of its own, where logging in to the site just works; pressing it again reuses
+; that window. buttonN = Label | URL, shown in number order; add  | Target=<name>  to
+; name the window (Target=_blank: a new tab every time). A blank one is not shown, so
+; you can keep spare slots. None set, and there is no row.
+; Once the setup page knows where the station is, it fills these in for that spot: the
+; Weather Service (in the US), weather.com, Weather Underground and Windy. They follow
+; the location when it changes, until you change one by hand; then they're yours.
+;   button5 = Webcam | https://example.com/cam | Target=cam
+button1 =
 button2 =
 button3 =
 

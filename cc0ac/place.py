@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import secrets
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -111,3 +112,70 @@ def same_address(text: str, stored: str) -> bool:
 def stamp(text: str, salt: str | None = None, today: date | None = None) -> str:
     """What config.ini keeps for a looked-up address: fingerprint and day."""
     return f"{fingerprint(text, salt)}:{(today or date.today()).isoformat()}"
+
+
+# ── The dashboard's buttons for the place (Akien 2026-12-15) ─────────────────
+#
+# Once the station knows where it is, a new install's dashboard gets a row of buttons to the
+# Weather Service, weather.com, Weather Underground and Windy for that spot, each opening its
+# own window. Buttons someone set by hand are left alone; ours follow the location.
+
+# What 1.7.13 and before shipped: never filled in, and Weather Underground won't be framed.
+OLD_DEFAULT = "Radar | https://www.wunderground.com/wundermap?lat=<lat>&lon=<lon>&zoom=12&radar=true"
+
+
+def buttons_for(nws: bool) -> list[str]:
+    """The buttons, as [buttons] values: Label | URL | Target=window. {lat} and {lon} are
+    filled in when the dashboard is made (config.button_list), so config.ini keeps no
+    location (that's in secrets.env) and the buttons follow the station when it moves."""
+    out = ["Weather Service | https://forecast.weather.gov/MapClick.php?lat={lat}&lon={lon} | Target=nws"] if nws else []
+    return out + ["Weather.com | https://weather.com/weather/today/l/{lat},{lon} | Target=weathercom",
+                  # Its address wants a country, state and town, but finds the place from the point.
+                  "Weather Underground | https://www.wunderground.com/weather/xx/x/{lat},{lon} | Target=wu",
+                  "Windy | https://www.windy.com/?{lat},{lon},9 | Target=windy"]
+
+
+def nws_covers(lat: float, lon: float, get=None) -> bool | None:
+    """Whether the Weather Service forecasts here (the US and its territories); None, unknown."""
+    try:
+        (get or _get)("https://api.weather.gov/points/" + f"{lat:.4f},{lon:.4f}", {}, timeout=8)
+        return True
+    except urllib.error.HTTPError as e:
+        return False if e.code == 404 else None
+    except (OSError, ValueError):
+        return None
+
+
+def _where(cfg) -> tuple[float, float] | None:
+    try:
+        return cfg.getfloat("station", "latitude"), cfg.getfloat("station", "longitude")
+    except Exception:
+        return None
+
+
+def _set_buttons(cfg) -> list[str]:
+    if not cfg.has_section("buttons"):
+        return []
+    return [v.strip() for k, v in cfg.items("buttons", raw=True) if k.startswith("button") and k[6:].isdigit() and v.strip()]
+
+
+def buttons_after(before, after, covers=nws_covers) -> dict[str, str | None] | None:
+    """The [buttons] values to save with new settings, or None to leave them: set when there
+    are none, or only the old shipped one, or only ours (which may need the Weather Service
+    added or taken off, the station having moved in or out of the US)."""
+    where = _where(after)
+    if where is None:
+        return None
+    have = _set_buttons(before)
+    if have and have not in ([OLD_DEFAULT], buttons_for(True), buttons_for(False)):
+        return None   # changed by hand: they're the owner's
+    nws = covers(*where)
+    if nws is None:   # unknown just now: as it was, or without the Weather Service
+        nws = have == buttons_for(True)
+    new = buttons_for(nws)
+    if new == have:
+        return None
+    keys = [k for k, _ in after.items("buttons") if k.startswith("button")] if after.has_section("buttons") else []
+    values: dict[str, str | None] = {k: None for k in keys}
+    values.update({f"button{n}": b for n, b in enumerate(new, 1)})
+    return values

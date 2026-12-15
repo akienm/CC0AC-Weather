@@ -611,15 +611,13 @@ are answered locally.
 ports allowed). To share it, forward that port on your router. Visitors from
 outside your network get the dashboard and the charts and nothing else (see
 [Settings in the browser](#settings-in-the-browser)). The
-`[buttons]` section puts a row of buttons in a pane at the bottom, each loading
-a page that allows framing (a radar map such as Weather Underground's WunderMap,
-a forecast, a webcam): `buttonN = Label | URL`. Blank buttons are not shown, and
-with none set there is no pane. The page remembers which button you chose. To
-log in to a site inside the pane, allow third-party cookies for the dashboard's
-address in your browser. Or add a third part, `Label | URL | Target=wu`, and the
-button opens its page in a browser window of that name instead, where logging
-in works as usual; pressing it again reuses that window. `Target=_blank` opens
-a new tab every time.
+`[buttons]` section puts a row of buttons at the bottom, each opening its page in a
+browser window of its own, where logging in to the site works as usual; pressing it
+again reuses that window: `buttonN = Label | URL`, and `| Target=name` to name the
+window (`Target=_blank`: a new tab every time). Blank buttons are not shown, and with
+none set there is no row. Once the setup page knows where the station is, it fills
+them in for that spot: the Weather Service (in the US), weather.com, Weather
+Underground and Windy. They follow the location until you change one by hand.
 
 **The pictures are emoji.** Every icon on the dashboard (sky, moon phase, wind,
 the buttons) is an emoji character, not an image, so it looks like whatever
@@ -1726,6 +1724,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.15** · Dec 15, 2026
+- **The dashboard's buttons open their own windows; the pane below is gone.** Each button
+  opens its page in a browser window of its own, where logging in to the site just works, and
+  pressing it again reuses that window. The old shipped "Radar" button, a WunderMap that
+  couldn't log in inside the pane, is no longer the default.
+- **The buttons fill themselves in for the station's place.** Once the setup page knows where
+  the station is, it sets the Weather Service (in the US), weather.com, Weather Underground
+  and Windy for that spot. config.ini keeps no location for them (that stays in secrets.env);
+  they follow the station when it moves, until you change one by hand.
+- **The setup page saves the location to the full decimal.** A longitude past 100 was cut to
+  two decimals (-108.2803 saved as -108.28, about 30 m off).
 
 **1.7.14** · Dec 15, 2026
 - **An update isn't rolled back because the internet's weather changed airport.** After an

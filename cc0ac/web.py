@@ -448,6 +448,15 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             self._send(json.dumps(found).encode(), "application/json")
 
+        def _place_buttons(self, text: str) -> str:
+            """The dashboard's buttons for the station's place, where they're still ours to set."""
+            assert config_path is not None
+            before, after = private.parser(config_path), private.parser(config_path)
+            before.read(config_path)
+            after.read_string(text)
+            values = place.buttons_after(before, after)
+            return wizard.set_values(text, "buttons", values) if values else text
+
         def _setup_answers(self, body: str) -> str | None:
             """The setup page's answers as the new config.ini text; or None,
             the reply already sent (a test message, or a refusal)."""
@@ -457,6 +466,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 if not isinstance(answers, dict):
                     raise ValueError("expected an object")
                 text = wizard.apply_setup(config_path.read_text(), answers)
+                text = self._place_buttons(text)
             except (ValueError, TypeError, KeyError, OSError) as e:
                 self._answer(400, f"Not saved: {e}")
                 return None

@@ -189,17 +189,23 @@ def page_title(cfg: configparser.ConfigParser) -> str:
 
 
 def button_list(cfg: configparser.ConfigParser) -> list[dict]:
-    """[buttons] button1..buttonN = Label | URL, in number order, for the lower pane.
-    A third part, Target=<window name>, opens the page in that browser window or
-    tab instead of the pane (Target=_blank: a new tab every time). A blank button,
-    or one missing its label or URL, is left out."""
+    """[buttons] button1..buttonN = Label | URL, in number order, for the row at the dashboard's foot.
+    A third part, Target=<window name>, names the browser window it opens in
+    (Target=_blank: a new tab every time). {lat} and {lon} in a URL are the station's
+    place; a button that needs them is left out until it has one. A blank button, or
+    one missing its label or URL, is left out."""
     if not cfg.has_section("buttons"):
         return []
+    where = station_settings(cfg)
     numbered = []
     for key, value in cfg.items("buttons"):
         if not (key.startswith("button") and key[6:].isdigit()):
             continue
         label, url, *rest = [part.strip() for part in value.split("|")] + [""]
+        if "{lat}" in url or "{lon}" in url:
+            if not where:
+                continue
+            url = url.replace("{lat}", f"{where['latitude']:.4f}").replace("{lon}", f"{where['longitude']:.4f}")
         button = {"label": label, "url": url}
         for part in rest:
             name, eq, target = part.partition("=")

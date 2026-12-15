@@ -272,7 +272,8 @@ def apply_setup(text: str, answers: dict) -> str:
     """config.ini with the setup page's answers written in.
 
     answers: {"sensors": [{"id", "name"}, ...] in display order,
-              "station": {"name", "latitude", "longitude", "elevation_ft", "timezone"},
+              "station": {"name", "latitude", "longitude", "elevation_ft", "timezone",
+                          "postal_code", "address_lookup"},
               "forecast": bool, "online": bool, "hub": bool, "alerts": {"ntfy_topic", "email_to", ...},
               "radio": {"enabled": bool, "frequency": "915M" or "" for 433.92M},
               "updates": {"automatic": bool, "time": "HH:MM"},
@@ -299,7 +300,8 @@ def apply_setup(text: str, answers: dict) -> str:
         f = float(v)
         if not lo <= f <= hi:
             raise ValueError(f"{key} {v} is out of range")
-        values[key] = f"{f:g}"
+        # Up to 6 decimals: "%g" kept 6 digits in all, and -108.2803 was saved as -108.28 (~30 m off).
+        values[key] = f"{round(f, 6):.6f}".rstrip("0").rstrip(".")
     if "postal_code" in station:
         code = _one_line(station.get("postal_code"))
         if code and not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z -]{1,11}", code):

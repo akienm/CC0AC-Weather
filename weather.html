@@ -62,7 +62,7 @@
   .sky { display: flex; align-items: center; gap: 16px; }
   .sky .moon { font-size: 56px; line-height: 1; }
   .lower { display: none; margin-top: 16px; background: var(--surface); border: 1px solid var(--border); }
-  .lower .name { padding: 14px 14px 0; }
+  .lower .buttons { padding-bottom: 12px; }
   .lower a { color: var(--accent); }
   .login-help { display: inline-block; margin-left: 12px; font-size: 13px; color: var(--muted); }
   .login-help summary { cursor: pointer; }
@@ -75,7 +75,6 @@
                border: 1px solid var(--border); padding: 6px 12px; }
   .buttons button:hover, .buttons a:hover { border-color: var(--accent); }
   .buttons button.on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
-  .lower iframe { display: block; width: 100%; height: max(85vh, 500px); border: 0; background: #fff; }
   #error { color: var(--warn); margin-top: 16px; white-space: pre-wrap; }
   .card { min-width: 0; }
   .pane { display: contents; }
@@ -141,28 +140,12 @@
 </div>
 <div id="error"></div>
 
-<!-- The lower pane: a row of buttons from [buttons] in config.ini, each loading
-     its page into the frame below, or, with Target= set, into its own window.
-     None set, and the pane is not shown. -->
+<!-- A row of buttons from [buttons] in config.ini, each opening its page in a browser
+     window of its own (Akien 2026-12-15: "no inner pane anymore"): a site's login works
+     there like in any tab, and pressing the button again reuses that window. None set,
+     and there is no row. -->
 <div class="lower">
   <div class="buttons" id="lower-buttons"></div>
-  <div class="name" id="lower-head"><span id="lower-title"></span>
-    <a id="lower-link" target="_blank" rel="noopener">open ↗</a>
-    <details class="login-help"><summary>can't log in?</summary>
-      <p>Inside this pane, the site's login cookie counts as a third-party cookie, and the
-      browser may block it. Allow it once for this dashboard and logging in here works:</p>
-      <ul>
-        <li><b>Chrome / Edge:</b> click the eye icon at the right of the address bar and allow
-        third-party cookies for this site. Or: Settings → Privacy and security → Third-party
-        cookies → Allowed to use third-party cookies → Add, and enter this page's address.</li>
-        <li><b>Firefox:</b> click the shield icon left of the address bar and turn off Enhanced
-        Tracking Protection for this site.</li>
-        <li><b>Safari:</b> Settings → Privacy → untick Prevent cross-site tracking (this applies to every site).</li>
-      </ul>
-      <p>Each address you open the dashboard from counts as its own site. Or use
-      “open ↗” to view the page in its own tab.</p>
-    </details></div>
-  <iframe id="lower-frame" loading="lazy" title="Lower pane"></iframe>
 </div>
 
 <div class="pages"><a href="/charts.html">📈 Charts</a><a href="#" id="fullscreen" hidden>⛶ Full screen</a><span id="local-pages" hidden>
@@ -684,25 +667,13 @@ function sensorCard(s, data, sk) {
   </div>`;
 }
 
-// The chosen button is remembered per browser; a missing or stale choice falls
-// back to the first button.
-const LOWER_KEY = 'cc0ac-lower-button';
-
-function remembered() {
-  try { return localStorage.getItem(LOWER_KEY); } catch (e) { return null; }
-}
-
-function chooseLower(button) {
-  const frame = document.getElementById('lower-frame');
-  if (frame.src !== button.url) frame.src = button.url;
-  document.getElementById('lower-link').href = button.url;
-  document.getElementById('lower-title').textContent = button.label;
-  for (const b of document.querySelectorAll('#lower-buttons button'))
-    b.classList.toggle('on', b.dataset.url === button.url);
-  try { localStorage.setItem(LOWER_KEY, button.url); } catch (e) {}
-}
-
 let lowerKey = null;
+
+// Each button's window: its Target= name, or one named after its label, so pressing
+// it again brings back the same window instead of opening another.
+function windowName(b) {
+  return b.target || 'cc0ac-' + b.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
 
 function showLowerPane(buttons) {
   const pane = document.querySelector('.lower');
@@ -714,30 +685,13 @@ function showLowerPane(buttons) {
   const row = document.getElementById('lower-buttons');
   row.innerHTML = '';
   for (const b of buttons) {
-    // Target= opens the page in its own window, where its login works like any
-    // other tab; the same name reuses that window.
-    if (b.target) {
-      const a = document.createElement('a');
-      a.textContent = `${b.label} ↗`;
-      a.href = b.url;
-      a.target = b.target;
-      a.rel = 'noopener';
-      row.appendChild(a);
-      continue;
-    }
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.textContent = b.label;
-    el.dataset.url = b.url;
-    el.addEventListener('click', () => chooseLower(b));
-    row.appendChild(el);
+    const a = document.createElement('a');
+    a.textContent = `${b.label} ↗`;
+    a.href = b.url;
+    a.target = windowName(b);
+    a.rel = 'noopener';
+    row.appendChild(a);
   }
-  // With every button opening its own window, the pane is only the row.
-  const inPane = buttons.filter(b => !b.target);
-  document.getElementById('lower-head').style.display = inPane.length ? '' : 'none';
-  document.getElementById('lower-frame').style.display = inPane.length ? '' : 'none';
-  row.style.paddingBottom = inPane.length ? '' : '12px';
-  if (inPane.length) chooseLower(inPane.find(b => b.url === remembered()) || inPane[0]);
   pane.style.display = 'block';
 }
 

@@ -255,7 +255,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
     sensors = sensor_map(cfg)
 
     # The dashboard reads these settings from current.json; it cannot read config.ini.
-    # The lower pane is a row of [buttons], each loading its page below; none set, no pane.
+    # A row of [buttons] at the dashboard's foot, each opening its own window; none set, no row.
     page = {"title": page_title(cfg), "version": station_version(), "lower_buttons": button_list(cfg), "station": station_settings(cfg),
             "units": units.chosen(cfg),
             "outdoor_rows": card_rows(cfg, "outdoor_rows"),
