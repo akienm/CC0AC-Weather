@@ -72,7 +72,7 @@ def apply_timezone(cfg: configparser.ConfigParser) -> None:
     station's own days, wherever the computer's clock is set (a container's is
     usually UTC), and so is the time the hub is told. Unset, the computer's own."""
     tz = cfg.get("station", "timezone", fallback="").strip()
-    if not tz:
+    if not tz or not hasattr(time, "tzset"):   # Windows: the computer's own zone, which is its user's
         return
     if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", tz) or not (ZONEINFO / tz).is_file():
         log.error("[station] timezone = %s is not a time zone this computer has (%s); "

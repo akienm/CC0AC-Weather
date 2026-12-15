@@ -490,14 +490,20 @@ def healthy(boot: Boot, station: Station, before: list[str], since: float,
         time.sleep(HEALTH_POLL_S)
 
 
+_TZ_SAID: set[str] = set()
+
+
 def station_timezone(c: configparser.ConfigParser) -> None:
     """[station] timezone, so the update time is the station's own wherever the
     computer's clock is set (a container's is usually UTC). The program it starts
     inherits it, and sets it again itself."""
     tz = c.get("station", "timezone", fallback="").strip()
-    if not tz or os.environ.get("TZ") == tz:
+    if not tz or os.environ.get("TZ") == tz or not hasattr(time, "tzset"):   # Windows: its own zone
         return
     if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", tz) or not (ZONEINFO / tz).is_file():
+        if tz in _TZ_SAID:   # read every second: said once
+            return
+        _TZ_SAID.add(tz)
         log.error("[station] timezone = %s is not a time zone this computer has (%s); "
                   "using the computer's own", tz, ZONEINFO)
         return

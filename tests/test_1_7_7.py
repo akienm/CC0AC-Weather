@@ -55,5 +55,33 @@ class EveryChildIsWindowless(unittest.TestCase):
         self.assertIn("hide_child_windows()", capture[capture.index("def main()"):][:600])
 
 
+class TheTimeZone(unittest.TestCase):
+    """A time zone set on Windows logged an error every second (28 in 35 s on akiendell):
+    Windows has no /usr/share/zoneinfo, and the boot loader reads its settings each second."""
+
+    def cfg(self, tz):
+        import configparser
+        c = configparser.ConfigParser()
+        c.read_string(f"[station]\ntimezone = {tz}\n")
+        return c
+
+    def test_windows_keeps_its_own_zone_quietly(self):
+        from cc0ac import config
+        with mock.patch.object(bl.time, "tzset", None, create=True), \
+             mock.patch.dict(bl.os.environ, {}, clear=False):
+            del bl.time.tzset
+            with self.assertNoLogs(bl.log, "ERROR"):
+                bl.station_timezone(self.cfg("America/Denver"))
+            with self.assertNoLogs(config.log, "ERROR"):
+                config.apply_timezone(self.cfg("America/Denver"))
+
+    def test_a_zone_the_computer_lacks_is_said_once(self):
+        bl._TZ_SAID.clear()
+        with self.assertLogs(bl.log, "ERROR") as said:
+            for _ in range(5):
+                bl.station_timezone(self.cfg("Nowhere/Atlantis"))
+        self.assertEqual(len(said.records), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

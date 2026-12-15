@@ -1727,6 +1727,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.8** · Dec 15, 2026
+- **A time zone set on Windows no longer fills the log.** Windows keeps its own zone (the
+  computer's); the boot loader had complained once a second that it couldn't find the zone's
+  file. A zone a Linux computer doesn't have is now said once, not every second.
+
 **1.7.7** · Dec 15, 2026
 - **No more window popping up every minute on Windows.** The boot loader checked the readings
   every minute with a program that opened a console window each time; everything the boot loader
