@@ -62,5 +62,28 @@ class TheBatchFileRunsTheInstaller(unittest.TestCase):
                       (HERE / "README.md").read_text(encoding="utf-8"))
 
 
+class AllSetMeansTheStationAnswers(unittest.TestCase):
+    """1.7.4: "All set" was said over a boot loader whose station failed every 10 s."""
+
+    def test_waits_for_the_web_server(self):
+        answers = iter([[], [], ["12345"]])
+        with mock.patch.object(bl, "web_answering", lambda boot: next(answers)), \
+             mock.patch.object(bl.time, "sleep", lambda s: None):
+            self.assertTrue(bl.station_answers(object(), wait_s=60))
+
+    def test_says_no_when_it_never_answers(self):
+        with mock.patch.object(bl, "web_answering", lambda boot: []):
+            self.assertFalse(bl.station_answers(object(), wait_s=0))
+
+
+class Readable(unittest.TestCase):
+    def test_a_folder_that_refuses_is_not_readable(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "VERSION").write_text("1.7.4/1\n")
+            self.assertTrue(bl.readable(Path(d)))
+            with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "denied")):
+                self.assertFalse(bl.readable(Path(d)))
+
+
 if __name__ == "__main__":
     unittest.main()

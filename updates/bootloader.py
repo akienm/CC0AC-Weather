@@ -710,7 +710,14 @@ def install(args: Any) -> Boot:
             "weekday": random.randrange(7), "jitter_min": random.randrange(JITTER_MIN),
             "last_check": date.today().isoformat(), "installed": datetime.now().isoformat(timespec="seconds")}))
     boot = Boot(root)
-    if boot.state["current"] and boot.version_dir().is_dir() and not args.source and not args.tag:
+    stuck = bool(boot.state["current"]) and boot.version_dir().is_dir() and not readable(boot.version_dir())
+    if stuck:
+        # The running boot loader can't read it either, so asking it to update fails: stop it,
+        # and install afresh with this (newer) boot loader. The old folder stays; nothing uses it.
+        log.warning("%s can't be read (an older boot loader unpacked it from an admin window); "
+                    "installing afresh", boot.version_dir())
+        stop_service(boot)
+    if boot.state["current"] and boot.version_dir().is_dir() and not args.source and not args.tag and not stuck:
         # Running the installer again is asking for the newest version (issue #7): without
         # this, a revision waited for the station's weekly day however often it was run.
         log.info("Already installed (%s); looking for a newer version", boot.state["current"])
@@ -736,6 +743,10 @@ def install(args: Any) -> Boot:
             shutil.rmtree(staging)   # the running version stays; the copy given is the same version
         else:
             shutil.rmtree(tree, ignore_errors=True)
+            if tree.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+                raise SystemExit(f"{tree} can't be replaced from this window. Delete that folder from a "
+                                 "PowerShell window opened with Run as administrator, then run this again.")
             staging.rename(tree)
         boot.state.update(current=tree.name, security=max(boot.state["security"], sec))
         boot.save()
@@ -835,6 +846,32 @@ def ask_for_update(boot: Boot, what: str) -> str:
     return check_for_updates(boot, None, what)
 
 
+def readable(tree: Path) -> bool:
+    """False for a version folder this user can't open: Python 3.13+ on Windows made an older
+    boot loader's download folder owner-only, and from an admin window the owner was
+    Administrators (1.7.3)."""
+    try:
+        (tree / "VERSION").read_bytes()
+        return True
+    except PermissionError:
+        return False
+
+
+def stop_service(boot: Boot) -> None:
+    """Stop the service that runs the boot loader, and forget that one was running."""
+    how = {"windows": ["schtasks", "/End", "/TN", "CC0AC-Weather"],
+           "pi": ["systemctl", "stop", "cc0ac-weather.service"],
+           "debian": ["systemctl", "stop", "cc0ac-weather.service"]}
+    cmd = how.get(boot.platform)
+    if cmd:
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            log.info("Stopped the boot loader (%s): %s", " ".join(cmd), (out.stdout or out.stderr).strip())
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log.warning("Couldn't stop the boot loader (%s): %s", " ".join(cmd), exc)
+    (boot.root / ALIVE).unlink(missing_ok=True)
+
+
 def loader_running(boot: Boot) -> bool:
     """A boot loader's `run` touches ROOT/running every minute while it runs."""
     alive = boot.root / ALIVE
@@ -870,6 +907,35 @@ def start_service(boot: Boot, wait_s: float = 30) -> str:
             f"{wait_s:.0f} s; see {boot.root / 'updates.log'}")
 
 
+def web_ports(boot: Boot) -> list[str]:
+    return [p.strip() for p in boot.cfg().get("web", "port", fallback="12345").split(",") if p.strip()]
+
+
+def web_answering(boot: Boot) -> list[str]:
+    """The station's web ports that take a connection on this computer."""
+    import socket
+    answering = []
+    for port in web_ports(boot):
+        try:
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=2):
+                answering.append(port)
+        except (OSError, ValueError):
+            pass
+    return answering
+
+
+def station_answers(boot: Boot, wait_s: float = 120) -> bool:
+    """Wait for the station's web server. A running boot loader isn't a running station: on
+    2026-12-15 the installer said "All set" over a station failing every 10 s."""
+    deadline = time.time() + wait_s
+    while True:
+        if web_answering(boot):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(2)
+
+
 def running_line(boot: Boot) -> str:
     """For `status`: is the boot loader running, and is the station's web server answering?"""
     if not loader_running(boot):
@@ -880,15 +946,8 @@ def running_line(boot: Boot) -> str:
                  "pi": "sudo systemctl start cc0ac-weather", "debian": "sudo systemctl start cc0ac-weather",
                  "macos": f"launchctl kickstart gui/$(id -u)/{LAUNCHD_LABEL}"}.get(boot.platform)
         return f"running: NO, the boot loader isn't running{since}" + (f"; start it: {start}" if start else "")
-    ports = [p.strip() for p in boot.cfg().get("web", "port", fallback="12345").split(",") if p.strip()]
-    import socket
-    answering = []
-    for port in ports:
-        try:
-            with socket.create_connection(("127.0.0.1", int(port)), timeout=2):
-                answering.append(port)
-        except (OSError, ValueError):
-            pass
+    ports = web_ports(boot)
+    answering = web_answering(boot)
     web = (f"web server answering on port(s) {', '.join(answering)}" if answering
            else f"web server NOT answering on port(s) {', '.join(ports)}; see {boot.root / 'station.log'}"
            if boot.platform in ("windows", "macos") else
@@ -972,6 +1031,10 @@ def main(argv: list[str] | None = None) -> None:
             print(said)
             if not loader_running(boot):
                 raise SystemExit(3)   # the installer says it didn't start, not "starts now"
+            if boot.platform != "docker" and not station_answers(boot):
+                log.warning("The boot loader runs, but the station's web server hasn't answered; see %s",
+                            boot.root / "station.log")
+                raise SystemExit(3)
         return
     boot = Boot(root)
     if args.cmd == "run":

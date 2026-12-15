@@ -174,6 +174,25 @@ class Install(unittest.TestCase):
         self.assertEqual(again.state["current"], "1.2.0")
         self.assertEqual((self.root / bl.ASKED).read_text(), "all")
 
+    def test_installing_again_over_an_unreadable_version_stops_the_loader_and_installs_afresh(self):
+        # 2026-12-15, akiendell: 1.7.2 unpacked from an admin window with Python 3.14 was readable
+        # only by Administrators; the running boot loader, asked to update, failed on its VERSION.
+        from unittest import mock
+        release(self.releases, "v1.2.0", "1.2.0/1")
+        self.install()
+        release(self.releases, "v1.2.1", "1.2.1/1")
+        (self.root / bl.ALIVE).write_text("1")                   # a loader runs, but can't help
+        broken = self.root / "versions" / "1.2.0"
+        real = bl.readable
+        with mock.patch.object(bl, "readable", lambda tree: tree != broken and real(tree)), \
+             mock.patch.object(bl, "stop_service", wraps=bl.stop_service) as stop:
+            again = self.install(tag=None)
+        stop.assert_called_once()
+        self.assertFalse((self.root / bl.ASKED).exists())        # not handed to the stuck loader
+        self.assertFalse((self.root / bl.ALIVE).exists())        # so the service is started again
+        self.assertEqual(again.state["current"], "1.2.1")
+        self.assertEqual((self.root / "versions" / "1.2.1" / "VERSION").read_text().strip(), "1.2.1/1")
+
     def test_installing_again_with_no_way_to_the_releases_keeps_what_is_there(self):
         release(self.releases, "v1.2.0", "1.2.0/1")
         self.install()

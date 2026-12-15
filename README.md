@@ -1727,6 +1727,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.4** · Dec 15, 2026
+- **Running the installer again mends an install 1.7.3's bug left stuck.** The stuck boot
+  loader couldn't read its own program either, so asking it to update failed; the installer now
+  stops it and installs afresh.\*
+- **"All set" waits for the station.** The installer said "All set. The station is running"
+  once the boot loader ran, even with the station behind it failing every 10 seconds. It now
+  waits (up to two minutes) for the station's page to answer, and otherwise says it didn't
+  start and where its logs are.\*
+
 **1.7.3** · Dec 15, 2026
 - **Windows: the station starts after an install from an admin window.** With Python 3.13 or
   newer, the downloaded program landed in a folder only Administrators could open, so the
