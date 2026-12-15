@@ -1727,6 +1727,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.7** · Dec 15, 2026
+- **No more window popping up every minute on Windows.** The boot loader checked the readings
+  every minute with a program that opened a console window each time; everything the boot loader
+  and the station start now runs without a window.\*
+
 **1.7.6** · Dec 15, 2026
 - **The setup page installs the radio software for you** on a Raspberry Pi or Debian: one
   button, no typing and no sudo password (the boot loader, which runs with administrator rights,

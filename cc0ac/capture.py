@@ -409,6 +409,9 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
 
 
 def main() -> None:
+    if os.environ.get("CC0AC_BOOTLOADER_ROOT"):   # started by the boot loader: nobody watches a console
+        from cc0ac.no_windows import hide_child_windows
+        hide_child_windows()
     parser = argparse.ArgumentParser(
         description="AcuRite weather sensor capture"
     )
