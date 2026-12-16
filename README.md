@@ -618,6 +618,7 @@ window (`Target=_blank`: a new tab every time). Blank buttons are not shown, and
 none set there is no row. Once the setup page knows where the station is, it fills
 them in for that spot: the Weather Service (in the US), weather.com, Weather
 Underground and Windy. They follow the location until you change one by hand.
+The setup page's last step lists them to change, add, remove and reorder.
 
 **The pictures are emoji.** Every icon on the dashboard (sky, moon phase, wind,
 the buttons) is an emoji character, not an image, so it looks like whatever
@@ -1724,6 +1725,16 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.16** · Dec 16, 2026
+- **The dashboard's buttons are on the setup page.** Its last step lists them: label,
+  address and window name, with arrows to reorder, ✕ to remove and **Add a button**. Saving
+  ones still filled in for the place, unchanged, keeps them following it; a change there makes
+  them yours, even in the same save as a new location.
+- **A weather network's first upload after a start carries the temperature.** It went with
+  the first message heard, and an Atlas's first is often wind alone, so Windy listed the
+  station as one that reports no temperature. It now waits for one (at most one upload
+  interval).
 
 **1.7.15** · Dec 15, 2026
 - **The dashboard's buttons open their own windows; the pane below is gone.** Each button

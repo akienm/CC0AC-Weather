@@ -7,7 +7,10 @@ from the station's sensor are merged as they come (a hub and a radio can both
 hear it), and an upload is due once `every_minutes` have passed since the last.
 
 The station is `sensor = <ID>` in the output's section, or else the first
-outdoor sensor heard. Internet weather (the online source) is never a station:
+outdoor sensor heard. The first upload after a start waits for a temperature (an
+Atlas sends its values a few at a time, and its first message is often wind alone,
+so Windy read the station as one that reports no temperature), or for one
+`every_minutes`, whichever comes first. Internet weather (the online source) is never a station:
 it is someone else's measurement, or a model's.
 """
 
@@ -38,6 +41,7 @@ class Station:
         self.fields: dict = {}
         self.when: datetime | None = None   # the latest reading's time, UTC
         self.last_upload: float | None = None
+        self.first_heard: float | None = None
         self.lock = threading.Lock()
 
     def take(self, cfg: configparser.ConfigParser, reading: Reading) -> tuple[dict, datetime] | None:
@@ -56,7 +60,12 @@ class Station:
             self.when = _utc(reading.sensor_utc or reading.received_utc)
             every = 60 * cfg.getint(self.section, "every_minutes", fallback=self.every_minutes)
             now = time.monotonic()
-            if self.last_upload is not None and now - self.last_upload < every:
+            if self.first_heard is None:
+                self.first_heard = now
+            if self.last_upload is None:
+                if "temp_f" not in self.fields and now - self.first_heard < every:
+                    return None
+            elif now - self.last_upload < every:
                 return None
             self.last_upload = now
             return dict(self.fields), self.when

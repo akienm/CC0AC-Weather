@@ -189,6 +189,21 @@
 </section>
 
 <section>
+  <h2><span class="n">8</span>Buttons on the dashboard</h2>
+  <p>A row of buttons at the foot of the dashboard, each opening its page in a window of its own (pressing it again
+     reuses that window, so a site you log in to stays logged in). Put <code>{lat}</code> and <code>{lon}</code> in an
+     address for the station's place. The window name is optional; <code>_blank</code> opens a new tab every time.</p>
+  <p class="help" id="buttonsours" hidden>These were filled in for the station's place, and follow it if it moves,
+     until you change one here.</p>
+  <table>
+    <thead><tr><th>Label</th><th>Address</th><th class="type">Window</th><th></th></tr></thead>
+    <tbody id="buttons"></tbody>
+  </table>
+  <p class="help" id="nobuttons">No buttons: the dashboard shows no row.</p>
+  <div class="row" style="margin-top:8px"><button type="button" id="addbutton">Add a button</button></div>
+</section>
+
+<section>
   <div class="row"><button class="main" id="save">Save</button><span id="status"></span></div>
   <p>Saving restarts the station, which takes a few seconds. Then the dashboard shows each sensor as its next reading
      comes in (the hub sends every five minutes).</p>
@@ -422,6 +437,32 @@ $("sensors").addEventListener("click", e => {
   drawSensors();
 });
 
+// [buttons] (cc0ac/wizard.py button_values): Label | URL | Target=window, in dashboard order.
+let buttons = [];
+function drawButtons() {
+  $("nobuttons").hidden = buttons.length > 0;
+  $("buttons").innerHTML = buttons.map((b, i) => `<tr>
+    <td style="width:24%"><input type="text" data-b="${i}" data-k="label" value="${esc(b.label)}" placeholder="Label" aria-label="Label"></td>
+    <td><input type="text" data-b="${i}" data-k="url" value="${esc(b.url)}" placeholder="https://…" aria-label="Address"></td>
+    <td class="type" style="width:16%"><input type="text" data-b="${i}" data-k="target" value="${esc(b.target)}" placeholder="(its own)" aria-label="Window"></td>
+    <td class="move" style="white-space:nowrap"><button type="button" data-bup="${i}" ${i ? "" : "disabled"}>↑</button> <button type="button" data-bdown="${i}" ${i < buttons.length - 1 ? "" : "disabled"}>↓</button> <button type="button" data-bdel="${i}" aria-label="Remove">✕</button></td>
+  </tr>`).join("");
+}
+$("buttons").addEventListener("input", e => { const d = e.target.dataset; if (d.b !== undefined) buttons[+d.b][d.k] = e.target.value; });
+$("buttons").addEventListener("click", e => {
+  const d = e.target.dataset;
+  if (d.bdel !== undefined) { buttons.splice(+d.bdel, 1); drawButtons(); return; }
+  const i = d.bup !== undefined ? +d.bup : d.bdown !== undefined ? +d.bdown + 1 : null;
+  if (i === null) return;
+  [buttons[i - 1], buttons[i]] = [buttons[i], buttons[i - 1]];
+  drawButtons();
+});
+$("addbutton").onclick = () => {
+  buttons.push({label: "", url: "", target: ""});
+  drawButtons();
+  $("buttons").querySelector(`input[data-b="${buttons.length - 1}"]`).focus();
+};
+
 async function load() {
   $("hub").textContent = "Looking for the hub…";
   const r = await fetch("setup.json", {cache: "no-store"});
@@ -483,6 +524,9 @@ async function start(first) {
     $("pwset").textContent = "A password is saved; leave this blank to keep it.";
     $("smtp_password").placeholder = "••••••••••••  (saved)";
   }
+  buttons = (state.current.buttons || []).map(b => ({label: b.label || "", url: b.url || "", target: b.target || ""}));
+  $("buttonsours").hidden = !state.current.buttons_follow_place;
+  drawButtons();
   const bk = state.current.backup;
   $("bk_path").value = bk.path || "";
   $("bk_user").value = bk.user || "";
@@ -545,6 +589,7 @@ function answers() {
     updates: {automatic: $("upd_yes").checked, time: $("upd_time").value.trim() || "06:00"},
     backup: {path: $("bk_path").value.trim(), user: $("bk_user").value.trim(),
              password: $("bk_password").value, keep: $("bk_keep").value.trim() || "8"},
+    buttons: buttons.map(b => ({label: b.label.trim(), url: b.url.trim(), target: b.target.trim()})),
   };
 }
 

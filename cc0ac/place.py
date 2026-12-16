@@ -159,6 +159,12 @@ def _set_buttons(cfg) -> list[str]:
     return [v.strip() for k, v in cfg.items("buttons", raw=True) if k.startswith("button") and k[6:].isdigit() and v.strip()]
 
 
+def buttons_are_ours(cfg) -> bool:
+    """The buttons are the ones filled in for the place (or none yet), so they follow it."""
+    have = _set_buttons(cfg)
+    return not have or have in ([OLD_DEFAULT], buttons_for(True), buttons_for(False))
+
+
 def buttons_after(before, after, covers=nws_covers) -> dict[str, str | None] | None:
     """The [buttons] values to save with new settings, or None to leave them: set when there
     are none, or only the old shipped one, or only ours (which may need the Weather Service
@@ -167,7 +173,9 @@ def buttons_after(before, after, covers=nws_covers) -> dict[str, str | None] | N
     if where is None:
         return None
     have = _set_buttons(before)
-    if have and have not in ([OLD_DEFAULT], buttons_for(True), buttons_for(False)):
+    if _set_buttons(after) != have:
+        return None   # changed on the setup page in this same save: they're the owner's now
+    if not buttons_are_ours(before):
         return None   # changed by hand: they're the owner's
     nws = covers(*where)
     if nws is None:   # unknown just now: as it was, or without the Weather Service

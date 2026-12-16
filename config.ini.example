@@ -226,6 +226,7 @@ keep = 8
 ; Once the setup page knows where the station is, it fills these in for that spot: the
 ; Weather Service (in the US), weather.com, Weather Underground and Windy. They follow
 ; the location when it changes, until you change one by hand; then they're yours.
+; The setup page's last step lists them to change, add, remove and reorder.
 ;   button5 = Webcam | https://example.com/cam | Target=cam
 button1 =
 button2 =

@@ -29,7 +29,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from cc0ac import sensor_config
+from cc0ac import place, sensor_config
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -277,7 +277,8 @@ def apply_setup(text: str, answers: dict) -> str:
               "forecast": bool, "online": bool, "hub": bool, "alerts": {"ntfy_topic", "email_to", ...},
               "radio": {"enabled": bool, "frequency": "915M" or "" for 433.92M},
               "updates": {"automatic": bool, "time": "HH:MM"},
-              "backup": {"path", "user", "password", "keep"}}"""
+              "backup": {"path", "user", "password", "keep"},
+              "buttons": [{"label", "url", "target"}, ...] in dashboard order}"""
     sensors = [s for s in answers.get("sensors", []) if str(s.get("id", "")).strip()]
     for s in sensors:
         if not re.fullmatch(r"[0-9A-Za-z-]{1,24}", str(s["id"]).strip()) or not sensor_config.is_sensor(str(s["id"])):
@@ -351,6 +352,9 @@ def apply_setup(text: str, answers: dict) -> str:
         if keep.get("keep", "") != "" and not re.fullmatch(r"\d{1,3}", keep["keep"]):
             raise ValueError(f"not a number of backups: {keep['keep']!r}")
         text = set_values(text, "backup", {k: v or "" for k, v in keep.items()})
+    buttons = answers.get("buttons")
+    if buttons is not None:
+        text = set_values(text, "buttons", button_values(text, buttons))
     alerts = answers.get("alerts")
     if alerts is not None:
         kept: dict[str, str | None] = {k: _one_line(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
@@ -366,6 +370,58 @@ def apply_setup(text: str, answers: dict) -> str:
         keep = {"enabled": "true" if on else "false"}
         text = set_values(text, "alerts", keep)
     return text
+
+
+def button_values(text: str, buttons: list) -> dict[str, str | None]:
+    """[buttons] as the setup page lists them: button1..N in its order, each
+    Label | URL, plus | Target=<window> when it names one. Rows with neither label nor
+    address are dropped; the buttonN keys past the list are removed."""
+    if not isinstance(buttons, list):
+        raise ValueError("buttons should be a list")
+    values: dict[str, str | None] = {}
+    cfg = configparser.ConfigParser(interpolation=None)
+    try:
+        cfg.read_string(text)
+    except configparser.Error:
+        pass
+    if cfg.has_section("buttons"):
+        values.update({k: None for k in cfg.options("buttons") if k.startswith("button") and k[6:].isdigit()})
+    n = 0
+    for b in buttons:
+        if not isinstance(b, dict):
+            raise ValueError("a button should be an object")
+        label, url, target = (_one_line(b.get(k)) for k in ("label", "url", "target"))
+        if not label and not url:
+            continue
+        if not label:
+            raise ValueError(f"the button for {url} needs a label")
+        if not re.fullmatch(r"https?://\S+", url):
+            raise ValueError(f"the {label} button's address should start with http:// or https://")
+        if "|" in label or "|" in target:
+            raise ValueError(f"the {label} button can't have | in its label or window name")
+        if target and not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", target):
+            raise ValueError(f"the {label} button's window name should be one word (letters, digits, _ or -)")
+        n += 1
+        values[f"button{n}"] = f"{label} | {url}" + (f" | Target={target}" if target else "")
+    return values
+
+
+def button_rows(cfg: configparser.ConfigParser) -> list[dict]:
+    """[buttons] for the setup page, as written ({lat} and {lon} kept), in number order."""
+    if not cfg.has_section("buttons"):
+        return []
+    rows = []
+    for key, value in cfg.items("buttons", raw=True):
+        if not (key.startswith("button") and key[6:].isdigit()) or not value.strip():
+            continue
+        label, url, *rest = [part.strip() for part in value.split("|")] + [""]
+        target = ""
+        for part in rest:
+            name, eq, t = part.partition("=")
+            if eq and name.strip().lower() == "target":
+                target = t.strip()
+        rows.append((int(key[6:]), {"label": label, "url": url, "target": target}))
+    return [r for _, r in sorted(rows, key=lambda r: r[0])]
 
 
 ALERT_KEYS = ("quiet_minutes", "receiver_quiet_minutes", "ntfy_topic", "ntfy_server", "email_to", "email_from",
@@ -415,6 +471,8 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "backup": {"path": cfg.get("backup", "path", fallback=""), "user": cfg.get("backup", "user", fallback=""),
                    "keep": cfg.get("backup", "keep", fallback="8"),
                    "password_set": bool(cfg.get("backup", "password", raw=True, fallback="").strip())},
+        "buttons": button_rows(cfg),
+        "buttons_follow_place": bool(button_rows(cfg)) and place.buttons_are_ours(cfg),
     }
     hub_on = cfg.has_section("hub") and cfg.getboolean("hub", "enabled", fallback=True)
     current["hub"] = hub_on
