@@ -1,6 +1,5 @@
-# CC0AC-Weather on Windows 10 or 11. In PowerShell (not as administrator):
-#
-#   irm https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.ps1 | iex
+# CC0AC-Weather on Windows 10 or 11. Download CC0AC-Weather-Windows.zip from the
+# latest release, unzip it, and double-click install.bat (not as administrator).
 #
 # or, from a copy of the repository:   powershell -ExecutionPolicy Bypass -File setup\install.ps1 -Source .
 #

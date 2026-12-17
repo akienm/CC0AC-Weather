@@ -61,6 +61,16 @@ class NoDownloadCradle(unittest.TestCase):
         self.assertNotIn("| iex", readme.replace("\\|", "|"))
         self.assertNotIn("install-windows.bat](", readme)
 
+    def test_the_zip_runs_the_installer_from_disk(self):
+        bat = (HERE / "setup" / "install.bat").read_bytes()
+        self.assertIn(b"\r\n", bat)   # cmd wants Windows line endings
+        self.assertIn(b'-ExecutionPolicy Bypass -File "%~dp0install.ps1"', bat)
+        self.assertNotIn(b"irm ", bat)
+        self.assertNotIn(b"iex", (HERE / "setup" / "install.ps1").read_bytes())
+        self.assertIn("releases/latest/download/CC0AC-Weather-Windows.zip",
+                      (HERE / "README.md").read_text(encoding="utf-8"))
+        self.assertNotIn("being reworked", (HERE / "README.md").read_text(encoding="utf-8"))
+
 
 class AllSetMeansTheStationAnswers(unittest.TestCase):
     """1.7.4: "All set" was said over a boot loader whose station failed every 10 s."""

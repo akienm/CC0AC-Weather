@@ -166,8 +166,10 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 
 No typing, and nothing to know about networks.
 
-1. **The Windows installer is being reworked and is back shortly.** (Windows Security
-   took the old one, a downloaded line run straight into PowerShell, for an attack.)
+1. **Download [CC0AC-Weather-Windows.zip](https://github.com/akienm/CC0AC-Weather/releases/latest/download/CC0AC-Weather-Windows.zip),**
+   right-click it, choose **Extract All**, then double-click **install.bat** in the
+   new folder. (If Windows says "Windows protected your PC": **More info**, then
+   **Run anyway**.)
 2. A blue window works for a few minutes: it installs Python (the language the
    station is written in) if it's missing, then the station.
 3. Windows asks **"Do you want to allow this app to make changes to your device?"**
@@ -202,7 +204,7 @@ prints an address: open it and answer the setup page.
 | **A Pi already running Raspberry Pi OS** | `curl -fsSL https://raw.githubusercontent.com/akienm/CC0AC-Weather/main/setup/install.sh \| sudo bash` | Takes over the Pi's network port for the hub, unless the Pi itself is plugged into your router there (`--no-hub-network` to be sure) |
 | **Debian or Ubuntu** (an old laptop works well) | the same line | Lists the wired ports your network isn't on and asks which one the hub's cable goes into; Enter for none. Stops if no other port reaches the internet. Without a terminal to ask: `--hub-network PORT` |
 | **Mac** | the same line **without** `sudo` | Needs Python 3 from python.org or Homebrew; runs while you're logged in. Untested: no Mac to test on |
-| **Windows 10/11** | being reworked, back shortly ([step by step](#start-here-on-windows)) | Installs Python if it's missing (winget, else python.org's installer), asks once to let the hub and phones through the firewall, starts when you log on, and opens the setup page. Tested on Windows 11 through a hub-style upload |
+| **Windows 10/11** | download [CC0AC-Weather-Windows.zip](https://github.com/akienm/CC0AC-Weather/releases/latest/download/CC0AC-Weather-Windows.zip), unzip it, double-click `install.bat` ([step by step](#start-here-on-windows)) | Installs Python if it's missing (winget, else python.org's installer), asks once to let the hub and phones through the firewall, starts when you log on, and opens the setup page. Tested on Windows 11 through a hub-style upload |
 | **Docker** (anything) | `cd setup/docker && docker compose up -d` in a copy of this project (a git clone or the zip). The station updates its own code; to update the image too, run `docker compose up -d --build` in a newer copy's `setup/docker`, which finds the same volume | Readings and settings in the volume `cc0ac-weather-data`. Tested to the setup page on Docker Desktop, Windows 11, and by a station keeper running it with a hub on Linux, updating itself 1.4.18 → 1.5.2 |
 
 Any of them can hear the hub over your house network: the setup page's
