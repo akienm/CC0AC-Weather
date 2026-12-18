@@ -94,14 +94,14 @@ class UploadsToPlay(unittest.TestCase):
         return [(m, p.rsplit("/", 1)[-1]) for m, p, _ in FakeGoogle.seen]
 
     def test_uploads_puts_on_the_track_and_commits(self):
-        code = play.upload(self.aab, self.key, "internal", "completed", "Kiosk mode.", False, self.said.append)
+        code = play.upload(self.aab, self.key, "internal", "completed", "The dashboard in the app.", False, self.said.append)
         self.assertEqual(code, 3)
         self.assertEqual(self.steps(), [("POST", "token"), ("POST", "edits"), ("POST", "bundles"),
                                         ("PUT", "internal"), ("POST", "e1:commit")])
         self.assertEqual(FakeGoogle.seen[2][2], b"PK-not-really-a-bundle")
         track = json.loads(FakeGoogle.seen[3][2])
         self.assertEqual(track["releases"][0], {"versionCode": ["3"], "status": "completed",
-                                                "releaseNotes": [{"language": "en-US", "text": "Kiosk mode."}]})
+                                                "releaseNotes": [{"language": "en-US", "text": "The dashboard in the app."}]})
 
     def test_a_dry_run_validates_and_leaves_nothing(self):
         play.upload(self.aab, self.key, "production", "draft", "", True, self.said.append)

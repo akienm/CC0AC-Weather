@@ -2,7 +2,7 @@
 """Upload the app bundle to Google Play.
 
     android/play-upload.py                      # build/cc0ac-weather.aab to internal testing
-    android/play-upload.py --track production --notes "Kiosk mode from the phone."
+    android/play-upload.py --track production --notes "The dashboard in the app."
     android/play-upload.py --dry-run            # everything but the commit: Play checks it, nothing changes
 
 It talks to the Google Play Developer API as a service account: open an edit, upload the
@@ -32,7 +32,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-PACKAGE = "org.cc0ac.weatherkiosk"
+PACKAGE = "org.cc0ac.weather"
 HERE = Path(__file__).resolve().parent
 API = os.environ.get("CC0AC_PLAY_API", "https://androidpublisher.googleapis.com")   # a test points this elsewhere
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"

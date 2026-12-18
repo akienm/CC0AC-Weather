@@ -150,7 +150,7 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 ### Misc
 - Install made easy! https://github.com/akienm/CC0AC-Weather#install
 - Home Assistant support (untested)
-- Android 'side load' weather kiosk app
+- Android apps to side-load: CC0AC Weather (dashboard + widget) and CC0AC Kiosk (wall display)
 - Diagnostics file to help resolve issues
 - Weather Records kept for as long as you want. Including NWS.
 
@@ -185,7 +185,7 @@ The computer is the station: leave it on, and it starts by itself when you log
 on. To see the weather on your phone, open the address the setup page shows
 (something like `http://192.168.1.20:12345`) in the phone's browser while it's
 on your home Wi-Fi; on Android, **Add to Home screen** makes it an app
-([On Android](#on-android-a-home-screen-widget-and-kiosk-mode)).
+or install the app ([On Android](#on-android-the-weather-app-and-the-kiosk)).
 
 The hub keeps sending to AcuRite too, through the station, so the AcuRite app
 keeps working, and so does its Weather Underground upload. If the computer gets
@@ -263,40 +263,48 @@ and Weather Underground carry on as before.
 
 That's it: the dashboard is at the same address, and the charts are linked from it.
 
-## On Android: a home-screen widget, and kiosk mode
+## On Android: the weather app, and the kiosk
 
-One Android app, `cc0ac-weather.apk` on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v2.1), does two
-things ([android/README.md](android/README.md) has the details):
+There are two Android apps, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0)
+([android/README.md](android/README.md) has the details):
 
-- **A widget on your own phone's home screen**: the temperature now and how it
-  feels, and, as you make it bigger, today's high and low, the wind, the next few
-  hours and the rest of the week. Open the APK on the phone to install it, put the
-  widget on the home screen, tap it and give it the station's address. A tap then
-  opens the dashboard. It needs Android 8 or newer.
-- **Kiosk mode**, which turns the phone into a wall display of the weather page.
-  Open the app, give it the station's address and tap **Start kiosk mode**;
-  Android asks whether to make it the home screen and pin it. Back leaves it.
-  For a display nobody can leave, lock it from a computer
+- **CC0AC Weather** (`cc0ac-weather.apk`), for your own phone. It opens on your
+  station's dashboard, and its widget puts the temperature now and how it feels on
+  the home screen, and, as you make it bigger, today's high and low, the wind, the
+  next few hours and the rest of the week. Open the APK on the phone to install
+  it, open the app and give it the station's address. **⋮ > Put a widget on the
+  home screen** adds the widget; tapping the widget opens the app. It needs
+  Android 8 or newer.
+- **CC0AC Kiosk** (`cc0ac-kiosk.apk`), which turns a spare phone into a wall
+  display of the weather page. Open it, give it the station's address and tap
+  **Start kiosk mode**; Android asks whether to make it the home screen and pin
+  it. Back leaves it. For a display nobody can leave, lock it from a computer
   ([more below](#wall-displays-old-android-phones-as-weather-kiosks)): download
-  `cc0ac-weather.apk` and `setup-phone.sh` into one folder and run
+  `cc0ac-kiosk.apk` and `setup-phone.sh` into one folder and run
 
-      ./setup-phone.sh --apk cc0ac-weather.apk --url http://cc0ac-weather.local/
+      ./setup-phone.sh --apk cc0ac-kiosk.apk --url http://cc0ac-weather.local/
 
   The phone has to be freshly reset and plugged in by USB, with USB debugging on,
   because Android only lets an app lock a phone down that way. A locked kiosk
   refuses app installs, so to update it, download the newer APK and run the same
-  command again.
+  command again. A kiosk set up with an earlier version takes it as an update
+  and stays a kiosk.
 
-**Away from home the widget needs a way in.** It reads the station directly, so
+**Used the widget from the app before version 3?** That was the kiosk app, which
+no longer has the widget. Install CC0AC Weather, put its widget on the home
+screen, then uninstall the old one.
+
+**Away from home the app needs a way in.** It reads the station directly, so
 on mobile data or someone else's Wi-Fi it works only if you've set up Tailscale
 (or similar) or a port forward; see
 [Seeing it from outside your house](#seeing-it-from-outside-your-house).
 
 The releases can be watched with [Obtainium](https://obtainium.imranr.dev/): add
 `https://github.com/akienm/CC0AC-Weather` and set *Filter release titles by
-regular expression* to `Kiosk`, so it skips the card-image releases (the app's
-releases keep "Kiosk" in their titles). It tells you when there's a new version.
-Obtainium runs on an ordinary phone, not on the kiosk itself.
+regular expression* to `Kiosk`, so it skips the card-image releases (the apps'
+releases keep "Kiosk" in their titles), and choose which APK to follow. It tells
+you when there's a new version. Obtainium runs on an ordinary phone, not on the
+kiosk itself.
 
 ## On an old Kindle: an e-ink weather screen
 
@@ -601,7 +609,7 @@ are answered locally.
 | **No station** | the test suite only | the National Weather Service (US) or Open-Meteo (anywhere) as the only source: `[online]`, see [UPDATES.md](UPDATES.md#internet-weather-a-station-with-no-station) |
 | **Computer** | Raspberry Pi 400, Raspberry Pi OS (Debian 13); an Ubuntu laptop | other Pis (3 B+, 4, 5), Mac, Windows, Docker |
 | **Installing** | the boot loader's install, update and roll-back, in a test folder; Docker's first start on Windows 11 | the card image and the installers end to end on a fresh machine |
-| **Android app** | the widget on a Pixel 8 Pro (Android 17) with a live station; kiosk mode on Android 14 and 16 emulators | kiosk mode on a real phone |
+| **Android apps** | the widget (2.x) on a Pixel 8 Pro (Android 17) with a live station; CC0AC Weather 3.0 (dashboard, widget) and CC0AC Kiosk 3.0 (from the phone, and locked, updated from a locked 2.1) on the Android 16 emulator with a live station | CC0AC Weather 3.0 on a real phone; the kiosk on a real phone |
 | **Weather networks** | — | Windy, PWSweather, Weathercloud, CWOP with real accounts |
 | **MCP** | a test client over the network | Claude Desktop through `mcp-remote` |
 
@@ -1505,15 +1513,15 @@ browser's **Install app** (or *Add to Home screen*) makes an app that opens full
 by itself and keeps the screen on. Over plain `http://` the same menu makes only a
 shortcut to a browser tab. For a phone on the wall that nobody can leave, use the app:
 
-The Android app's kiosk mode shows only your weather page, full screen. It goes
+The CC0AC Kiosk app shows only your weather page, full screen. It goes
 dark when idle and wakes at a touch. Switch it on from the app itself, or, for a
 spare phone on the wall that nobody can leave (no lock screen, no way out), lock
 it with one command over USB on a freshly reset phone:
 
     android/setup-phone.sh --url http://my-pi.local:12345/
 
-The app is ready-built on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v2.1)
-(`--apk cc0ac-weather.apk`); the same app is the home-screen widget. See
+The app is ready-built on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0)
+(`--apk cc0ac-kiosk.apk`); the home-screen widget is the other app, CC0AC Weather. See
 [android/README.md](android/README.md) for the options and how to build it.
 
 ## What leaves your house
@@ -1727,6 +1735,17 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**Android apps 3.0** · Dec 18, 2026
+- **Two apps.** **CC0AC Weather** (`cc0ac-weather.apk`, new) is for your own phone: it opens
+  on your station's dashboard, links on the station's pages stay in the app, and its menu
+  puts the widget on the home screen, already set up. Tapping the widget opens the app. When
+  the station can't be reached it says why, with **Try again** and **Change the station's
+  address**. **CC0AC Kiosk** (`cc0ac-kiosk.apk`, the old app renamed) is the wall display, from
+  the phone or locked with `setup-phone.sh`; a kiosk set up with 2.x takes it as an update and
+  stays locked. The kiosk no longer has the widget: install CC0AC Weather for that. Both on
+  the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0). Tested on the Android 16 emulator with the live station, not yet
+  on a real phone. **\***
 
 **1.7.17** · Dec 18, 2026
 - **An update on Windows no longer stops at the start-up task** (issue #8). Windows can refuse
@@ -2217,7 +2236,7 @@ shown on 1.5.0 in Docker Desktop (Windows 11), then gone after its "Update now" 
 - **The wall-display app ready-built**: `weather-kiosk.apk` and `setup-phone.sh`
   are on the [kiosk release](https://github.com/akienm/CC0AC-Weather/releases/tag/kiosk-v1.0),
   so a phone can be set up without the Android SDK; see
-  [the install section](#on-android-a-home-screen-widget-or-a-wall-display).
+  [the install section](#on-android-the-weather-app-and-the-kiosk).
 
 **1.4.10** · Nov 10, 2026
 - **A USB radio from the setup page**: a new section, *A radio*, says whether an

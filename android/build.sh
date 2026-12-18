@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Build cc0ac-weather.apk with the plain SDK tools: no Gradle, no Android Studio.
+# Build the two Android apps with the plain SDK tools: no Gradle, no Android Studio.
+#   build/cc0ac-weather.apk (+ .aab for Play): CC0AC Weather, org.cc0ac.weather (android/weather)
+#   build/cc0ac-kiosk.apk: CC0AC Kiosk, org.cc0ac.weatherkiosk (android/kiosk)
+# Both take android/common too. ./build.sh weather or ./build.sh kiosk builds one.
 # Needs: a JDK 17 (JAVA_HOME or on PATH) and an Android SDK with build-tools;36.0.0
 # and platforms;android-36 (ANDROID_HOME, default ~/Android/sdk).
 set -euo pipefail
@@ -29,34 +32,48 @@ if [ ! -f "$KEYSTORE" ]; then
     echo "made signing key $KEYSTORE"
 fi
 
-rm -rf build && mkdir -p build/res build/classes
-"$BT/aapt2" compile --dir res -o build/res/
-"$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest AndroidManifest.xml \
-    --java build/gen build/res/*.flat
-javac -source 17 -target 17 -Xlint:-options -classpath "$JAR" -d build/classes \
-    $(find src build/gen -name '*.java')
-"$BT/d8" --release --min-api 23 --lib "$JAR" --output build $(find build/classes -name '*.class')
-(cd build && zip -qj unsigned.apk classes.dex)
-"$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$KEYPASS_FILE" \
-    --out build/cc0ac-weather.apk build/aligned.apk
-"$BT/apksigner" verify build/cc0ac-weather.apk
-echo "built $(pwd)/build/cc0ac-weather.apk"
+# One app: $1 its folder, $2 the file name. Leaves build/$2.apk; build/$1/ is its work.
+build_app() {
+    local app="$1" name="$2" w="build/$1"
+    rm -rf "$w" && mkdir -p "$w/res" "$w/classes"
+    "$BT/aapt2" compile --dir common/res -o "$w/res/"
+    "$BT/aapt2" compile --dir "$app/res" -o "$w/res/"
+    "$BT/aapt2" link -o "$w/unsigned.apk" -I "$JAR" --manifest "$app/AndroidManifest.xml" \
+        --java "$w/gen" "$w"/res/*.flat
+    javac -source 17 -target 17 -Xlint:-options -classpath "$JAR" -d "$w/classes" \
+        $(find common/src "$app/src" "$w/gen" -name '*.java')
+    "$BT/d8" --release --min-api 23 --lib "$JAR" --output "$w" $(find "$w/classes" -name '*.class')
+    (cd "$w" && zip -qj unsigned.apk classes.dex)
+    "$BT/zipalign" -f 4 "$w/unsigned.apk" "$w/aligned.apk"
+    "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$KEYPASS_FILE" \
+        --out "build/$name.apk" "$w/aligned.apk"
+    "$BT/apksigner" verify "build/$name.apk"
+    echo "built $(pwd)/build/$name.apk"
+}
 
 # The same app as an Android App Bundle, for Google Play: the same code, resources and
 # key (Play takes it as the upload key). bundletool: https://github.com/google/bundletool
-BUNDLETOOL="${BUNDLETOOL:-$(ls "$HOME"/Android/bundletool/bundletool-all-*.jar 2>/dev/null | tail -1)}"
-if [ -z "$BUNDLETOOL" ]; then
-    echo "no bundletool jar (BUNDLETOOL, or ~/Android/bundletool/): built the .apk only" >&2
-    exit 0
-fi
-"$BT/aapt2" link --proto-format -o build/proto.apk -I "$JAR" --manifest AndroidManifest.xml build/res/*.flat
-rm -rf build/base && mkdir -p build/base/manifest build/base/dex
-(cd build/base && unzip -q ../proto.apk && mv AndroidManifest.xml manifest/ && cp ../classes.dex dex/)
-(cd build/base && zip -qr ../base.zip .)
-java -jar "$BUNDLETOOL" build-bundle --modules=build/base.zip --output=build/unsigned.aab
-cp build/unsigned.aab build/cc0ac-weather.aab
-jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" \
-    -storepass:file "$KEYPASS_FILE" build/cc0ac-weather.aab kiosk >/dev/null
-jarsigner -verify build/cc0ac-weather.aab >/dev/null
-echo "built $(pwd)/build/cc0ac-weather.aab"
+build_bundle() {
+    local app="$1" name="$2" w="build/$1"
+    BUNDLETOOL="${BUNDLETOOL:-$(ls "$HOME"/Android/bundletool/bundletool-all-*.jar 2>/dev/null | tail -1)}"
+    if [ -z "$BUNDLETOOL" ]; then
+        echo "no bundletool jar (BUNDLETOOL, or ~/Android/bundletool/): built the .apk only" >&2
+        return 0
+    fi
+    "$BT/aapt2" link --proto-format -o "$w/proto.apk" -I "$JAR" --manifest "$app/AndroidManifest.xml" "$w"/res/*.flat
+    rm -rf "$w/base" "$w/base.zip" && mkdir -p "$w/base/manifest" "$w/base/dex"
+    (cd "$w/base" && unzip -q ../proto.apk && mv AndroidManifest.xml manifest/ && cp ../classes.dex dex/)
+    (cd "$w/base" && zip -qr ../base.zip .)
+    java -jar "$BUNDLETOOL" build-bundle --modules="$w/base.zip" --output="$w/unsigned.aab" --overwrite
+    cp "$w/unsigned.aab" "build/$name.aab"
+    jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" \
+        -storepass:file "$KEYPASS_FILE" "build/$name.aab" kiosk >/dev/null
+    jarsigner -verify "build/$name.aab" >/dev/null
+    echo "built $(pwd)/build/$name.aab"
+}
+
+mkdir -p build
+which="${1:-both}"
+case "$which" in weather|kiosk|both) ;; *) echo "usage: build.sh [weather|kiosk]" >&2; exit 2 ;; esac
+if [ "$which" != kiosk ]; then build_app weather cc0ac-weather; build_bundle weather cc0ac-weather; fi
+if [ "$which" != weather ]; then build_app kiosk cc0ac-kiosk; fi

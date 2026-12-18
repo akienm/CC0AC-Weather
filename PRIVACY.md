@@ -1,9 +1,10 @@
 # CC0AC Weather — privacy policy
 
-*Applies to the CC0AC Weather Android app (`org.cc0ac.weatherkiosk`) and to the
-station software in this repository. Last changed November 10, 2026.*
+*Applies to the CC0AC Weather Android app (`org.cc0ac.weather`), the CC0AC Kiosk
+Android app (`org.cc0ac.weatherkiosk`), and the station software in this
+repository. Last changed December 18, 2026.*
 
-**The app collects nothing about you, and sends nothing to us or anyone else.**
+**The apps collect nothing about you, and sends nothing to us or anyone else.**
 
 - **What it connects to:** only the weather station address *you* type in. It
   reads that station's current conditions and forecast, the same files your own
@@ -15,8 +16,10 @@ station software in this repository. Last changed November 10, 2026.*
 - **Permissions:** *Internet* and *network state*, to reach your station;
   *run at startup*, so the widget and a wall display come back after the phone
   restarts.
-- **Kiosk mode** can ask to become the phone's home screen and to pin itself to
-  the screen. Android asks you first, and pressing Back leaves it.
+- **CC0AC Kiosk** can ask to become the phone's home screen and to pin itself to
+  the screen. Android asks you first, and pressing Back leaves it. Set up from a
+  computer with setup-phone.sh, it becomes the phone's device owner so that the
+  wall display can't be left; `setup-phone.sh --release` undoes that.
 
 The station software runs on your own computer and keeps your weather data
 there. If you also send readings to services such as Weather Underground or

@@ -1,16 +1,36 @@
-# CC0AC Weather for Android: a home-screen widget, and kiosk mode
+# CC0AC Weather for Android: the weather app, and the kiosk
 
-One app, `cc0ac-weather.apk` on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v2.1), with two uses:
+Two apps, built from this one folder, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0):
 
-- **A home-screen widget** showing your station: the temperature now, how it
-  feels, and, as you make it bigger, the next hours and the coming days.
-- **Kiosk mode**, which turns the phone into a wall display showing your weather
-  page full screen. Switch it on from the app's own page; no computer needed.
-  For a display nobody can leave, `setup-phone.sh` locks it on a freshly reset
-  phone over USB.
+- **CC0AC Weather** (`cc0ac-weather.apk`), for your own phone: it opens on your
+  station's dashboard, and its **home-screen widget** shows the temperature now,
+  how it feels, and, as you make it bigger, the next hours and the coming days.
+- **CC0AC Kiosk** (`cc0ac-kiosk.apk`), which turns a phone into a wall display
+  showing your weather page full screen. Switch it on from the app; no computer
+  needed. For a display nobody can leave, `setup-phone.sh` locks it on a freshly
+  reset phone over USB.
 
-Install it like any app. A phone set up as a kiosk with an earlier version takes
-this one as an update and stays a kiosk.
+Install either like any app. A phone set up as a kiosk with an earlier version
+takes CC0AC Kiosk as an update and stays a kiosk.
+
+**Used the widget before version 3?** It came in the kiosk app, which no longer
+has it. Install CC0AC Weather, put its widget on the home screen, then uninstall
+the old app (it is called CC0AC Weather too, until it updates to CC0AC Kiosk).
+
+## The app
+
+CC0AC Weather needs Android 8 or later.
+
+1. Install `cc0ac-weather.apk` from the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0).
+   Your phone will ask you to allow installs from your browser or file app.
+2. Open **CC0AC Weather**, type the station's address, for example
+   `http://192.168.1.50:12345/`, and tap **Open it**. The dashboard opens.
+
+The station's own links (Charts, Status and the rest) open in the app; Back
+returns. Links elsewhere open in your browser. The **⋮** menu has **Reload**,
+**Put a widget on the home screen** and **Station address**. If the station
+can't be reached, the app says why, with **Try again** and **Change the
+station's address**.
 
 ## The widget
 
@@ -24,7 +44,7 @@ The widget needs Android 8 or later. It fills in more as you make it larger:
 | Tall (3×3 and up) | also up to seven days: sky, chance of rain, high and low |
 
 The bottom line says when the reading was taken. A tap there fetches a new one
-now. A tap anywhere else opens the full dashboard. When the station can't be
+now. A tap anywhere else opens the app on the dashboard. When the station can't be
 reached, the widget keeps the last readings and the bottom line turns amber:
 `⚠ Can't reach it · as of 11:13 AM`. A reading older than half an hour shows its
 temperature greyed.
@@ -35,14 +55,11 @@ or Open-Meteo elsewhere.
 
 ### Setting it up
 
-1. Install `cc0ac-weather.apk` from the
-   [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v2.1).
-   Your phone will ask you to allow installs from your browser or file app.
-2. Open **CC0AC Weather** and tap **Put one on my home screen**, or long-press
-   the home screen and choose it from the widgets.
-3. Tap the widget, type the station's address, for example
-   `http://192.168.1.50:12345/`, and tap **Find its sensors**. Then choose the
-   sensor and how often it should check (every 15, 30 or 60 minutes).
+In the app, **⋮ > Put a widget on the home screen** adds one already set to the
+app's station, checking every 15 minutes. Or long-press the home screen, choose
+**CC0AC Weather** from the widgets, and give it the station's address (the app's
+is filled in); tap **Find its sensors**, then choose the sensor and how often it
+should check (every 15, 30 or 60 minutes).
 
 You can have more than one widget, each on its own station or sensor (outside on
 one, the garage on another). Long-press a widget and choose its settings to
@@ -55,7 +72,7 @@ of devices does.
 
 ### Away from home: this needs a port forward or Tailscale
 
-**Out of the house, the widget works only if your station can be reached from
+**Out of the house, the app and the widget work only if your station can be reached from
 outside.** On your home Wi-Fi it works as it is. On mobile data, or anyone
 else's Wi-Fi, the phone can't reach a computer inside your house unless you've
 set up one of these:
@@ -78,16 +95,17 @@ files any outside visitor can see.
 
 ## Kiosk mode
 
-Kiosk mode shows your weather page full screen and nothing else. It goes dark
+CC0AC Kiosk shows your weather page full screen and nothing else. It goes dark
 when nobody is using it, and a touch brings it back with fresh readings.
 
 ### From the phone
 
-1. Open **CC0AC Weather**. Under **Kiosk mode**, type your station's address,
+1. Install `cc0ac-kiosk.apk` from the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0) and open
+   **CC0AC Kiosk**. Under **Kiosk mode**, type your station's address,
    for example `http://192.168.1.50:12345/`.
 2. Leave **Make it this phone's home screen** ticked, so the kiosk comes back by
    itself after a restart or a power cut, and tap **Start kiosk mode**.
-3. Android asks whether CC0AC Weather should be the home app, and then whether
+3. Android asks whether CC0AC Kiosk should be the home app, and then whether
    to pin it to the screen. Say yes to both.
 
 To leave, press Back and choose **Leave**. The phone's own home screen comes back.
@@ -125,9 +143,9 @@ transfer, no camera, no calls or texts, and no browser to wander off into.
 
        ./setup-phone.sh --url http://my-pi.local:12345/
 
-   Without a copy of this project, download `cc0ac-weather.apk` and
-   `setup-phone.sh` from the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v2.1)
-   into one folder and add `--apk cc0ac-weather.apk`. The same command with a
+   Without a copy of this project, download `cc0ac-kiosk.apk` and
+   `setup-phone.sh` from the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0)
+   into one folder and add `--apk cc0ac-kiosk.apk`. The same command with a
    newer APK updates the phone.
 
 The phone switches to the weather page straight away. Unplug it and hang it on
@@ -163,15 +181,20 @@ If the page can't be reached (the Pi is rebooting, or the Wi-Fi drops), the phon
 says so and tries again every 30 seconds. After it wakes, it always loads fresh
 readings.
 
-## Building the app
+## Building the apps
 
-`./build.sh` builds two files from the same code:
+`./build.sh` builds three files (`./build.sh weather` or `./build.sh kiosk` for one app):
 
-- `build/cc0ac-weather.apk`, the one on the release, which `setup-phone.sh`
-  installs and a phone installs by hand;
-- `build/cc0ac-weather.aab`, the bundle Google Play takes. It's built only when
-  bundletool is found (`$BUNDLETOOL`, or a `bundletool-all-*.jar` in
-  `~/Android/bundletool/`); without it you get the APK alone.
+- `build/cc0ac-weather.apk`, CC0AC Weather, on the release;
+- `build/cc0ac-weather.aab`, the bundle of CC0AC Weather that Google Play takes.
+  It's built only when bundletool is found (`$BUNDLETOOL`, or a
+  `bundletool-all-*.jar` in `~/Android/bundletool/`);
+- `build/cc0ac-kiosk.apk`, CC0AC Kiosk, on the release, and what `setup-phone.sh`
+  installs.
+
+The code is in `weather/` (package `org.cc0ac.weather`), `kiosk/` (package
+`org.cc0ac.weatherkiosk`: the kiosk's old name, kept so that phones set up as
+kiosks take it as an update) and `common/` (the icon and code both use).
 
 To build it you need a JDK 17 and the Android SDK command-line tools. You don't
 need Gradle or Android Studio.
@@ -190,7 +213,8 @@ with the same key, as Play's upload key.
 
 ## Uploading to Google Play
 
-`play-upload.py` sends `build/cc0ac-weather.aab` to Google Play as a service
+`play-upload.py` sends `build/cc0ac-weather.aab` (CC0AC Weather; the kiosk is
+not on Play) to Google Play as a service
 account: internal testing by default, or `--track alpha|beta|production`, with
 `--notes` for what's new and `--dry-run` to have Play check it without releasing
 anything. It needs only Python and openssl. The top of the file lists the one-time
