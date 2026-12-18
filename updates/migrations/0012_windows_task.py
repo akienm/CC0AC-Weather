@@ -6,6 +6,7 @@ won't start on battery, is stopped when a laptop comes off the charger, and is e
 those, and with Task Scheduler starting it again if it fails. It runs as the user who
 installed it, at their logon, with no window."""
 import getpass
+import logging
 import os
 import subprocess
 import tempfile
@@ -74,6 +75,10 @@ def user() -> str:
     return getpass.getuser()
 
 
+def exists() -> bool:
+    return subprocess.run(["schtasks", "/Query", "/TN", TASK], capture_output=True).returncode == 0
+
+
 def apply(ctx):
     python, script = ctx.bootloader_cmd[0], ctx.bootloader_cmd[1]
     pythonw = Path(python).with_name("pythonw.exe")
@@ -84,6 +89,15 @@ def apply(ctx):
         with os.fdopen(fd, "wb") as f:
             f.write(xml.encode("utf-16"))   # schtasks reads a task file as UTF-16
         ctx.run(["schtasks", "/Create", "/F", "/TN", TASK, "/XML", path], capture_output=True)
+    except subprocess.CalledProcessError as exc:
+        if not exists():
+            raise   # no task at all: nothing would start the station at sign-in
+        # A task an administrator window registered can't be replaced without administrator
+        # rights, which an update never has (issue #8: every update stopped here, kept at
+        # 1.6.2). The old task still starts the station, so the update goes on.
+        getattr(ctx, "log", logging.getLogger("cc0ac")).warning(
+            "The logon task wasn't replaced (Windows said no: exit %s); the old one still starts "
+            "the station. Running the installer again replaces it.", exc.returncode)
     finally:
         os.unlink(path)
     if not ctx.image:

@@ -242,7 +242,24 @@ class Boot:
 
 def _run(cmd: list[str], check: bool = True, **kw: Any) -> subprocess.CompletedProcess:
     log.info("  $ %s", " ".join(cmd))
-    return subprocess.run(cmd, check=check, **kw)
+    try:
+        return subprocess.run(cmd, check=check, **kw)
+    except subprocess.CalledProcessError as exc:
+        # A captured error message is otherwise lost: issue #8's log said only "exit status 1".
+        said = " ".join(_text(x) for x in (exc.stderr, exc.stdout) if x).strip()
+        if said:
+            log.error("  %s said: %s", cmd[0], said)
+        raise
+
+
+def _text(out: Any) -> str:
+    if isinstance(out, bytes):
+        for enc in ("utf-8", "cp437", "latin-1"):
+            try:
+                return out.decode(enc)
+            except UnicodeDecodeError:
+                continue
+    return str(out)
 
 
 def routed_ports() -> set[str]:
@@ -771,6 +788,13 @@ def install(args: Any) -> Boot:
         boot.save()
     shutil.copy2(tree / "updates" / "bootloader.py", root / "bootloader.py")
     ran = run_migrations(boot, tree, image=args.image)
+    if boot.platform == "windows" and not args.image and "0012_windows_task" not in ran:
+        # Running the installer again mends the logon task too: it may be one an admin window
+        # registered (which install.ps1 has just removed, with the user's Yes), disabled, or gone.
+        step = tree / "updates" / "migrations" / "0012_windows_task.py"
+        if step.exists():
+            log.info("The logon task, made again")
+            _load(step).apply(boot.ctx(tree))
     log.info("Installed %s in %s (ran %d migration(s))", boot.state["current"], root, len(ran))
     return boot
 

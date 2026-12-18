@@ -1728,6 +1728,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.17** · Dec 18, 2026
+- **An update on Windows no longer stops at the start-up task** (issue #8). Windows can refuse
+  to replace the task that starts the station when you sign in, most likely when an earlier
+  install ran from an administrator window, and every update stopped there and stayed on the old
+  version. The update now goes on and keeps the old task, which still starts the station.
+- **Running the installer again mends the start-up task.** A task an administrator window made is
+  removed, after Windows asks you (say **Yes**), and made again for you; one that was switched
+  off is switched back on. \*
+- **The update log says what a failed step's program said**, not only its exit code.
+- **The installer gets past a broken `python`.** One that only writes an error (as the
+  Microsoft Store's stand-in does) stopped the installer before it installed Python.
+
 **1.7.16** · Dec 16, 2026
 - **The dashboard's buttons are on the setup page.** Its last step lists them: label,
   address and window name, with arrows to reorder, ✕ to remove and **Add a button**. Saving

@@ -29,15 +29,17 @@ $Config = Join-Path $StationHome ".cc0ac-weather\config.ini"
 
 function Find-Python {
     # The "python" in a fresh Windows only opens the Microsoft Store, so each one is asked to run.
+    # A broken one's error text mustn't stop the install (Windows PowerShell stops at it under "Stop").
+    $ErrorActionPreference = "Continue"
     $found = @()
     $py = Get-Command py -ErrorAction SilentlyContinue
-    if ($py) { $found += (& py -3 -c "import sys; print(sys.executable)" 2>$null) }
+    if ($py) { $found += (& py -3 -c "import sys; print(sys.executable)" 2>&1 | Where-Object { $_ -is [string] }) }
     $found += (Get-Command python -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
     $found += (Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe" -ErrorAction SilentlyContinue |
                Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
     foreach ($p in $found) {
         if (-not $p) { continue }
-        $out = & $p -c "import sys, ssl, sqlite3; print(sys.version_info >= (3, 9))" 2>$null
+        $out = & $p -c "import sys, ssl, sqlite3; print(sys.version_info >= (3, 9))" 2>&1 | Where-Object { $_ -is [string] }
         if ($out -eq "True") { return $p }
     }
     return $null
@@ -65,6 +67,27 @@ if (-not $python) {
     if (-not $python) { throw "Python was installed but can't be found yet. Open a new PowerShell window and run this again." }
 }
 Write-Host "Python: $python"
+
+# A logon task left by an install from an administrator window can't be replaced by this
+# one, or by an update (issue #8): with the user's Yes, it goes, and the boot loader makes it
+# again as this user. A task only switched off is switched back on.
+# (Through cmd: Windows PowerShell stops this script at a native command's error text.)
+cmd /c "schtasks /Query /TN CC0AC-Weather >nul 2>&1"
+if ((Test-Path (Join-Path $Root "state.json")) -and $LASTEXITCODE -eq 0) {
+    cmd /c "schtasks /Change /TN CC0AC-Weather /ENABLE >nul 2>&1"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "`n== The old start-up task"
+        Write-Host "Windows will ask whether to allow changes: say Yes, so the old start-up task can be replaced."
+        try {
+            # Ended first, so the boot loader it started doesn't run on beside the new task's.
+            Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @(
+                "/c", "schtasks /End /TN CC0AC-Weather & schtasks /Delete /TN CC0AC-Weather /F")
+            Remove-Item (Join-Path $Root "running") -ErrorAction SilentlyContinue
+        } catch {
+            Write-Host "The old task stays (the question was answered No). The station still starts with it."
+        }
+    }
+}
 
 Write-Host "`n== The boot loader"
 $work = Join-Path ([IO.Path]::GetTempPath()) ("cc0ac-install-" + [guid]::NewGuid().ToString("N"))
