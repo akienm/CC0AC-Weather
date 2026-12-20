@@ -61,6 +61,14 @@
   .arrow { display: inline-block; font-size: 16px; line-height: 1; }
   .sky { display: flex; align-items: center; gap: 16px; }
   .sky .moon { font-size: 56px; line-height: 1; }
+  .year { margin-top: 12px; }
+  .year .name { font-size: 14px; }
+  .year-plot { position: relative; height: 64px; margin-top: 4px; }
+  .year-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .year-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+              background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+  .year-marks { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+  .year-marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .lower { display: none; margin-top: 16px; background: var(--surface); border: 1px solid var(--border); }
   .lower .buttons { padding-bottom: 12px; }
   .lower a { color: var(--accent); }
@@ -408,6 +416,103 @@ function sunTimes(day, lat, lon) {
   return { rise: toDate(transit - w), set: toDate(transit + w) };
 }
 
+// Equinoxes and solstices: Meeus, Astronomical Algorithms ch. 27 (years 1000-3000),
+// good to about a minute. Returns March equinox, June solstice, September
+// equinox, December solstice of the year, as Dates.
+const SEASON_TERMS = [[485, 324.96, 1934.136], [203, 337.23, 32964.467], [199, 342.08, 20.186],
+  [182, 27.85, 445267.112], [156, 73.14, 45036.886], [136, 171.52, 22518.443], [77, 222.54, 65928.934],
+  [74, 296.72, 3034.906], [70, 243.58, 9037.513], [58, 119.81, 33718.147], [52, 297.17, 150.678],
+  [50, 21.02, 2281.226], [45, 247.54, 29929.562], [44, 325.15, 31555.956], [29, 60.93, 4443.417],
+  [18, 155.12, 67555.328], [17, 288.79, 4562.452], [16, 198.04, 62894.029], [14, 199.76, 31436.921],
+  [12, 95.39, 14577.848], [12, 287.11, 31931.756], [12, 320.81, 34777.259], [9, 227.73, 1222.114],
+  [8, 15.45, 16859.074]];
+const SEASON_MEAN = [[2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057],
+  [2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030],
+  [2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078],
+  [2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032]];
+
+function seasons(year) {
+  const y = (year - 2000) / 1000;
+  return SEASON_MEAN.map(([a, b, c, d, e]) => {
+    const jde0 = a + b * y + c * y * y + d * y ** 3 + e * y ** 4;
+    const t = (jde0 - 2451545) / 36525, w = 35999.373 * t - 2.47;
+    const dl = 1 + 0.0334 * cos(w) + 0.0007 * cos(2 * w);
+    const s = SEASON_TERMS.reduce((sum, [A, B, C]) => sum + A * cos(B + C * t), 0);
+    // Dynamical time runs about 69 s ahead of the clock (2020s).
+    return new Date((jde0 + 0.00001 * s / dl - 69 / 86400 - 2440587.5) * 86400000);
+  });
+}
+
+function daylightMinutes(day, lat, lon) {
+  const s = sunTimes(day, lat, lon);
+  return s.polar ? (s.polar === 'day' ? 1440 : 0) : (s.set - s.rise) / 60000;
+}
+
+const hm = mins => `${Math.floor(mins / 60)} h ${Math.round(mins % 60)} min`;
+
+// A year of daylight at the station: a curve from January to December, the
+// solstices and equinoxes marked, a dot for today, and what comes next.
+function yearOfDaylight(station, now) {
+  const { latitude: lat, longitude: lon } = station;
+  const year = now.getFullYear(), first = new Date(year, 0, 1, 12);
+  const days = Math.round((new Date(year + 1, 0, 1) - new Date(year, 0, 1)) / 86400000);
+  const at = i => new Date(year, 0, 1 + i, 12);
+  const mins = Array.from({ length: days }, (_, i) => daylightMinutes(at(i), lat, lon));
+  const lo = Math.min(...mins), hi = Math.max(...mins);
+  // Near the equator the year barely changes; keep at least two hours of scale so
+  // a flat year looks flat.
+  const mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 60) * 1.15;
+  const X = i => (i + 0.5) / days * 100, Y = m => (mid + half - m) / (2 * half) * 100;
+  const dayOf = d => (new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(year, 0, 1)) / 86400000;
+  const line = mins.map((m, i) => `${X(i).toFixed(2)},${Y(m).toFixed(2)}`).join(' ');
+
+  // Within 10° of the equator the seasons barely turn: name the month, claim no longest day.
+  const tropics = Math.abs(lat) < 10, south = lat < 0;
+  const NAMES = tropics ? ['March equinox', 'June solstice', 'September equinox', 'December solstice']
+    : south
+    ? ['autumn equinox', 'winter solstice', 'spring equinox', 'summer solstice']
+    : ['spring equinox', 'summer solstice', 'autumn equinox', 'winter solstice'];
+  const SAYS = tropics ? ['', '', '', ''] : south
+    ? ['', 'the shortest day', '', 'the longest day']
+    : ['', 'the longest day', '', 'the shortest day'];
+  const these = seasons(year);
+  const short = d => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const ticks = these.map(d => `<line x1="${X(dayOf(d))}" x2="${X(dayOf(d))}" y1="0" y2="100"
+      stroke="var(--muted)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />`).join('');
+  const marks = these.map(d => `<span style="left:${X(dayOf(d))}%">${short(d)}</span>`).join('');
+
+  const today = dayOf(now), todayMins = daylightMinutes(now, lat, lon);
+  const yesterday = daylightMinutes(new Date(now.getTime() - 86400000), lat, lon);
+  const change = Math.round((todayMins - yesterday) * 60);
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  const events = [...these, ...seasons(year + 1)].map((d, i) => ({ d, i: i % 4 }));
+  const next = events.find(e => e.d > now || sameDay(e.d, now));
+  const until = Math.round((new Date(next.d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
+  const name = NAMES[next.i][0].toUpperCase() + NAMES[next.i].slice(1);
+  const when = until === 0 ? `today, at ${clock(next.d)}` : until === 1 ? `tomorrow, ${short(next.d)}`
+    : `in ${until} days, ${short(next.d)}`;
+  const says = SAYS[next.i] ? `: ${SAYS[next.i]}` : '';
+  const abs = Math.abs(change);
+  const delta = abs < 60 ? `${abs} s` : `${Math.floor(abs / 60)} min ${abs % 60} s`;
+  const trendText = todayMins >= 1440 || todayMins <= 0 ? ''
+    : change === 0 ? ' · daylight the same as yesterday'
+    : ` · ${delta} ${change > 0 ? 'more' : 'less'} daylight than yesterday`;
+
+  return `<div class="year">
+    <div class="name"><span>Daylight through the year</span><span class="ts">${hm(lo)} – ${hm(hi)}</span></div>
+    <div class="year-plot" role="img" aria-label="Daylight through ${year}: from ${hm(lo)} to ${hm(hi)}; today ${hm(todayMins)}">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        ${ticks}
+        <polygon points="0,100 ${line} 100,100" fill="var(--chart-band-fill)" />
+        <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" />
+      </svg>
+      <span class="year-dot" style="left:${X(today)}%; top:${Y(todayMins)}%"></span>
+    </div>
+    <div class="year-marks">${marks}</div>
+    <div class="ts">${name} ${when}${says}${trendText}</div>
+  </div>`;
+}
+
 const SYNODIC = 29.530588853;
 const MOONS = [['🌑', 'New moon'], ['🌒', 'Waxing crescent'], ['🌓', 'First quarter'],
   ['🌔', 'Waxing gibbous'], ['🌕', 'Full moon'], ['🌖', 'Waning gibbous'],
@@ -453,6 +558,7 @@ function skyCard(station, s, icon) {
       ${row('⛰️ Elevation', height(station.elevation_ft))}
       ${observationRows(window.ACURITE_FORECAST)}
     </div>
+    ${yearOfDaylight(station, new Date())}
   </div>`;
 }
 

@@ -1736,6 +1736,14 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.18** · Dec 20, 2026
+- **The Sun & moon card shows a year of daylight.** A curve from January to December of how
+  long the day is at your station, the equinoxes and solstices marked with their dates, a dot for
+  today, and a line saying what comes next and how much daylight changed since yesterday
+  ("Winter solstice tomorrow, Dec 21: the shortest day · 6 s less daylight than yesterday").
+  South of the equator the seasons are named the other way round; near the equator they go by
+  month. Worked out in the page from your station's position, like sunrise and sunset.
+
 **Android apps 3.0** · Dec 18, 2026
 - **Two apps.** **CC0AC Weather** (`cc0ac-weather.apk`, new) is for your own phone: it opens
   on your station's dashboard, links on the station's pages stay in the app, and its menu
