@@ -1736,6 +1736,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.20** · Dec 22, 2026
+- **Advisories take one line each.** Two or more weather alerts fold into one line naming them,
+  "⚠️ Weather advisories (Wind, Cold Weather ×2)"; it opens to each, as before. It turns red when
+  any of them is severe, and those come first. Things the station needs looked after fold the same
+  way, "🛠️ System advisories (Atlas battery, disk sda)", and opening it shows each problem with what
+  to do: fresh batteries (lithium for outdoors in the cold), back up and replace a disk that
+  reports errors, check where a failed backup goes.
+- **A sensor the station mostly misses is now an advisory**, with how to fix it: move the hub and
+  sensor closer, with fewer walls and less metal between them. It shows when every receiver hears
+  it less than 70% of the time over the last hour. It goes on the page only, not in alert emails.
+
 **1.7.19** · Dec 22, 2026
 - **Snow, when the rain gauge can't say.** An Atlas's rain gauge has no heater, so snow sits in
   it and counts late or not at all. On a day with snow, two outside numbers now sit under Rain

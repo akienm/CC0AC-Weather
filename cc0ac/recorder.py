@@ -235,7 +235,10 @@ class Recorder:
         snapshot = {"written": written, "hub": hub,
                     **{k: v for k, v in (page or {}).items() if v},
                     **{k: v for k, v in self._current_page.items() if v is not None},
-                    "warnings": upkeep.problems(diagnostics.BOOT_ROOT) + upkeep.low_batteries(shown),
+                    "warnings": (warned := upkeep.problems(diagnostics.BOOT_ROOT) + upkeep.low_batteries(shown)),
+                    # The same, each with what to do, and sensors mostly missed: the page's 🛠️ System advisories.
+                    # The reception lines stay off "warnings", which the alerts send on (alerts.check_upkeep).
+                    "advisories": upkeep.advisories(warned + upkeep.weak_reception(shown)),
                     "sensors": sorted(shown,
                                       key=lambda e: display_order(sensors, e["sensor_id"], e["name"]))}
         body = json.dumps(snapshot, indent=1)

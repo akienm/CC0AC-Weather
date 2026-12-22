@@ -488,6 +488,58 @@ def low_batteries(sensors: Any) -> list[str]:
     return (["The hub's batteries are low."] if hub else []) + out
 
 
+WEAK_RECEPTION_PCT = 70      # the card turns its 📡 figure red under 90; this is a sensor mostly missed
+WEAK_AFTER = 10              # readings expected before a percentage means anything
+
+# A standing problem's line (upkeep.problems, low_batteries) → a short name for the
+# dashboard's one-line summary, and what to do about it. Akien 2026-12-22: "System
+# Advisories ... and remediation steps, like replace batteries, or move hub or sensor,
+# or replace ssd because SMART error". The first pattern that matches wins.
+REMEDIES: list[tuple[re.Pattern, str, str]] = [
+    (re.compile(r"^The battery in (?P<who>.+) is low\.$"), "{who} battery",
+     "Put fresh batteries in {who}. Outdoors in freezing weather, lithium AAs last far longer than alkaline."),
+    (re.compile(r"^The hub's batteries are low\.$"), "hub batteries",
+     "Put fresh batteries in the hub. They keep it going through a power cut."),
+    (re.compile(r"^Disk (?P<who>\S+): "), "disk {who}",
+     "This disk is reporting errors, and a disk that does that can stop without more warning. Make sure a backup "
+     "is current (the Status page says when the last one ran; Setup names where it goes), then replace the disk, "
+     "install the station on the new one and copy the backup's settings and readings onto it."),
+    (re.compile(r"^The backup to (?P<who>.+?) failed: "), "backup",
+     "Check that {who} is reachable and has room. The station tries again at its next backup; the service log "
+     "says more."),
+    (re.compile(r"^(?P<who>.+) is heard only "), "{who} reception",
+     "The station misses much of what {who} sends. Move it and the hub (or radio) closer together, or put fewer "
+     "walls and less metal between them, and keep the hub a few feet from Wi-Fi routers and other electronics. "
+     "Fresh batteries in the sensor can help too."),
+]
+
+
+def weak_reception(sensors: Any) -> list[str]:
+    """A line for each sensor heard well under its usual pace by every receiver that hears it
+    (the reception the cards show, recorder.reception)."""
+    out = []
+    for e in sensors:
+        best = [r.get("percent") for r in (e.get("reception") or {}).values()
+                if r.get("percent") is not None and (r.get("expected") or 0) >= WEAK_AFTER]
+        if best and max(best) < WEAK_RECEPTION_PCT:
+            out.append(f"{e.get('name') or e.get('sensor_id')} is heard only {max(best)}% of the time.")
+    return out
+
+
+def advisories(lines: list[str]) -> list[dict]:
+    """Each problem line → {what, short, fix} for the dashboard's 🛠️ System advisories."""
+    out = []
+    for line in lines:
+        for pattern, short, fix in REMEDIES:
+            m = pattern.match(line)
+            if m:
+                out.append({"what": line, "short": short.format(**m.groupdict()), "fix": fix.format(**m.groupdict())})
+                break
+        else:
+            out.append({"what": line, "short": line.rstrip("."), "fix": ""})
+    return out
+
+
 def problems(boot_root: Path | None) -> list[str]:
     """Every standing problem, one line each, for the dashboard and the alerts."""
     out = []
