@@ -10,6 +10,7 @@ import re
 import sqlite3
 import tempfile
 import threading
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, place, private, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, measured, place, private, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     DEFAULT_TITLE,
@@ -55,13 +56,14 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
               "/climate.js": "application/javascript", "/climate.json": "application/json",
               "/air.js": "application/javascript", "/air.json": "application/json",
               "/alerts.js": "application/javascript", "/alerts.json": "application/json",
+              "/measured.js": "application/javascript", "/measured.json": "application/json",
               "/history.csv": "text/csv"}
 
 # From outside your network (anything through the router's port forward) only the
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
 OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js",
-                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/alerts.js", "/history.json",
+                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/alerts.js", "/measured.js", "/history.json",
                  "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
 
 
@@ -313,7 +315,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/mcp" and mcp_server_ is not None:
                 self._mcp()
                 return
-            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi"):
+            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
+                              "/measured.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -334,6 +337,9 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if target == "/hub.cgi":
                 self._point_hub()
+                return
+            if target == "/measured.cgi":
+                self._measured()
                 return
             if target == "/place.cgi":
                 self._look_up_place()
@@ -398,6 +404,38 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             self._answer(200, "Saved; restarting.")
             alerts.mark_restart()
             restart_soon()
+
+        def _measured(self) -> None:
+            """Something you measured, from the dashboard: {kind, value_in, time, note} adds it,
+            {"remove": id} takes one back. measured.js is written again either way."""
+            if db_path is None or not db_path.exists():
+                self._answer(409, "This station has no readings kept yet, so it has nowhere to keep this.")
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            now = time.time()
+            try:
+                ask = json.loads(self.rfile.read(length)) if 0 < length <= 2000 else None
+                con = sqlite3.connect(db_path, timeout=30)
+                try:
+                    if isinstance(ask, dict) and "remove" in ask:
+                        done = measured.remove(con, int(ask["remove"]))
+                        said = "Taken back." if done else "Already gone."
+                    else:
+                        row = measured.check(ask, now)
+                        measured.add(con, row, now)
+                        said = "Kept."
+                finally:
+                    con.close()
+                measured.write(write_path, db_path, now)
+            except (ValueError, TypeError) as e:
+                self._answer(400, f"Not kept: {e}")
+                return
+            except (OSError, sqlite3.Error) as e:
+                log.error("Keeping a measurement failed: %s", e)
+                self._answer(500, f"Not kept: {e}")
+                return
+            log.info("measurement from %s: %s", self.client_address[0], said)
+            self._answer(200, said)
 
         def _point_hub(self) -> None:
             """Point a hub on the house network at this station ("here") or back at AcuRite
@@ -610,6 +648,10 @@ def run_web_server(cfg: configparser.ConfigParser, write_path: Path, config_path
         log.warning("[web] pages folder %s not found; serving the shipped pages only", own_dir)
     handler = _make_web_handler(write_path, database_path(cfg), sensor_map(cfg), own_dir, page_title(cfg), config_path,
                                 cfg.getboolean("web", "mcp", fallback=True), cfg)
+    try:     # the page's copy of what you measured, fresh at each start (and the table made)
+        measured.write(write_path, database_path(cfg))
+    except Exception as exc:
+        log.warning("measured.js not written: %s", exc)
     servers = [secure_web.WebServer(("", port), handler) for port in ports]
     cert = secure_web.certificate(cfg)
     for server in servers:

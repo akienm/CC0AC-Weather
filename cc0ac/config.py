@@ -219,8 +219,9 @@ def button_list(cfg: configparser.ConfigParser) -> list[dict]:
 # The row names each kind of dashboard card knows (weather.html's OUTDOOR_ROWS and
 # SENSOR_ROWS), so a misspelt one in config.ini is reported rather than ignored.
 CARD_ROWS = {
-    "outdoor_rows": ("feels_like", "humidity", "dew_point", "wind", "gust", "pressure",
-                     "rain_today", "rain_rate", "uv", "light", "lightning", "last_strike"),
+    "outdoor_rows": ("feels_like", "humidity", "dew_point", "wind", "gust", "pressure", "outlook",
+                     "rain_today", "rain_rate", "snow_forecast", "airport_water", "measured",
+                     "uv", "light", "lightning", "last_strike"),
     "sensor_rows": ("humidity", "dew_point"),
 }
 

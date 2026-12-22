@@ -1736,6 +1736,21 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.19** · Dec 22, 2026
+- **Snow, when the rain gauge can't say.** An Atlas's rain gauge has no heater, so snow sits in
+  it and counts late or not at all. On a day with snow, two outside numbers now sit under Rain
+  today on the outdoor card: the Weather Service's snowfall for today at your spot ("❄️ Snow
+  today, NWS · about 0.9 in"), and the water the nearest airport actually measured since midnight
+  ("🛬 Water at KSVC · 0.08 in"). On other days they stay away.
+- **Add what you measured yourself.** From your own network, the outdoor card has "📏 Measured
+  something? Add it": new snow, snow on the ground, rain in your own gauge, or the largest
+  hailstone, with when you measured it. It shows on the card marked as yours ("📏 New snow · yours
+  1.25 in · 8:40 AM") and is kept in weather.db beside the station's readings, so a winter of them
+  says which outside guess to trust where you live. ✕ in the same box takes one back. From outside
+  your network the card shows them, but can't add any.
+- `[outdoor_rows]` knows the new rows (`snow_forecast`, `airport_water`, `measured`) and `outlook`,
+  which it had been calling misspelt.
+
 **1.7.18** · Dec 20, 2026
 - **The Sun & moon card shows a year of daylight.** A curve from January to December of how
   long the day is at your station, the equinoxes and solstices marked with their dates, a dot for

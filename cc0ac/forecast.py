@@ -14,7 +14,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import forecast_check, iolog, pace
+from cc0ac import forecast_check, iolog, pace, snow
 from cc0ac.config import database_path, sensor_map, station_settings
 from cc0ac.fsutil import write_atomic
 from cc0ac.sources import online
@@ -184,10 +184,23 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
                 doc = _nws_get(f"{NWS_API}/stations/{nearest['properties']['stationIdentifier']}/observations/latest", contact)
                 out["observation"] = _observation(nearest, doc, lat, lon)
                 kept(lambda con: forecast_check.keep_sky(con, out["observation"]))
+                # The water the airport measured today, beside the gauge that snow fools (snow.py).
+                # Its own failure is logged and named, and never costs the observation.
+                today = out.setdefault("snow", {})
+                try:
+                    since = forecast_check._local(date.today())
+                    found = snow.airport_water(snow.fetch_metars(out["observation"]["station"], contact), since)
+                    today["airport"] = {"station": out["observation"]["station"], "day": date.today().isoformat(), **found}
+                    today.pop("airport_error", None)
+                except Exception as exc:
+                    log.warning("Airport precipitation not fetched: %s", exc)
+                    today["airport_error"] = str(exc)
             def get_grid() -> None:
                 assert point is not None   # fetched first
                 props = _nws_get(point["forecastGridData"], contact)["properties"]
                 new = kept(lambda con: forecast_check.keep_grid(con, props))
+                out.setdefault("snow", {})["forecast"] = {"day": date.today().isoformat(), "issued": props.get("updateTime"),
+                                                          "snow_in": snow.forecast_today(props, date.today())}
                 if new or out.get("local", {}).get("today") != date.today().isoformat():
                     # Worked out only when there's a new grid: that's when there's anything new to correct.
                     found = kept(lambda con: forecast_check.local(con, cfg, date.today(), sensor_map(cfg)))

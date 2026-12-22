@@ -61,6 +61,27 @@
   .arrow { display: inline-block; font-size: 16px; line-height: 1; }
   .sky { display: flex; align-items: center; gap: 16px; }
   .sky .moon { font-size: 56px; line-height: 1; }
+  /* What you measured yourself, and the outside guesses at today's snow (measured.py, snow.py). */
+  .row.by-hand > span:first-child::after { content: " · yours"; font-size: 11px; }
+  .row.guess > span:last-child { color: var(--muted); }
+  .local-only { display: none; }
+  body.local .local-only { display: flex; }
+  .row.add a { color: var(--accent); text-decoration: none; }
+  dialog#measure { background: var(--card, #1b1f27); color: inherit; border: 1px solid var(--border); border-radius: 10px;
+                   padding: 16px 18px; max-width: 360px; width: calc(100% - 40px); }
+  dialog#measure::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog#measure h3 { margin: 0 0 10px; font-size: 16px; font-weight: 500; }
+  dialog#measure label { display: block; margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
+  dialog#measure input, dialog#measure select { width: 100%; box-sizing: border-box; padding: 6px; font: inherit;
+                   background: transparent; color: inherit; border: 1px solid var(--border); border-radius: 6px; }
+  dialog#measure option { color: #000; }
+  dialog#measure .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  dialog#measure button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
+                   background: transparent; color: inherit; cursor: pointer; }
+  dialog#measure button.save { border-color: var(--accent); color: var(--accent); }
+  dialog#measure .today div { display: flex; justify-content: space-between; padding: 2px 0; font-size: 14px; }
+  dialog#measure .today button { padding: 0 8px; border: none; }
+  dialog#measure .said { min-height: 1.2em; margin-top: 8px; font-size: 13px; color: var(--muted); }
   .year { margin-top: 12px; }
   .year .name { font-size: 14px; }
   .year-plot { position: relative; height: 64px; margin-top: 4px; }
@@ -156,6 +177,29 @@
   <div class="buttons" id="lower-buttons"></div>
 </div>
 
+<!-- What you measured yourself (measured.py). Opened from the outdoor card, on your own network only. -->
+<dialog id="measure">
+  <h3>📏 Something you measured</h3>
+  <form method="dialog" id="measure-form">
+    <label for="m-kind">What</label>
+    <select id="m-kind">
+      <option value="snowfall">New snow</option>
+      <option value="snow_depth">Snow on the ground</option>
+      <option value="rain">Rain, your own gauge</option>
+      <option value="hail">Hail, the largest stone</option>
+    </select>
+    <label for="m-amount">How much (<span id="m-unit">in</span>)</label>
+    <input id="m-amount" type="number" inputmode="decimal" step="any" min="0" required>
+    <label for="m-time">When</label>
+    <input id="m-time" type="datetime-local" required>
+    <label for="m-note">Note (optional)</label>
+    <input id="m-note" type="text" maxlength="200" placeholder="on the porch rail, after the melt began…">
+    <div class="said" id="m-said"></div>
+    <div class="today" id="m-today"></div>
+    <div class="buttons"><button type="button" id="m-close">Close</button><button type="submit" class="save">Save</button></div>
+  </form>
+</dialog>
+
 <div class="pages"><a href="/charts.html">📈 Charts</a><a href="#" id="fullscreen" hidden>⛶ Full screen</a><span id="local-pages" hidden>
   <a href="/status">Status</a><a href="/noaa">NOAA summary</a><a href="/config.cgi">Config</a><a href="/setup">Setup</a>
   <a href="/log?f=service" target="_blank" rel="noopener">Service log</a><a href="/diagnostics" download>Diagnostics file</a></span></div>
@@ -165,7 +209,11 @@
 <script src="units.js"></script>
 <script>
 // Status, config and the rest answer only on your own network; their links show only where they would open.
-fetch("/status", {cache: "no-store"}).then(r => { if (r.ok) document.getElementById("local-pages").hidden = false; }, () => {});
+fetch("/status", {cache: "no-store"}).then(r => {
+  if (!r.ok) return;
+  document.getElementById("local-pages").hidden = false;
+  document.body.classList.add("local");   // the dashboard's own forms, like 📏 Add what you measured
+}, () => {});
 // Data arrives as current.js (window.ACURITE_CURRENT = {...}), written beside this
 // page by acurite-capture.py. A <script> tag can load it from a file:// URL or any
 // static host, where fetch() would be blocked. units.js beside it shows each reading
@@ -732,6 +780,40 @@ function strikeTime(ts) {
   return d.toLocaleString([], { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' })
           .replace(',', '') + ' · ';
 }
+function dayOf(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function guessRow(label, value) {
+  return `<div class="row guess"><span>${label}</span><span>${value}</span></div>`;
+}
+// Today's outside guesses, only when there's snow to guess at: the grid gives some today, or the airport saw it.
+function snowDay() {
+  const s = (window.ACURITE_FORECAST || {}).snow || {}, today = dayOf();
+  const fc = s.forecast && s.forecast.day === today ? s.forecast.snow_in : null;
+  const air = s.airport && s.airport.day === today ? s.airport : null;
+  if (!(fc > 0) && !(air && air.snowed)) return null;
+  return { forecast: fc, airport: air };
+}
+function firstOutdoor() {
+  const s = ((window.ACURITE_CURRENT || {}).sensors || []).find(s => OUTDOOR.includes(s.type));
+  return s && s.fields;
+}
+const MEASURED_KIND = { snowfall: ['📏 New snow', 'snow'], snow_depth: ['📏 Snow on the ground', 'snow'],
+                        rain: ['📏 Rain, your gauge', 'rain'], hail: ['📏 Hail, largest', 'snow'] };
+function measuredToday() {
+  const today = dayOf();
+  return ((window.ACURITE_MEASURED || {}).entries || []).filter(e => dayOf(new Date(e.time * 1000)) === today);
+}
+function measuredRows() {
+  const mine = measuredToday().map(e => {
+    const [label, kind] = MEASURED_KIND[e.kind] || ['📏 ' + esc(e.kind), 'rain'];
+    return `<div class="row by-hand" title="${esc(e.note || 'measured by hand')}"><span>${label}</span>`
+         + `<span>${Units.short(kind, e.value_in)} · ${clock(new Date(e.time * 1000))}</span></div>`;
+  }).join('');
+  return mine + `<div class="row add local-only"><span>📏 Measured something?</span>`
+              + `<span><a href="#" onclick="openMeasure(); return false;">Add it</a></span></div>`;
+}
+
 const OUTDOOR_ROWS = {
   feels_like:  f => row('🌡️ Feels like', Units.num('temperature', f.feels_like_f) + '°'),
   humidity:    f => row('💧 Humidity', num(f.humidity_pct, 0) + '%'),
@@ -744,6 +826,14 @@ const OUTDOOR_ROWS = {
                  : row('🔮 Outlook', esc(data.zambretti)),
   rain_today:  f => row('☔ Rain today', Units.text('rain', f.rain_day_in)),
   rain_rate:   f => row('🌧️ Rain rate', Units.text('rain', f.rain_hour_in) + '/h'),
+  // Snow fools an unheated gauge, so on a snowy day two outside guesses sit under the rain (snow.py),
+  // and anything you measured yourself, marked as yours (measured.py).
+  snow_forecast: f => snowDay() && snowDay().forecast != null
+                 ? guessRow('❄️ Snow today, NWS', `about ${Units.short('snow', snowDay().forecast)}`) : '',
+  airport_water: f => snowDay() && snowDay().airport
+                 ? guessRow(`🛬 Water at ${esc(snowDay().airport.station)}`, Units.short('rain', snowDay().airport.water_in)
+                            + ' · measured') : '',
+  measured:    f => f === firstOutdoor() ? measuredRows() : '',
   uv:          f => row('🔆 UV index', uvLevel(f.uv_index)),
   light:       f => row('☀️ Light', num(f.light_lux, 0) + ' lux'),
   // strikes_today is worked out by the server from the sensor's running count (record_reading).
@@ -836,7 +926,8 @@ function drawCurrent() {
   Units.use(data.units);
   const sk = sky(data.station);
   const sensors = data.sensors;   // in display order ([sensor_order] in config.ini)
-  pane('p-outdoor', data.written,
+  const fc = window.ACURITE_FORECAST || {}, mine = window.ACURITE_MEASURED || {};
+  pane('p-outdoor', [data.written, JSON.stringify(fc.snow), mine.written, dayOf(), Units.key()].join('|'),
        sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
   pane('p-rooms', data.written,
        sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
@@ -1058,9 +1149,60 @@ function loadCurrent() {
 }
 
 // Missing forecast.js is fine: the forecast panes stay away.
-const loadForecast = () => loadScript('forecast', 'forecast.js', drawForecast);
+const loadForecast = () => loadScript('forecast', 'forecast.js', redrawOutdoor);
 // Missing climate.js is fine too; it is rewritten hourly.
 const loadClimate = () => loadScript('climate', 'climate.js', drawClimate);
+// The outdoor card shows today's snow guesses and what you measured: a new copy of either redraws it.
+const redrawOutdoor = () => window.ACURITE_CURRENT ? drawCurrent() : drawForecast();
+// The 📏 form: amounts typed in the page's units, kept in inches; a time from the last week.
+const measureBox = document.getElementById('measure');
+function measureUnit() {
+  const kind = (MEASURED_KIND[document.getElementById('m-kind').value] || [])[1] || 'rain';
+  document.getElementById('m-unit').textContent = Units.label(kind);
+  return kind;
+}
+function listMeasuredToday() {
+  const box = document.getElementById('m-today');
+  box.innerHTML = measuredToday().map(e => `<div><span>${MEASURED_KIND[e.kind] ? MEASURED_KIND[e.kind][0] : esc(e.kind)}
+    ${Units.short(MEASURED_KIND[e.kind] ? MEASURED_KIND[e.kind][1] : 'rain', e.value_in)} · ${clock(new Date(e.time * 1000))}</span>
+    <button type="button" title="Take it back" aria-label="Take it back" data-id="${e.id}">✕</button></div>`).join('');
+}
+function openMeasure() {
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+  document.getElementById('m-time').value = now.toISOString().slice(0, 16);
+  document.getElementById('m-said').textContent = '';
+  measureUnit();
+  listMeasuredToday();
+  measureBox.showModal();
+}
+async function sendMeasure(ask) {
+  const said = document.getElementById('m-said');
+  try {
+    const r = await fetch('/measured.cgi', { method: 'POST', body: JSON.stringify(ask),
+      headers: { 'Content-Type': 'application/json', 'X-CC0AC-Config': 'save' } });
+    said.textContent = await r.text();
+    if (!r.ok) return false;
+  } catch (e) { said.textContent = `Not kept: ${e}`; return false; }
+  await new Promise(done => loadScript('measured', 'measured.js', () => { redrawOutdoor(); done(); }, done));
+  listMeasuredToday();
+  return true;
+}
+document.getElementById('m-kind').addEventListener('change', measureUnit);
+document.getElementById('m-close').addEventListener('click', () => measureBox.close());
+document.getElementById('m-today').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-id]');
+  if (b) sendMeasure({ remove: Number(b.dataset.id) });
+});
+document.getElementById('measure-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const kind = measureUnit(), typed = document.getElementById('m-amount').value;
+  const when = new Date(document.getElementById('m-time').value).getTime() / 1000;
+  const ok = await sendMeasure({ kind: document.getElementById('m-kind').value, value_in: Units.stored(kind, typed),
+                                 time: when, note: document.getElementById('m-note').value });
+  if (ok) { document.getElementById('m-amount').value = ''; document.getElementById('m-note').value = ''; }
+});
+// Missing measured.js is fine: nothing measured by hand yet, or an older station.
+const loadMeasured = () => loadScript('measured', 'measured.js', redrawOutdoor);
 // Missing air.js is fine: [air] is off, and the pane stays empty.
 const loadAir = () => loadScript('air', 'air.js', drawAir);
 // Missing alerts.js: no alert targets the dashboard yet. A gone file clears the banners.
@@ -1121,16 +1263,18 @@ keepAwake();
 
 // A phone that slept, or a tab left in the background, catches up when looked at.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadStationAlerts(); keepAwake(); }
+  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadMeasured(); loadStationAlerts(); keepAwake(); }
 });
 
 loadCurrent();
 loadForecast();
 loadClimate();
 loadAir();
+loadMeasured();
 setInterval(loadForecast, FORECAST_POLL_SECONDS * 1000);
 setInterval(loadClimate, FORECAST_POLL_SECONDS * 1000);
 setInterval(loadAir, FORECAST_POLL_SECONDS * 1000);
+setInterval(loadMeasured, FORECAST_POLL_SECONDS * 1000);
 loadStationAlerts();
 setInterval(loadStationAlerts, 60 * 1000);
 setInterval(() => { tickAges(); drawForecast(); reloadIfStale(); }, 60 * 1000);

@@ -15,9 +15,12 @@ const Units = (() => {
     distance: { mi: [1, 0, " mi", 0], km: [1.609344, 0, " km", 0] },
     // Heights follow the distance: feet with miles, metres with kilometres.
     height: { mi: [1, 0, " ft", 0], km: [0.3048, 0, " m", 0] },
+    // Snow and hail follow the rain: inches with inches, centimetres with millimetres.
+    snow: { in: [1, 0, " in", 2], mm: [2.54, 0, " cm", 1] },
   };
   let units = { temperature: "f", wind: "mph", pressure: "inhg", rain: "in", distance: "mi" };
-  const unit = kind => KINDS[kind][units[kind === "height" ? "distance" : kind]] || Object.values(KINDS[kind])[0];
+  const follows = { height: "distance", snow: "rain" };
+  const unit = kind => KINDS[kind][units[follows[kind] || kind]] || Object.values(KINDS[kind])[0];
   const missing = v => v == null || v === "" || isNaN(v);
   return {
     use(chosen) { if (chosen) units = { ...units, ...chosen }; },
@@ -34,6 +37,17 @@ const Units = (() => {
     num(kind, v, places) {
       const x = this.value(kind, v);
       return x == null ? "—" : x.toFixed(places ?? unit(kind)[3]);
+    },
+    // From the chosen unit back to the stored one: what a person typed, to keep.
+    stored(kind, v) {
+      if (missing(v)) return null;
+      const [factor, offset] = unit(kind);
+      return (Number(v) - offset) / factor;
+    },
+    // "1.25 in", "0.9 in", "3 cm": no trailing zeros, for amounts a person measured.
+    short(kind, v) {
+      const x = this.value(kind, v);
+      return x == null ? "—" : String(Number(x.toFixed(unit(kind)[3]))) + unit(kind)[2];
     },
     // "31.5°F", "12 mph", "29.92 inHg"; "—" for nothing.
     text(kind, v, places) {
