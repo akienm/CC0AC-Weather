@@ -292,7 +292,7 @@ def apply_setup(text: str, answers: dict) -> str:
         uses[str(s["id"]).strip().lower()] = use
     text = write_sensors(text, names, uses)
     station = answers.get("station") or {}
-    values = {"name": _one_line(station.get("name")) or None}
+    values = {"name": _typed(station.get("name")) or None}
     for key, lo, hi in (("latitude", -90, 90), ("longitude", -180, 180), ("elevation_ft", -1500, 30000)):
         v = station.get(key)
         if v in (None, ""):
@@ -346,7 +346,8 @@ def apply_setup(text: str, answers: dict) -> str:
                                             "time": f"{int(m[1]):02d}:{m[2]}"})
     backup = answers.get("backup")
     if backup is not None:
-        keep = {k: _one_line(backup.get(k)) for k in ("path", "user", "password", "keep") if k in backup}
+        keep = {k: (_one_line if k == "password" else _typed)(backup.get(k)) for k in ("path", "user", "password", "keep")
+                if k in backup}
         if not keep.get("password"):   # the page never shows it; blank means keep it
             keep.pop("password", None)
         if keep.get("keep", "") != "" and not re.fullmatch(r"\d{1,3}", keep["keep"]):
@@ -357,7 +358,7 @@ def apply_setup(text: str, answers: dict) -> str:
         text = set_values(text, "buttons", button_values(text, buttons))
     alerts = answers.get("alerts")
     if alerts is not None:
-        kept: dict[str, str | None] = {k: _one_line(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
+        kept: dict[str, str | None] = {k: _typed(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
         if not kept.get("smtp_password"):   # the page never shows it; blank means keep it
             kept.pop("smtp_password", None)
         for k in ("quiet_minutes", "receiver_quiet_minutes"):
@@ -447,6 +448,14 @@ def _one_line(v: Any) -> str:
     return re.sub(r"[\r\n]+", " ", str(v or "")).strip()
 
 
+def _typed(v: Any) -> str:
+    """A setting typed on the setup page, for a key the station reads with %(name)s: a % in it
+    is written %%, which reads back as the % that was typed (an email password "pw%1" had
+    stopped the save). The backup password is the exception: it is read as written
+    (private.RAW_READ), so it is written as typed."""
+    return _one_line(v).replace("%", "%%")
+
+
 def needs_setup(cfg: configparser.ConfigParser) -> bool:
     """No sensor named yet, and no internet weather: the first visit from home goes to /setup."""
     if cfg.getboolean("online", "enabled", fallback=False):
@@ -467,7 +476,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "updates": {"automatic": cfg.getboolean("updates", "automatic", fallback=True),
                     "time": cfg.get("updates", "time", fallback="06:00")},
         "alerts": {k: ("" if k == "smtp_password" else cfg.get("alerts", k, fallback="")) for k in ALERT_KEYS},
-        "smtp_password_set": bool(cfg.get("alerts", "smtp_password", fallback="").strip()),
+        "smtp_password_set": bool(cfg.get("alerts", "smtp_password", raw=True, fallback="").strip()),
         "backup": {"path": cfg.get("backup", "path", fallback=""), "user": cfg.get("backup", "user", fallback=""),
                    "keep": cfg.get("backup", "keep", fallback="8"),
                    "password_set": bool(cfg.get("backup", "password", raw=True, fallback="").strip())},

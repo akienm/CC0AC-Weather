@@ -1736,6 +1736,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.21** · Dec 23, 2026
+- **A % typed on the setup page saves.** An email password with a % in it stopped the save with
+  an error, and so did a % in the station's name, the email addresses, or the backup's folder or
+  user. Each is now written so it reads back exactly as typed.
+
 **1.7.20** · Dec 22, 2026
 - **Advisories take one line each.** Two or more weather alerts fold into one line naming them,
   "⚠️ Weather advisories (Wind, Cold Weather ×2)"; it opens to each, as before. It turns red when
