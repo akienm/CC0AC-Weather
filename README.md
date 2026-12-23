@@ -1773,6 +1773,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.23** · Dec 23, 2026
+- **Every box at the top says when.** A 🔔 station alert shows when it began in its corner
+  ("2:48 PM", or "Tue 2:48 PM" from another day). A weather alert shows its span, "Thu 12:48 PM
+  – 10:48 PM", or "until Thu 9:48 AM" once it has begun, and the folded line shows the whole
+  group's. Each system problem says "since" when the station first saw it, kept across restarts
+  and updates.
+
 **1.7.22** · Dec 23, 2026
 - **Publishing to a web server.** The station can compose the dashboard, the charts or both on a
   timer and send them to a web server of your own over FTP, SFTP, a share or a folder, so it can be

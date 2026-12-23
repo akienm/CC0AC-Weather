@@ -144,6 +144,9 @@
      of 3 taking up space at the top"). */
   #warnings summary { cursor: pointer; font-weight: bold; }
   #warnings .fix { color: var(--text); margin: 4px 0 0 1.6em; }
+  .when { color: var(--muted); font-size: 12px; font-weight: normal; }
+  #station-alerts .when { position: absolute; top: 12px; right: 36px; }
+  #station-alerts .alert b { display: block; padding-right: 5.5em; }
   #warnings .item { margin-top: 10px; }
   #alerts .group > .alert { margin: 10px 0 0; border-width: 1px; }
   .above { color: #f96; } .below { color: #6cf; }
@@ -400,6 +403,26 @@ function observationRows(fc) {
       <div class="ts" style="grid-column: 1 / -1">visibility and clouds from ${where}; cloud heights are above the airport</div>`;
 }
 
+// When something began or ends, short: "3:42 PM" today, "Tue 3:42 PM" another day, with the
+// date too past a week. Takes a station time (seconds) or an NWS one (ISO text).
+function when(t, sameDayAs) {
+  if (t === null || t === undefined || t === '') return '';
+  const d = new Date(typeof t === 'number' ? t * 1000 : t);
+  if (isNaN(d)) return '';
+  const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+  const ref = sameDayAs ? new Date(typeof sameDayAs === 'number' ? sameDayAs * 1000 : sameDayAs) : new Date();
+  if (d.toDateString() === ref.toDateString()) return clock;
+  if (Math.abs(d - Date.now()) > 6 * 86400000) return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock}`;
+  return `${d.toLocaleDateString([], { weekday: 'short' })} ${clock}`;
+}
+
+// "Wed 12 AM – 8 AM": an NWS alert's span; the end leaves out its day when it is the start's.
+function span(onset, ends) {
+  if (!ends) return onset ? `from ${when(onset)}` : '';
+  if (!onset || new Date(onset) <= new Date()) return `until ${when(ends)}`;
+  return `${when(onset)} – ${when(ends, onset)}`;
+}
+
 // What needs looking after: a failing disk, a failed backup, a low battery, a sensor
 // mostly missed (upkeep.py), each with what to do, folded into one line that opens to them.
 // An older station sends only the lines (warnings), with nothing to do written down.
@@ -411,7 +434,8 @@ function renderWarnings(data) {
   const title = list.length === 1 ? `System advisory: ${esc(list[0].short)}`
     : `System advisories (${list.map(a => esc(a.short)).join(', ')})`;
   box.innerHTML = `<details class="warning"${open ? ' open' : ''}><summary>🛠️ ${title}</summary>`
-    + list.map(a => `<div class="item">${esc(a.what)}${a.fix ? `<div class="fix">👉 ${esc(a.fix)}</div>` : ''}</div>`).join('')
+    + list.map(a => `<div class="item">${esc(a.what)}${a.since ? ` <span class="when">since ${esc(when(a.since))}</span>` : ''}`
+      + `${a.fix ? `<div class="fix">👉 ${esc(a.fix)}</div>` : ''}</div>`).join('')
     + '</details>';
 }
 
@@ -431,6 +455,7 @@ function renderStationAlerts() {
   document.getElementById('station-alerts').innerHTML = list.map(a =>
     `<div class="alert${a.kind === 'lightning' || a.kind === 'nws' ? ' severe' : ''}">`
     + (a.id ? `<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="${esc(a.id)}">✕</button>` : '')
+    + (a.since ? `<span class="when" title="${esc(new Date(a.since * 1000).toLocaleString())}">${esc(when(a.since))}</span>` : '')
     + `<b>🔔 ${esc(a.title.charAt(0).toUpperCase() + a.title.slice(1))}</b>`
     + `<div class="text">${esc(a.message)}</div></div>`).join('');
 }
@@ -454,8 +479,8 @@ function renderAlerts(fc) {
   const box = document.getElementById('alerts');
   const list = [...((fc && fc.alerts) || [])].sort((a, b) => isSevere(b) - isSevere(a));
   const one = a => {
-    const until = a.ends ? ` · until ${new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '';
-    return `<details class="alert${isSevere(a) ? ' severe' : ''}"><summary>⚠️ ${esc(a.event)}${until}</summary>
+    const s = span(a.onset, a.ends);
+    return `<details class="alert${isSevere(a) ? ' severe' : ''}"><summary>⚠️ ${esc(a.event)}${s ? ` · ${esc(s)}` : ''}</summary>
       <div class="text">${esc([a.headline, a.description, a.instruction].filter(Boolean).join('\n\n'))}</div></details>`;
   };
   if (list.length < 2) { box.innerHTML = list.map(one).join(''); return; }
@@ -471,8 +496,13 @@ function renderAlerts(fc) {
   }
   const plural = { advisory: 'advisories', warning: 'warnings', watch: 'watches', statement: 'statements' }[same.toLowerCase()];
   const kind = plural ? `Weather ${plural}` : 'Weather alerts';
+  // The whole group's span: the earliest start to the latest end.
+  const t = x => x ? new Date(x).getTime() : NaN;
+  const starts = list.map(a => t(a.onset)).filter(x => !isNaN(x)), ends = list.map(a => t(a.ends)).filter(x => !isNaN(x));
+  const whole = span(starts.length ? new Date(Math.min(...starts)).toISOString() : null,
+                     ends.length === list.length ? new Date(Math.max(...ends)).toISOString() : null);
   box.innerHTML = `<details class="alert group${list.some(isSevere) ? ' severe' : ''}"${open ? ' open' : ''}>`
-    + `<summary>⚠️ ${kind} (${names.map(x => esc(x.name) + (x.n > 1 ? ` ×${x.n}` : '')).join(', ')})</summary>`
+    + `<summary>⚠️ ${kind} (${names.map(x => esc(x.name) + (x.n > 1 ? ` ×${x.n}` : '')).join(', ')})${whole ? ` · ${esc(whole)}` : ''}</summary>`
     + list.map(one).join('') + '</details>';
 }
 

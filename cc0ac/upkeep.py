@@ -40,6 +40,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
@@ -582,6 +583,31 @@ def advisories(lines: list[str]) -> list[dict]:
         else:
             out.append({"what": line, "short": line.rstrip("."), "fix": ""})
     return out
+
+
+SINCE_FILE = "advisories-since.json"   # <write_path>/: when each advisory was first seen
+
+
+def stamped(advs: list[dict], write_path: Path, now: float | None = None) -> list[dict]:
+    """Each advisory with "since": when the station first saw it, kept by its short name (the
+    line itself carries numbers that move, "heard only 63%"). Kept on disk, so a restart or an
+    update doesn't make an old problem look new; a problem gone and back is new again."""
+    now = time.time() if now is None else now
+    path = write_path / SINCE_FILE
+    try:
+        seen = json.loads(path.read_text())
+        seen = seen if isinstance(seen, dict) else {}
+    except (OSError, ValueError):
+        seen = {}
+    kept = {a["short"]: seen.get(a["short"]) or now for a in advs}
+    if kept != seen:
+        try:
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps(kept))
+            tmp.replace(path)
+        except OSError:
+            pass   # the page then shows each as new; nothing else depends on it
+    return [{**a, "since": kept[a["short"]]} for a in advs]
 
 
 def problems(boot_root: Path | None) -> list[str]:
