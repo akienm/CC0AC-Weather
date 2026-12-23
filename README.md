@@ -21,6 +21,7 @@ AcuRite, Chaney Instrument Co., or any other company named here. See
 [Records and normals](#records-and-normals) ·
 [Barometer outlook](#barometer-outlook) ·
 [In another page](#putting-the-dashboard-in-another-page) ·
+[Publishing](#publishing-to-a-web-server) ·
 [Settings in the browser](#settings-in-the-browser) ·
 [The status page](#the-status-page) ·
 [NOAA summaries](#noaa-climate-summaries) ·
@@ -790,6 +791,42 @@ A page on the internet can frame it only through your router's port forward
 (see [The dashboard](#the-dashboard)), and then anyone can see what the
 dashboard shows, room temperatures included; `panes=` hides cards, it does not
 keep their readings private.
+
+### Publishing to a web server
+
+The station can publish itself: compose the dashboard, the charts or both as
+plain files every so often and send them to a web server you already have (a
+hosting account, a NAS's web folder), so anyone can see them there without a
+port forward to this computer. Setup's step 8, **Publish to a web server**:
+
+- **Compose the pages on a timer**: off by default, and off means it never happens.
+- **Which pages**: the dashboard, the charts, or both.
+- **Every this many seconds**: 60 by default, 10 at the least.
+- **Send them to**: a folder a web server serves, a Windows share,
+  `sftp://me@example.com/public_html/weather` or
+  `ftp://me@example.com/public_html/weather`, with a user and password as the
+  backup's. Blank means the pages are composed into `published` in the
+  station's data folder and never sent anywhere. **Send now** tries it once.
+
+Only what the station already shows from outside goes: the pages, their data
+files, and for the charts one `history-<period>.json` per period button. After
+the first sending only the files that changed go, all in one login. The
+dashboard's data is a few small files, so every minute or less is fine. **The
+charts are heavy:** each period button's data is read from the whole readings
+database, and on a small computer with two years of readings that took 150
+seconds for all six (Today and 24 hours 5 s each, Week 9, Month 25, Year 47, All
+time 51). Composing them every minute would keep it busy for nothing, so each
+period is made afresh at its own pace whatever the interval says: Today and 24
+hours every 5 minutes, Week every 30, Month every hour, Year and All time every
+6 hours, one period per composition at most. That is about 5% of one core. The
+service log says so if a composition takes longer than the interval. A published copy of the charts has no
+Range button, since a plain web server can't answer its questions, and it has
+none of the pages that answer only on your own network (Status, Setup and the
+rest). If sending fails three times running, the dashboard's 🛠️ System
+advisories say so.
+
+In config.ini it is `[publish]`: `regen`, `pages`, `every`, `path`, `user`,
+`password`, `key_file`.
 
 ### Settings in the browser
 
@@ -1735,6 +1772,17 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.22** · Dec 23, 2026
+- **Publishing to a web server.** The station can compose the dashboard, the charts or both on a
+  timer and send them to a web server of your own over FTP, SFTP, a share or a folder, so it can be
+  seen from anywhere without a port forward. Off by default; setup's new step 8 has it. Only what
+  the station already shows outsiders goes, and only the files that changed. The charts are heavy
+  to compose (150 s for all six periods on a small computer), so each period is made afresh at
+  its own pace, from every 5 minutes for Today to every 6 hours for All time
+  ([Publishing to a web server](#publishing-to-a-web-server)).
+- The links between the dashboard and the charts no longer start at the server's root, so the
+  pages work from any folder.
 
 **1.7.21** · Dec 23, 2026
 - **A % typed on the setup page saves.** An email password with a % in it stopped the save with

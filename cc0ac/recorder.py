@@ -238,7 +238,7 @@ class Recorder:
                     "warnings": (warned := upkeep.problems(diagnostics.BOOT_ROOT) + upkeep.low_batteries(shown)),
                     # The same, each with what to do, and sensors mostly missed: the page's 🛠️ System advisories.
                     # The reception lines stay off "warnings", which the alerts send on (alerts.check_upkeep).
-                    "advisories": upkeep.advisories(warned + upkeep.weak_reception(shown)),
+                    "advisories": upkeep.advisories(warned + upkeep.weak_reception(shown) + upkeep.publish_problems()),
                     "sensors": sorted(shown,
                                       key=lambda e: display_order(sensors, e["sensor_id"], e["name"]))}
         body = json.dumps(snapshot, indent=1)

@@ -278,6 +278,7 @@ def apply_setup(text: str, answers: dict) -> str:
               "radio": {"enabled": bool, "frequency": "915M" or "" for 433.92M},
               "updates": {"automatic": bool, "time": "HH:MM"},
               "backup": {"path", "user", "password", "keep"},
+              "publish": {"regen": bool, "pages": "dashboard|charts|both", "every", "path", "user", "password"},
               "buttons": [{"label", "url", "target"}, ...] in dashboard order}"""
     sensors = [s for s in answers.get("sensors", []) if str(s.get("id", "")).strip()]
     for s in sensors:
@@ -353,6 +354,20 @@ def apply_setup(text: str, answers: dict) -> str:
         if keep.get("keep", "") != "" and not re.fullmatch(r"\d{1,3}", keep["keep"]):
             raise ValueError(f"not a number of backups: {keep['keep']!r}")
         text = set_values(text, "backup", {k: v or "" for k, v in keep.items()})
+    publish = answers.get("publish")
+    if publish is not None:
+        sent = {k: (_one_line if k == "password" else _typed)(publish.get(k)) for k in ("path", "user", "password")
+                if k in publish}
+        if not sent.get("password"):   # the page never shows it; blank means keep it
+            sent.pop("password", None)
+        pages = str(publish.get("pages") or "dashboard").strip().lower()
+        if pages not in ("dashboard", "charts", "both"):
+            raise ValueError(f"not dashboard, charts or both: {pages!r}")
+        every = str(publish.get("every") or "60").strip()
+        if not re.fullmatch(r"\d{1,6}", every) or int(every) < 10:
+            raise ValueError(f"publish every: a whole number of seconds, 10 or more, not {every!r}")
+        text = set_values(text, "publish", {"regen": "yes" if publish.get("regen") else "no", "pages": pages,
+                                            "every": every, **{k: v or "" for k, v in sent.items()}})
     buttons = answers.get("buttons")
     if buttons is not None:
         text = set_values(text, "buttons", button_values(text, buttons))
@@ -480,6 +495,11 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "backup": {"path": cfg.get("backup", "path", fallback=""), "user": cfg.get("backup", "user", fallback=""),
                    "keep": cfg.get("backup", "keep", fallback="8"),
                    "password_set": bool(cfg.get("backup", "password", raw=True, fallback="").strip())},
+        "publish": {"regen": cfg.getboolean("publish", "regen", fallback=False),
+                    "pages": cfg.get("publish", "pages", fallback="dashboard").strip().lower() or "dashboard",
+                    "every": cfg.get("publish", "every", fallback="60").strip() or "60",
+                    "path": cfg.get("publish", "path", fallback=""), "user": cfg.get("publish", "user", fallback=""),
+                    "password_set": bool(cfg.get("publish", "password", raw=True, fallback="").strip())},
         "buttons": button_rows(cfg),
         "buttons_follow_place": bool(button_rows(cfg)) and place.buttons_are_ours(cfg),
     }

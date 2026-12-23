@@ -189,7 +189,31 @@
 </section>
 
 <section>
-  <h2><span class="n">8</span>Buttons on the dashboard</h2>
+  <h2><span class="n">8</span>Publish to a web server</h2>
+  <p>The station can compose its pages every so often and send them to a web server of your own, so anyone can
+     see them there without your network being opened to the internet. Only what the station already shows to
+     visitors goes. The charts are heavy to compose (every period's readings, each time), so give them a few
+     minutes; the dashboard alone is light. A published copy of the charts has no Range button.</p>
+  <div class="check"><input type="checkbox" id="pub_on"><label for="pub_on" style="margin:0">Compose the pages on a timer</label></div>
+  <label for="pub_pages">Which pages</label>
+  <select id="pub_pages"><option value="dashboard">The dashboard</option><option value="charts">The charts</option>
+    <option value="both">Both</option></select>
+  <label for="pub_every">Every this many seconds (10 or more)</label>
+  <input type="number" id="pub_every" min="10" placeholder="60" style="max-width:120px">
+  <label for="pub_path">Send them to (blank: composed but never sent; a folder a web server serves,
+    <code>sftp://me@example.com/public_html/weather</code> or <code>ftp://me@example.com/public_html/weather</code>)</label>
+  <input type="text" id="pub_path">
+  <details id="pubbox">
+    <summary>The server needs a login</summary>
+    <label for="pub_user">User</label><input type="text" id="pub_user">
+    <label for="pub_password">Password</label><input type="password" id="pub_password" autocomplete="new-password">
+    <p class="help"><span id="pubpwset"></span></p>
+  </details>
+  <div class="row" style="margin-top:12px"><button id="publishnow">Send now</button><span id="pubstatus"></span></div>
+</section>
+
+<section>
+  <h2><span class="n">9</span>Buttons on the dashboard</h2>
   <p>A row of buttons at the foot of the dashboard, each opening its page in a window of its own (pressing it again
      reuses that window, so a site you log in to stays logged in). Put <code>{lat}</code> and <code>{lon}</code> in an
      address for the station's place. The window name is optional; <code>_blank</code> opens a new tab every time.</p>
@@ -536,6 +560,17 @@ async function start(first) {
     $("bkpwset").textContent = "A password is saved; leave this blank to keep it.";
     $("bk_password").placeholder = "••••••••••••  (saved)";
   }
+  const pub = state.current.publish || {};
+  $("pub_on").checked = !!pub.regen;
+  $("pub_pages").value = pub.pages || "dashboard";
+  $("pub_every").value = pub.every || "60";
+  $("pub_path").value = pub.path || "";
+  $("pub_user").value = pub.user || "";
+  if (pub.user) $("pubbox").open = true;
+  if (pub.password_set) {
+    $("pubpwset").textContent = "A password is saved; leave this blank to keep it.";
+    $("pub_password").placeholder = "••••••••••••  (saved)";
+  }
   checkUpdate();
 }
 
@@ -589,6 +624,8 @@ function answers() {
     updates: {automatic: $("upd_yes").checked, time: $("upd_time").value.trim() || "06:00"},
     backup: {path: $("bk_path").value.trim(), user: $("bk_user").value.trim(),
              password: $("bk_password").value, keep: $("bk_keep").value.trim() || "8"},
+    publish: {regen: $("pub_on").checked, pages: $("pub_pages").value, every: $("pub_every").value.trim() || "60",
+              path: $("pub_path").value.trim(), user: $("pub_user").value.trim(), password: $("pub_password").value},
     buttons: buttons.map(b => ({label: b.label.trim(), url: b.url.trim(), target: b.target.trim()})),
   };
 }
@@ -626,6 +663,14 @@ $("backupnow").onclick = async () => {
     const r = await post({...answers(), backup_now: true});
     say("bkstatus", r.text, !r.ok);
   } catch (e) { say("bkstatus", e.message, true); }
+};
+
+$("publishnow").onclick = async () => {
+  try {
+    say("pubstatus", "Composing and sending…");
+    const r = await post({...answers(), publish_now: true});
+    say("pubstatus", r.text, !r.ok);
+  } catch (e) { say("pubstatus", e.message, true); }
 };
 
 // The number of the step a field is in, read from its heading, so a message can't name the

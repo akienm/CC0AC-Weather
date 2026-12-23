@@ -45,7 +45,7 @@ def is_private(section: str, option: str) -> bool:
 
 
 # Read without %(name)s by the code that uses them, so moved as written.
-RAW_READ = frozenset((("backup", "password"),))
+RAW_READ = frozenset((("backup", "password"), ("publish", "password")))
 _REF = re.compile(r"file:\S*#[A-Za-z_][A-Za-z0-9_]*")
 
 

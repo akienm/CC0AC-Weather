@@ -217,6 +217,29 @@ password =
 ; key_file = /home/me/.ssh/id_ed25519
 keep = 8
 
+[publish]
+; Publishing: the station composes the dashboard, the charts or both as plain files on a
+; timer and sends them to a web server of your own, so the station can be seen from
+; anywhere without forwarding a port to this computer. Only what the station already shows
+; from outside goes. regen = yes turns the timer on (no, the default: never).
+; pages: dashboard, charts or both. every: seconds between compositions (60; at least 10).
+; The charts are the heavy part (each period button reads the whole readings database:
+; 150 s for all six on a small computer), so each period is made afresh at its own pace
+; whatever `every` says: Today and 24 hours every 5 minutes, Week every 30, Month hourly,
+; Year and All time every 6 hours. A published copy has no Range button (a plain web
+; server can't answer its questions).
+; path: where to send them, as [backup] path: a folder (one a web server serves), a share,
+; sftp://me@example.com/public_html/weather or ftp://me@example.com/public_html/weather,
+; with user, password and key_file as [backup]'s. Blank: composed into
+; <write_path>/published and never sent. Only the files that changed go, in one login.
+regen = no
+pages = dashboard
+every = 60
+path =
+user =
+password =
+; key_file = /home/me/.ssh/id_ed25519
+
 [buttons]
 ; A row of buttons at the bottom of the dashboard, each opening its page in a browser
 ; window of its own, where logging in to the site just works; pressing it again reuses

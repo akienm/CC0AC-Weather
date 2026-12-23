@@ -55,7 +55,7 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<h1><span id="title">CC0AC Weather</span> <a href="/">← now</a></h1>
+<h1><span id="title">CC0AC Weather</span> <a href="./" id="now">← now</a></h1>
 <div class="ts" id="written">loading…</div>
 <div class="buttons" id="periods">
   <button data-p="today">Today</button>
@@ -87,15 +87,24 @@ const C = Object.fromEntries(Object.entries(DEFAULT_COLORS).map(
   ([k, v]) => [k, css.getPropertyValue(`--chart-${k}`).trim() || v]));
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => C[i]);
 const REFRESH_MS = 5 * 60 * 1000;
+// A copy published to another web server (publish.py) answers only its period buttons: no
+// Range, and no "← now" when the dashboard wasn't published with it.
+const PUBLISHED = window.CC0AC_PUBLISHED || null;
+if (PUBLISHED) {
+  for (const b of document.querySelectorAll("#periods [data-p]"))
+    if (!PUBLISHED.periods.includes(b.dataset.p)) b.hidden = true;
+  document.getElementById("range").hidden = true;
+  if (!PUBLISHED.dashboard) document.getElementById("now").hidden = true;
+}
 const plots = [];
 let current = null;
 
 function hashPeriod() {
   const h = decodeURIComponent(location.hash.slice(1));
   const when = /^range:(\d{4}-\d\d-\d\dT\d\d:\d\d)\/(\d{4}-\d\d-\d\dT\d\d:\d\d)$/.exec(h);
-  if (when) return { period: "range", from: when[1], to: when[2] };
+  if (when && !PUBLISHED) return { period: "range", from: when[1], to: when[2] };
   const days = /^range:(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)$/.exec(h);
-  if (days) return { period: "range", from: days[1], to: days[2] };
+  if (days && !PUBLISHED) return { period: "range", from: days[1], to: days[2] };
   return { period: ["today", "24h", "week", "month", "year", "all"].includes(h) ? h : "today" };
 }
 
@@ -135,7 +144,8 @@ async function load() {
   showButtons(p);
   const q = p.period === "range" ? `from=${p.from}&to=${p.to}` : `period=${p.period}`;
   try {
-    const r = await fetch(`/history.json?${q}`, { cache: "no-store" });
+    // A published copy (publish.py) has one file per period button, and no Range.
+    const r = await fetch(PUBLISHED ? `history-${p.period}.json` : `history.json?${q}`, { cache: "no-store" });
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
     current = await r.json();
     document.getElementById("error").textContent = "";

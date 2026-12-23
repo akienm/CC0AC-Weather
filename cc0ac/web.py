@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, measured, place, private, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     DEFAULT_TITLE,
@@ -526,6 +526,26 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._answer(200 if result["ok"] else 502,
                              f"Backed up: {result['file']}" + (" (plain FTP, not encrypted)." if result.get("unencrypted") else ".") if result["ok"] else f"Not backed up: {result['problem']}")
                 return None
+            if answers.get("publish_now"):
+                # Once, as the page now says, whether or not the timer is on: blank place, composed only.
+                cfg = private.parser(config_path)
+                cfg.read_string(text)
+                s = publish.settings(cfg) or {"pages": cfg.get("publish", "pages", fallback="dashboard").strip().lower()
+                                              or "dashboard", "path": cfg.get("publish", "path", fallback="").strip()}
+                try:
+                    files = publish.compose(cfg, write_path, write_path / "published",
+                                            s["pages"] if s["pages"] in publish.PAGES else "dashboard", own_dir)
+                    if not s["path"]:
+                        self._answer(200, f"Composed {len(files)} files into {write_path / 'published'}; nowhere to send them.")
+                        return None
+                    dest = upkeep.destination(cfg, "publish")
+                    _, count = publish.send(dest, files, {})
+                except Exception as e:
+                    self._answer(502, f"Not published: {e}")
+                    return None
+                self._answer(200, f"Sent {count} files to {s['path']}"
+                             + (" (plain FTP, not encrypted)." if getattr(dest, "encrypted", None) is False else "."))
+                return None
             return text
 
         def _mcp(self) -> None:
@@ -652,6 +672,9 @@ def run_web_server(cfg: configparser.ConfigParser, write_path: Path, config_path
         measured.write(write_path, database_path(cfg))
     except Exception as exc:
         log.warning("measured.js not written: %s", exc)
+    # [publish]: the pages composed on a timer and sent to a web server (publish.py); off by default.
+    threading.Thread(target=publish.run, args=(cfg, write_path, own_dir if own_dir and own_dir.is_dir() else None),
+                     daemon=True, name="publish").start()
     servers = [secure_web.WebServer(("", port), handler) for port in ports]
     cert = secure_web.certificate(cfg)
     for server in servers:

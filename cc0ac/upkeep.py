@@ -163,6 +163,10 @@ class Folder:
         shutil.copyfile(file, tmp)
         tmp.replace(self.path / file.name)
 
+    def put_all(self, files: list[Path]) -> None:
+        for file in files:
+            self.put(file)
+
     def names(self) -> list[str]:
         return [p.name for p in self.path.iterdir()]
 
@@ -206,6 +210,11 @@ class Share:
 
     def put(self, file: Path) -> None:
         self._do(f'{self._cd()}; lcd "{file.parent}"; put "{file.name}"'.lstrip("; "))
+
+    def put_all(self, files: list[Path]) -> None:
+        """Several files, one login (publish.py sends a folder's worth every minute)."""
+        puts = "; ".join(f'lcd "{f.parent}"; put "{f.name}"' for f in files)
+        self._do(f'{self._cd()}; {puts}'.lstrip("; "))
 
     def names(self) -> list[str]:
         out = self._do(f'{self._cd()}; ls cc0ac-weather-*'.lstrip("; "))
@@ -316,6 +325,15 @@ class Sftp:
         self._do(self._cd() + [f"put {self._q(str(file))} {self._q(part)}", f"-rm {self._q(file.name)}",
                                f"rename {self._q(part)} {self._q(file.name)}"])
 
+    def put_all(self, files: list[Path]) -> None:
+        """Several files, one login: each arrives as <name>.part and is renamed."""
+        steps = []
+        for file in files:
+            part = file.name + ".part"
+            steps += [f"put {self._q(str(file))} {self._q(part)}", f"-rm {self._q(file.name)}",
+                      f"rename {self._q(part)} {self._q(file.name)}"]
+        self._do(self._cd() + steps)
+
     def names(self) -> list[str]:
         out = self._do(self._cd() + ["ls -1"])
         return re.findall(r"^(cc0ac-weather-\S+\.tar\.gz)\s*$", out, re.M)
@@ -404,14 +422,19 @@ class Ftp:
                 f.cwd(part)
 
     def put(self, file: Path) -> None:
+        self.put_all([file])
+
+    def put_all(self, files: list[Path]) -> None:
+        """Several files, one login: each arrives as <name>.part and is renamed."""
         def step(f):
-            with open(file, "rb") as fh:
-                f.storbinary(f"STOR {file.name}.part", fh)
-            try:
-                f.delete(file.name)
-            except ftplib.error_perm:
-                pass
-            f.rename(f"{file.name}.part", file.name)
+            for file in files:
+                with open(file, "rb") as fh:
+                    f.storbinary(f"STOR {file.name}.part", fh)
+                try:
+                    f.delete(file.name)
+                except ftplib.error_perm:
+                    pass
+                f.rename(f"{file.name}.part", file.name)
         self._do(step)
 
     def names(self) -> list[str]:
@@ -428,15 +451,17 @@ class Ftp:
         self._do(lambda f: f.delete(name))
 
 
-def destination(cfg: configparser.ConfigParser) -> Share | Folder | Sftp | Ftp:
-    path = cfg.get("backup", "path", fallback="").strip()
+def destination(cfg: configparser.ConfigParser, section: str = "backup") -> Share | Folder | Sftp | Ftp:
+    """Where [backup] (or [publish], publish.py) sends files: path, user, password, key_file."""
+    path = cfg.get(section, "path", fallback="").strip()
+    user = cfg.get(section, "user", fallback="").strip()
+    password = private.get_raw(cfg, section, "password")
     if is_ftp(path):
-        return Ftp(path, cfg.get("backup", "user", fallback="").strip(), private.get_raw(cfg, "backup", "password"))
+        return Ftp(path, user, password)
     if is_sftp(path):
-        return Sftp(path, cfg.get("backup", "user", fallback="").strip(), private.get_raw(cfg, "backup", "password"),
-                    cfg.get("backup", "key_file", fallback="").strip())
+        return Sftp(path, user, password, cfg.get(section, "key_file", fallback="").strip())
     if is_share(path) and os.name != "nt":
-        return Share(path, cfg.get("backup", "user", fallback="").strip(), private.get_raw(cfg, "backup", "password"))
+        return Share(path, user, password)
     return Folder(path)
 
 
@@ -467,6 +492,10 @@ def backup(cfg: configparser.ConfigParser, config_path: Path) -> dict:
 
 def backup_record_path() -> Path:
     return Path.home() / ".cc0ac-weather" / "backup.json"
+
+
+def publish_record_path() -> Path:
+    return Path.home() / ".cc0ac-weather" / "publish.json"
 
 
 def write_record(result: dict) -> None:
@@ -507,11 +536,26 @@ REMEDIES: list[tuple[re.Pattern, str, str]] = [
     (re.compile(r"^The backup to (?P<who>.+?) failed: "), "backup",
      "Check that {who} is reachable and has room. The station tries again at its next backup; the service log "
      "says more."),
+    (re.compile(r"^Publishing to (?P<who>.+?) has failed "), "publishing",
+     "Check that {who} is reachable, that the login under Setup's \"Publish to a web server\" is right, and that "
+     "it has room. The station keeps trying; the service log says more."),
     (re.compile(r"^(?P<who>.+) is heard only "), "{who} reception",
      "The station misses much of what {who} sends. Move it and the hub (or radio) closer together, or put fewer "
      "walls and less metal between them, and keep the hub a few feet from Wi-Fi routers and other electronics. "
      "Fresh batteries in the sensor can help too."),
 ]
+
+
+def publish_problems() -> list[str]:
+    """A line when publishing (publish.py) has failed three times running: page only, like
+    reception, so a web server that comes and goes doesn't send a stream of alert emails."""
+    try:
+        r = json.loads(publish_record_path().read_text())
+    except (OSError, ValueError):
+        return []
+    if r.get("ok") is False and int(r.get("failures") or 0) >= 3:
+        return [f"Publishing to {r.get('to')} has failed {r['failures']} times in a row: {r.get('problem')}"]
+    return []
 
 
 def weak_reception(sensors: Any) -> list[str]:
