@@ -48,6 +48,7 @@ HEALTH_POLL_S = 10
 ALIVE = "running"        # touched every minute by `run`
 LAUNCHD_LABEL = "com.github.akienm.cc0ac-weather"   # migration 0002's
 ASKED = "update-now"     # `update` by hand, while `run` is running
+ONLY_ONE = "run.lock"    # held by the one `run`, for as long as it runs (issue #9)
 REPORTING_WINDOW_S = 30 * 60   # a sensor heard this recently counts as reporting
 DEFAULT_TIME = "06:00"
 ZONEINFO = Path("/usr/share/zoneinfo")
@@ -709,6 +710,9 @@ def _refresh_self(boot: Boot, station: Station | None) -> None:
     if station is not None:
         station.wanted = False
         station.stop()
+        only = getattr(boot, "only_lock", None)
+        if only is not None:
+            only.close()          # the new one takes it (it waits a little for this one to go)
         os.execv(sys.executable, [sys.executable, str(mine), "run", "--root", str(boot.root)])
 
 
@@ -814,8 +818,39 @@ def hide_child_windows() -> None:
     subprocess.Popen.__init__ = quiet   # type: ignore[method-assign]
 
 
+def hold_the_only_lock(root: Path, wait_s: float = 0) -> Any:
+    """Take ROOT/run.lock for as long as this process lives, or None if another `run` holds it.
+    Two boot loaders ran at once on a Windows computer (issue #9: an old task left running
+    beside a new one): each restarted its own version of the station, and an update deleted
+    the folder of the one it didn't know about from under it. The OS lets go of the lock when
+    the process ends, however it ends, so a crash never leaves it held. `wait_s`: a boot loader
+    that has just replaced itself (_refresh_self) may start before the old process is gone."""
+    f = open(root / ONLY_ONE, "a+b")
+    until = time.monotonic() + wait_s
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if time.monotonic() >= until:
+                f.close()
+                return None
+            time.sleep(0.5)
+
+
 def run(boot: Boot) -> None:
     hide_child_windows()
+    only = hold_the_only_lock(boot.root, wait_s=30)
+    if only is None:
+        log.warning("Another boot loader is already running in %s; this one leaves", boot.root)
+        return
+    boot.only_lock = only        # kept open while this runs; the OS lets go when it ends
     station = Station(boot)
     stopping = threading.Event()
 

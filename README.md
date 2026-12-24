@@ -810,7 +810,9 @@ port forward to this computer. Setup's step 8, **Publish to a web server**:
 
 Only what the station already shows from outside goes: the pages, their data
 files, and for the charts one `history-<period>.json` per period button. After
-the first sending only the files that changed go, all in one login. The
+the first sending only the files that changed go, all in one login, **Send now**
+and a restart included; everything goes again once a day, so a file lost at the
+far end comes back. Each sending shows on the Status page under Sent to. The
 dashboard's data is a few small files, so every minute or less is fine. **The
 charts are heavy:** each period button's data is read from the whole readings
 database, and on a small computer with two years of readings that took 150
@@ -823,7 +825,9 @@ service log says so if a composition takes longer than the interval. A published
 Range button, since a plain web server can't answer its questions, and it has
 none of the pages that answer only on your own network (Status, Setup and the
 rest). If sending fails three times running, the dashboard's 🛠️ System
-advisories say so.
+advisories say so (on the page only, not by email). The published dashboard's
+ages ("3 min ago") turn red only once they are older than the interval as well,
+since the copy is that old by design.
 
 In config.ini it is `[publish]`: `regen`, `pages`, `every`, `path`, `user`,
 `password`, `key_file`.
@@ -1772,6 +1776,17 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.25** · Dec 24, 2026
+- **Only one boot loader runs at a time.** On a Windows computer two ran at once (an old one
+  left running beside a new one), each restarting its own version of the station, and an update
+  removed the folder of the version the other was running: the station answered "404" (issue
+  #9). A second one now leaves, saying so in `updates.log`.
+- The dashboard looks for the next readings before drawing these, so a drawing that fails no
+  longer stops it fetching readings until a reload (issue #10, maybe; asked for more).
+- **Publishing sends only what changed**, **Send now** and a restart included, and says how many
+  of how many; once a day everything goes again. Each sending shows on the Status page under
+  Sent to. A published dashboard's ages turn red only once they are older than its interval too.
 
 **1.7.24** · Dec 23, 2026
 - The forecast's "Here:" line about rain read as if it hadn't rained in 10 days. It counts the

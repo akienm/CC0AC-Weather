@@ -20,6 +20,7 @@ and only the files that changed since the last sending go out, in one login.
 from __future__ import annotations
 
 import configparser
+import json
 import hashlib
 import json
 import logging
@@ -28,7 +29,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cc0ac import units, upkeep
+from cc0ac import iolog, units, upkeep
 from cc0ac.config import ROOT, database_path, page_title, sensor_map, strike_limit
 from cc0ac.store import history
 
@@ -96,7 +97,9 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
     out.mkdir(parents=True, exist_ok=True)
     dashboard, charts = pages in ("dashboard", "both"), pages in ("charts", "both")
     # Nothing in it changes between compositions, so the pages are sent again only when they do.
-    mark = {"dashboard": dashboard, "charts": charts, "periods": list(CHART_PERIODS) if charts else []}
+    # "every": the page's ages go red only past it (weather.html STALE_MINUTES), as the copy is that old by design.
+    mark = {"dashboard": dashboard, "charts": charts, "periods": list(CHART_PERIODS) if charts else [],
+            "every": (settings(cfg) or {}).get("every", EVERY_S)}
     made: list[Path] = []
     for name in ASSETS:
         src = _page(name, own_dir)
@@ -133,6 +136,58 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
         if old not in made:
             old.unlink(missing_ok=True)
     return made
+
+
+SENT_FILE = "published-sent.json"   # <write_path>/: what is at the far end, so a restart sends only changes
+FULL_EVERY_S = 24 * 3600             # everything once a day all the same: a file lost at the far end comes back
+
+
+def sent_record(write_path: Path, to: str, now: float | None = None) -> dict[str, str]:
+    """What was sent to `to` last, {name: sha256}; empty for another place, or once a day."""
+    now = time.time() if now is None else now
+    try:
+        r = json.loads((write_path / SENT_FILE).read_text())
+        if r.get("to") == to and now - float(r.get("full_at") or 0) < FULL_EVERY_S:
+            return dict(r.get("files") or {})
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return {}
+
+
+def keep_sent(write_path: Path, to: str, files: dict[str, str], was: dict[str, str], now: float | None = None) -> None:
+    """Keep what is at the far end now; `was` empty means this was a full send."""
+    now = time.time() if now is None else now
+    full_at = now
+    if was:
+        try:
+            full_at = float(json.loads((write_path / SENT_FILE).read_text()).get("full_at") or now)
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    try:
+        _write(write_path / SENT_FILE, json.dumps({"to": to, "full_at": full_at, "files": files}).encode())
+    except OSError:
+        pass   # then the next restart sends everything once: no harm
+
+
+def forget_sent(write_path: Path) -> None:
+    (write_path / SENT_FILE).unlink(missing_ok=True)
+
+
+def send_changed(cfg: configparser.ConfigParser, write_path: Path, to: str, files: list[Path],
+                 dest: Any = None) -> tuple[Any, int]:
+    """Send what changed since the last send to `to` (the timer's or "Send now"'s), and keep
+    the record; on failure forget it, as what arrived is unknown. Returns (dest, files sent)."""
+    try:
+        dest = dest or upkeep.destination(cfg, "publish")
+        was = sent_record(write_path, to)
+        now, count = send(dest, files, was)
+    except Exception as exc:
+        forget_sent(write_path)
+        iolog.report("publish", False, str(exc) or type(exc).__name__)
+        raise
+    keep_sent(write_path, to, now, was)
+    iolog.report("publish", True, f"{count} of {len(files)} files changed, sent to {to}")
+    return dest, count
 
 
 def send(dest: Any, files: list[Path], sent: dict[str, str]) -> tuple[dict[str, str], int]:
@@ -172,7 +227,6 @@ def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None =
     out = write_path / "published"
     log.info("Publishing the %s every %g seconds%s", "dashboard and charts" if s["pages"] == "both" else s["pages"],
              s["every"], f" to {s['path']}" if s["path"] else f" into {out} (no [publish] path: not sent)")
-    sent: dict[str, str] = {}
     failures, said, slow = 0, "", False
     dest = None
     made_at: dict[str, float] = {}   # all six afresh the first time
@@ -184,8 +238,7 @@ def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None =
             made_at.update({p: time.monotonic() for p in fresh})
             took = time.monotonic() - began
             if s["path"]:
-                dest = dest or upkeep.destination(cfg, "publish")
-                sent, count = send(dest, files, sent)
+                dest, count = send_changed(cfg, write_path, s["path"], files, dest)
                 result = {"ok": True, "to": s["path"], "at": time.time(), "files": count,
                           "compose_s": round(took, 2), "unencrypted": getattr(dest, "encrypted", None) is False}
                 if said:
@@ -202,8 +255,7 @@ def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None =
             if problem != said:
                 log.warning("Publishing to %s failed: %s", s["path"] or out, problem)
                 said = problem
-            dest = None          # log in afresh next time
-            sent = {}            # and send everything: what arrived is unknown
+            dest = None          # log in afresh next time (send_changed forgot what was sent)
             upkeep._write_json(record, {"ok": False, "to": s["path"] or str(out), "at": time.time(),
                                         "problem": problem, "failures": failures})
         time.sleep(max(1.0, s["every"] - (time.monotonic() - began)))

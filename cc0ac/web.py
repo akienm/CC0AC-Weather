@@ -533,17 +533,19 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 s = publish.settings(cfg) or {"pages": cfg.get("publish", "pages", fallback="dashboard").strip().lower()
                                               or "dashboard", "path": cfg.get("publish", "path", fallback="").strip()}
                 try:
+                    # The charts' history files as the timer last made them (made only if missing):
+                    # making all six afresh takes a small computer minutes.
                     files = publish.compose(cfg, write_path, write_path / "published",
-                                            s["pages"] if s["pages"] in publish.PAGES else "dashboard", own_dir)
+                                            s["pages"] if s["pages"] in publish.PAGES else "dashboard", own_dir,
+                                            periods=())
                     if not s["path"]:
                         self._answer(200, f"Composed {len(files)} files into {write_path / 'published'}; nowhere to send them.")
                         return None
-                    dest = upkeep.destination(cfg, "publish")
-                    _, count = publish.send(dest, files, {})
+                    dest, count = publish.send_changed(cfg, write_path, s["path"], files)
                 except Exception as e:
                     self._answer(502, f"Not published: {e}")
                     return None
-                self._answer(200, f"Sent {count} files to {s['path']}"
+                self._answer(200, f"Sent {count} changed file{'' if count == 1 else 's'} of {len(files)} to {s['path']}"
                              + (" (plain FTP, not encrypted)." if getattr(dest, "encrypted", None) is False else "."))
                 return None
             return text

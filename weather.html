@@ -238,7 +238,9 @@ if (!window.CC0AC_PUBLISHED) fetch("/status", {cache: "no-store"}).then(r => {
 //   hourly, 7 days   forecast.js, redrawn when a new forecast is issued
 //   alerts, airport  forecast.js, polled every FORECAST_POLL_SECONDS
 // The "… ago" labels tick once a minute on their own, without a redraw.
-const STALE_MINUTES = 10;
+// A published copy (publish.py) is sent every so often, so it is that old by design: an age
+// goes red only once it is past its interval as well.
+const STALE_MINUTES = 10 + ((window.CC0AC_PUBLISHED && window.CC0AC_PUBLISHED.every) || 0) / 60;
 const HUB_EVERY_SECONDS = 300;        // first guess; learned from the data as posts arrive
 const AFTER_DUE_SECONDS = 10;         // the file lands a few seconds after the hub posts
 const LATE_RETRY_SECONDS = 60;        // a post that is late is looked for once a minute
@@ -1207,9 +1209,11 @@ function loadCurrent() {
       if (gap > 30 && gap < 3600) hubEvery = gap;     // ignore a restart's burst and long outages
     }
     lastWritten = written;
-    drawCurrent();
+    // The next look first: a drawing that fails (an odd reading, a new field) must not stop
+    // the page fetching readings for good, which only a reload (or a Save) would mend.
     const due = (written + hubEvery * 1000 - Date.now()) / 1000 + AFTER_DUE_SECONDS;
     scheduleCurrent(due > 0 ? due : LATE_RETRY_SECONDS);
+    try { drawCurrent(); } catch (e) { console.error('drawing the readings failed', e); }
   }, () => {
     document.getElementById('written').textContent = 'no readings received yet';
     document.getElementById('error').textContent =
