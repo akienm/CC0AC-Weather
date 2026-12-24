@@ -53,6 +53,7 @@
 <div class="card"><div class="name">Sensors</div><table id="sensors"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
 <div class="card"><div class="name">Sent to</div><table id="sends"></table></div>
+<div class="card"><div class="name">Charts</div><table id="charts"></table></div>
 
 <script>
 "use strict";
@@ -143,6 +144,16 @@ function show(d) {
       `<td>${s.ok_count} ok${s.failed_count ? `, <span class="bad">${s.failed_count} failed</span>` : ""}</td>` +
       `<td>${s.logs.map(f => logLink(f, day(f))).join(" ")}</td></tr>`;
   })) : '<tr><td class="muted">Nothing sent yet since this version started.</td></tr>';
+
+  // Each period's answer is kept a while and shared by every visitor (chart_cache.py).
+  const c = d.charts || {}, periods = Object.keys(c).filter(p => p !== "since");
+  const secs = s => s == null ? "—" : `${s.toFixed(s < 10 ? 2 : 1)} s`;
+  $("charts").innerHTML = periods.length ? rows(["Period", "Asked for", "Worked out", "Last took", "Longest", "Average"],
+    periods.map(p => { const s = c[p];
+      return `<tr><td>${esc(p)}</td><td>${s.asked}</td><td>${s.made}</td><td>${secs(s.last_s)}</td>` +
+        `<td>${secs(s.most_s)}</td><td>${secs(s.made ? s.made_s / s.made : null)}</td></tr>`; })) +
+    (c.since ? `<tr><td colspan="6" class="detail">counted since ${esc(new Date(c.since).toLocaleString())}</td></tr>` : "")
+    : '<tr><td class="muted">No chart asked for yet.</td></tr>';
 }
 
 async function load() {

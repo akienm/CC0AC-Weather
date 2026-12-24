@@ -12,15 +12,15 @@ user / password / key_file    as [backup]'s (upkeep.destination)
 What is composed is only what the station already shows outsiders (web.OUTSIDE_PATHS): the
 pages, their data files, and for the charts one history-<period>.json per button, since a
 plain web server can't answer /history.json's questions. The charts' Range button needs those
-questions, so a published copy leaves it out. The charts are the heavy part, so each period's
-file is made afresh at its own pace (CHART_STALE_S), one per composition at most. The composition lands in <write_path>/published,
+questions, so a published copy leaves it out. The charts' answers are the ones the web server
+keeps for its own visitors (chart_cache.py), made again only past their pace, so a history file
+changes, and goes out, at most once per pace. The composition lands in <write_path>/published,
 and only the files that changed since the last sending go out, in one login.
 """
 
 from __future__ import annotations
 
 import configparser
-import json
 import hashlib
 import json
 import logging
@@ -29,9 +29,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog, units, upkeep
+from cc0ac import chart_cache, iolog, units, upkeep
 from cc0ac.config import ROOT, database_path, page_title, sensor_map, strike_limit
-from cc0ac.store import history
 
 log = logging.getLogger(__name__)
 
@@ -40,11 +39,6 @@ EVERY_S = 60
 FLOOR_S = 10
 # The charts' period buttons a published copy answers (charts.html's hashPeriod); not Range.
 CHART_PERIODS = ("today", "24h", "week", "month", "year", "all")
-# How stale each period's file may grow, in seconds, whatever `every` says: what each costs was
-# measured on akientiny (4 cores, 2026-12-23: today 4.8 s, 24h 5.1, week 9.3, month 25, year 47,
-# all 51; 150 s for all six), and a year of daily points gains nothing from minutes. About 5% of
-# one core all told; the dashboard's few small files go every `every`.
-CHART_STALE_S = {"today": 300, "24h": 300, "week": 1800, "month": 3600, "year": 21600, "all": 21600}
 DASHBOARD_DATA = ("current.js", "forecast.js", "climate.js", "air.js", "alerts.js", "measured.js")
 ASSETS = ("theme.css", "units.js", "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
@@ -90,10 +84,9 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: str,
-            own_dir: Path | None = None, periods: Any = CHART_PERIODS) -> list[Path]:
-    """Write the published copy into out; returns its files. Of the charts' history files only
-    those of `periods` are made afresh; the rest are kept as they stand, and made if missing.
-    Old files not composed this time are removed (a gone alerts.js clears the banners)."""
+            own_dir: Path | None = None) -> list[Path]:
+    """Write the published copy into out; returns its files. The charts' history files are the
+    web server's kept answers (chart_cache). Old files not composed this time are removed (a gone alerts.js clears the banners)."""
     out.mkdir(parents=True, exist_ok=True)
     dashboard, charts = pages in ("dashboard", "both"), pages in ("charts", "both")
     # Nothing in it changes between compositions, so the pages are sent again only when they do.
@@ -128,9 +121,8 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
             head = {"title": page_title(cfg), "units": units.chosen(cfg)}
             for period in CHART_PERIODS:
                 target = out / f"history-{period}.json"
-                if period in periods or not target.is_file():
-                    data = {**head, **history(db, names, {"period": period}, beyond)}
-                    _write(target, json.dumps(data, separators=(",", ":")).encode())
+                data = {**head, **chart_cache.history(db, names, {"period": period}, beyond)}
+                _write(target, json.dumps(data, separators=(",", ":")).encode())
                 made.append(target)
     for old in out.iterdir():
         if old not in made:
@@ -209,14 +201,6 @@ def send(dest: Any, files: list[Path], sent: dict[str, str]) -> tuple[dict[str, 
     return now, len(changed)
 
 
-def due(made_at: dict[str, float], every: float, now: float) -> list[str]:
-    """The one chart period to make afresh this time, the stalest past its CHART_STALE_S (or
-    `every`, if longer): one at most, so a 50-second year never holds the dashboard up twice."""
-    late = [(now - made_at.get(p, 0) - max(every, CHART_STALE_S[p]), p) for p in CHART_PERIODS]
-    late = [x for x in late if x[0] >= 0]
-    return [max(late)[1]] if late else []
-
-
 def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None = None) -> None:
     """The timer: compose, send, wait the rest of `every`, forever. Off, it clears its record."""
     s = settings(cfg)
@@ -229,13 +213,10 @@ def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None =
              s["every"], f" to {s['path']}" if s["path"] else f" into {out} (no [publish] path: not sent)")
     failures, said, slow = 0, "", False
     dest = None
-    made_at: dict[str, float] = {}   # all six afresh the first time
     while True:
         began = time.monotonic()
         try:
-            fresh = list(CHART_PERIODS) if not made_at else due(made_at, s["every"], began)
-            files = compose(cfg, write_path, out, s["pages"], own_dir, fresh)
-            made_at.update({p: time.monotonic() for p in fresh})
+            files = compose(cfg, write_path, out, s["pages"], own_dir)
             took = time.monotonic() - began
             if s["path"]:
                 dest, count = send_changed(cfg, write_path, s["path"], files, dest)
@@ -245,7 +226,7 @@ def run(cfg: configparser.ConfigParser, write_path: Path, own_dir: Path | None =
                     log.info("Publishing to %s works again", s["path"])
                 failures, said = 0, ""
                 upkeep._write_json(record, result)
-            if took > s["every"] and len(fresh) < len(CHART_PERIODS) and not slow:
+            if took > s["every"] and not slow:
                 log.warning("Composing the pages took %.1f s, longer than every %g s; [publish] every could be longer",
                             took, s["every"])
                 slow = True

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cc0ac import private, publish, store, upkeep, web, wizard
+from cc0ac import chart_cache, private, publish, store, upkeep, web, wizard
 
 HERE = Path(__file__).resolve().parent.parent
 TEMPLATE = (HERE / "config.ini.example").read_text()
@@ -86,17 +86,15 @@ class Compose(unittest.TestCase):
                 self.assertIn("units", got)
             self.assertIn("CC0AC_PUBLISHED", (d / "published" / "index.html").read_text())   # the charts, as index
 
-    def test_only_the_periods_asked_for_are_made_afresh(self):
+    def test_the_charts_come_from_the_kept_answers(self):
+        # Made again past their pace by chart_cache (test_1_7_28), not by publishing itself.
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             readings(d)
-            publish.compose(station(d), d, d / "published", "charts")
-            for period in publish.CHART_PERIODS:
-                (d / "published" / f"history-{period}.json").write_text("old")
-            files = publish.compose(station(d), d, d / "published", "charts", periods=["today"])
-            self.assertNotEqual((d / "published" / "history-today.json").read_text(), "old")
-            self.assertEqual((d / "published" / "history-year.json").read_text(), "old")
-            self.assertIn(d / "published" / "history-year.json", files)   # kept, still published
+            chart_cache.forget()
+            with mock.patch.object(chart_cache, "history", wraps=chart_cache.history) as kept:
+                publish.compose(station(d), d, d / "published", "charts")
+            self.assertEqual(sorted(c.args[2]["period"] for c in kept.call_args_list), sorted(publish.CHART_PERIODS))
 
     def test_the_pages_are_the_same_from_one_composition_to_the_next(self):
         with tempfile.TemporaryDirectory() as d:
@@ -126,28 +124,6 @@ class Compose(unittest.TestCase):
             (d / "alerts.js").unlink()
             publish.compose(station(d), d, d / "published", "dashboard")
             self.assertFalse((d / "published" / "alerts.js").exists())
-
-
-class Pace(unittest.TestCase):
-    """The charts cost 150 s for all six on akientiny (measured 2026-12-23): each period at its own pace."""
-
-    def test_nothing_due_while_fresh(self):
-        made = {p: 1000.0 for p in publish.CHART_PERIODS}
-        self.assertEqual(publish.due(made, 60, 1100.0), [])
-
-    def test_the_stalest_one_only(self):
-        made = {p: 0.0 for p in publish.CHART_PERIODS}
-        made["24h"] = 100.0
-        self.assertEqual(publish.due(made, 60, 400.0), ["today"])
-
-    def test_a_year_waits_hours_whatever_the_interval(self):
-        fresh = lambda now: {p: now - 10 for p in publish.CHART_PERIODS}   # the others just made
-        self.assertEqual(publish.due({**fresh(19800.0), "year": 0.0}, 60, 19800.0), [])   # 5.5 hours
-        self.assertEqual(publish.due({**fresh(21600.0), "year": 0.0}, 60, 21600.0), ["year"])
-
-    def test_a_longer_interval_than_the_pace_wins(self):
-        made = {p: 0.0 for p in publish.CHART_PERIODS}
-        self.assertEqual(publish.due({**made, "24h": 1000.0}, 900, 600.0), [])
 
 
 class Send(unittest.TestCase):

@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, diagnostics, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, chart_cache, diagnostics, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     DEFAULT_TITLE,
@@ -36,7 +36,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.status import LOG_PATH, log_folder, system_status
-from cc0ac.store import history, noaa_summary, summaries
+from cc0ac.store import noaa_summary, summaries
 
 log = logging.getLogger("acurite")
 
@@ -127,7 +127,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
     beyond = strike_limit(cfg) if cfg is not None else None
 
     def charts_data(db: Path, names: SensorNames, q: Query) -> dict:
-        return history(db, names, q, beyond)
+        # One kept copy per period button for every visitor and for publishing (chart_cache.py).
+        return chart_cache.history(db, names, q, beyond)
 
     mcp_server_ = mcp_server.Server(mcp_server.Station(read_data, query(charts_data), query(summaries)),
                                     station_version()) if mcp else None
@@ -533,11 +534,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 s = publish.settings(cfg) or {"pages": cfg.get("publish", "pages", fallback="dashboard").strip().lower()
                                               or "dashboard", "path": cfg.get("publish", "path", fallback="").strip()}
                 try:
-                    # The charts' history files as the timer last made them (made only if missing):
-                    # making all six afresh takes a small computer minutes.
                     files = publish.compose(cfg, write_path, write_path / "published",
-                                            s["pages"] if s["pages"] in publish.PAGES else "dashboard", own_dir,
-                                            periods=())
+                                            s["pages"] if s["pages"] in publish.PAGES else "dashboard", own_dir)
                     if not s["path"]:
                         self._answer(200, f"Composed {len(files)} files into {write_path / 'published'}; nowhere to send them.")
                         return None
@@ -670,6 +668,7 @@ def run_web_server(cfg: configparser.ConfigParser, write_path: Path, config_path
         log.warning("[web] pages folder %s not found; serving the shipped pages only", own_dir)
     handler = _make_web_handler(write_path, database_path(cfg), sensor_map(cfg), own_dir, page_title(cfg), config_path,
                                 cfg.getboolean("web", "mcp", fallback=True), cfg)
+    chart_cache.keep_stats_in(write_path / "chart-stats.json")   # how the charts are used, for the Status page
     try:     # the page's copy of what you measured, fresh at each start (and the table made)
         measured.write(write_path, database_path(cfg))
     except Exception as exc:

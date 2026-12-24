@@ -197,8 +197,9 @@ def _rain_totals(con: sqlite3.Connection, now: datetime) -> dict:
     days = _local_days(con)
     today = now.date()
     week_start = today.toordinal() - (today.isoweekday() % 7)   # weeks start on Sunday
+    dated = [(datetime.strptime(d, "%Y-%m-%d").date(), r) for d, r in days]   # once, not once per total
     def total(keep: Any) -> float:
-        return round(sum(r for d, r in days if keep(datetime.strptime(d, "%Y-%m-%d").date())), 2)
+        return round(sum(r for d, r in dated if keep(d)), 2)
     return {"today": total(lambda d: d == today),
             "week": total(lambda d: d.toordinal() >= week_start),
             "month": total(lambda d: (d.year, d.month) == (today.year, today.month)),
@@ -218,7 +219,8 @@ def _rain_buckets(con: sqlite3.Connection, lo: float, hi: float, step: int, off:
             day = datetime.strptime(d, "%Y-%m-%d").astimezone().timestamp()
             buckets[key(day)] = buckets.get(key(day), 0) + (rain or 0)
     else:
-        rows = con.execute(f"""SELECT received_utc, rain_day_in FROM readings
+        # The time as epoch seconds from SQLite: parsing each one in Python was most of a month's chart.
+        rows = con.execute(f"""SELECT CAST(strftime('%s', received_utc) AS INTEGER), rain_day_in FROM readings
             WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL AND received_utc < ?
               AND received_utc >= (SELECT coalesce(max(received_utc), '') FROM readings
                                    WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL AND received_utc < ?)
@@ -231,7 +233,7 @@ def _rain_buckets(con: sqlite3.Connection, lo: float, hi: float, step: int, off:
                 # when it falls, and not rain again when it climbs back.
                 reset = total <= prev / 2
                 grew = total if reset else total - prev
-                t = iso_to_epoch(stamp)
+                t = stamp
                 if grew > 0 and t >= lo:
                     buckets[key(t)] = buckets.get(key(t), 0) + grew
                 if total < prev and not reset:

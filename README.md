@@ -814,14 +814,12 @@ the first sending only the files that changed go, all in one login, **Send now**
 and a restart included; everything goes again once a day, so a file lost at the
 far end comes back. Each sending shows on the Status page under Sent to. The
 dashboard's data is a few small files, so every minute or less is fine. **The
-charts are heavy:** each period button's data is read from the whole readings
-database, and on a small computer with two years of readings that took 150
-seconds for all six (Today and 24 hours 5 s each, Week 9, Month 25, Year 47, All
-time 51). Composing them every minute would keep it busy for nothing, so each
-period is made afresh at its own pace whatever the interval says: Today and 24
-hours every 5 minutes, Week every 30, Month every hour, Year and All time every
-6 hours, one period per composition at most. That is about 5% of one core. The
-service log says so if a composition takes longer than the interval. A published copy of the charts has no
+charts are the heavy part**, read from the readings database, so they take the
+answers the station keeps for its own visitors: each period
+button's is worked out at most once every 5 minutes, which on a small computer
+with five years of readings takes under a second per period (since 1.7.27), so
+a chart file changes, and is sent, at most every 5 minutes whatever the interval
+says. The service log says so if a composition takes longer than the interval. A published copy of the charts has no
 Range button, since a plain web server can't answer its questions, and it has
 none of the pages that answer only on your own network (Status, Setup and the
 rest). If sending fails three times running, the dashboard's 🛠️ System
@@ -1776,6 +1774,17 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.28** · Dec 24, 2026
+- **One answer per chart, shared by everyone looking.** Each period button's chart (Today through
+  All time) is now worked out at most once every 5 minutes and kept, instead of afresh for every
+  visitor: twenty people opening the Year chart at once cost the station one working-out, not
+  twenty. While it is being worked out again, everyone else gets the copy from before at once. A
+  Range can't be kept, so ranges are worked out one at a time. Publishing sends the same kept
+  answers, and has no pace of its own any more. The Status page has a new Charts table: how often
+  each period was asked for, how often worked out and how long that took, so the pace can be set
+  from how the charts are used.
+- The Month chart's rain bars are faster (3 s → under 1 s on a small computer).
 
 **1.7.27** · Dec 24, 2026
 - **The charts are much faster.** Each period button read every reading in its period, and the
