@@ -93,6 +93,7 @@ from cc0ac.store import (
     noaa_summary,
     open_db,
     roll_up,
+    roll_up_slots,
     store_reading,
     summaries,
 )
@@ -123,6 +124,7 @@ def import_raw(cfg: configparser.ConfigParser) -> None:
         else:
             skipped += 1
     days = roll_up(con, time.time(), rebuild=True)
+    roll_up_slots(con, time.time(), rebuild=True)
     total = con.execute("SELECT count(*) FROM readings").fetchone()[0]
     print(f"{days} days summed up; ", end="")
     print(f"{added} readings added, {skipped} already stored, {other} other requests left out; "
@@ -193,6 +195,7 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
     except (ValueError, OSError, sqlite3.Error) as e:
         sys.exit(f"Import stopped: {e} ({added} readings added before it)")
     days = roll_up(con, time.time(), rebuild=True)
+    roll_up_slots(con, time.time(), rebuild=True)
     print(f"{added} readings added (sensor {', '.join(sorted(into)) or target}), "
           f"{same} already there, {later} left out as newer than the station's own readings, "
           f"{empty} with nothing usable; {days} days summed up. The records card counts them within the hour.")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import configparser
 import json
 import logging
+import math
 import sqlite3
 import time
 from collections.abc import Callable
@@ -61,7 +62,14 @@ def open_db(path: Path) -> sqlite3.Connection:
         con.execute("ALTER TABLE readings ADD COLUMN suspect TEXT")   # a database from before 1.3.10
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_sensor ON readings (sensor_id, received_utc)")
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_time ON readings (received_utc)")
+    # The few readings with these, found without reading the rest (1.7.27): a year's chart
+    # read every reading of the year to find the handful held back, or strikes where none were.
+    have = {r[1] for r in con.execute("PRAGMA table_info(readings)")}
+    for name, column in (("suspect", "suspect"), ("strikes", "strike_count"), ("rain", "rain_day_in")):
+        if column in have:   # a database from before a column was added doesn't have it
+            con.execute(f"CREATE INDEX IF NOT EXISTS readings_{name} ON readings (received_utc) WHERE {column} IS NOT NULL")
     open_daily(con)
+    open_slots(con)
     return con
 
 
@@ -153,13 +161,32 @@ OUTDOOR = "(" + ", ".join(f"'{t}'" for t in OUTDOOR_TYPES) + ")"
 
 
 def _local_days(con: sqlite3.Connection, lo: float | None = None, hi: float | None = None) -> list:
-    """[(local date 'YYYY-MM-DD', that day's rain)] from the outdoor sensor's dailyrainin."""
+    """[(local date 'YYYY-MM-DD', that day's rain)] from the outdoor sensor's dailyrainin: the
+    finished days from `daily` (roll_up), the rest from the readings. Reading every reading
+    since the station began for the all-time total was most of a chart's time (1.7.27)."""
+    lo_day = epoch_to_day(lo) if lo is not None else ""
+    hi_day = epoch_to_day(hi) if hi is not None else "9999-12-31"
+    stored: list = []
+    since = lo
+    if _has_table(con, "daily"):
+        # Whole days only: the day `hi` falls in may be cut short, and comes from the readings.
+        stored = con.execute(f"""SELECT day, max(rain_in) FROM daily
+            WHERE type IN {OUTDOOR} AND rain_in IS NOT NULL AND day >= ? AND day < ?
+            GROUP BY day ORDER BY day""", [lo_day, hi_day]).fetchall()
+        last = con.execute("SELECT max(day) FROM daily WHERE day < ?", [hi_day]).fetchone()[0]
+        if last is not None and last >= lo_day:
+            after = datetime.strptime(last, "%Y-%m-%d") + timedelta(days=1)
+            since = max(lo or 0, after.astimezone().timestamp())
     where, args = "", []
-    if lo is not None and hi is not None:
-        where, args = "AND received_utc >= ? AND received_utc < ?", [epoch_to_iso(lo), epoch_to_iso(hi)]
-    return con.execute(f"""SELECT date(received_utc, 'localtime') AS d, max(rain_day_in)
+    if since is not None:
+        where, args = "AND received_utc >= ?", [epoch_to_iso(since)]
+    if hi is not None:
+        where, args = where + " AND received_utc < ?", args + [epoch_to_iso(hi)]
+    tail = con.execute(f"""SELECT date(received_utc, 'localtime') AS d, max(rain_day_in)
         FROM readings WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL {where}
         GROUP BY d ORDER BY d""", args).fetchall()
+    seen = {d for d, _ in stored}
+    return stored + [r for r in tail if r[0] not in seen]
 
 
 def epoch_to_iso(epoch: float) -> str:
@@ -286,7 +313,7 @@ def for_pages(db_path: Path, sensors: SensorNames) -> sqlite3.Connection:
     left_out = sorted(getattr(sensors, "hidden", ()))
     if left_out:
         ids = ", ".join("'" + sid.replace("'", "''") + "'" for sid in left_out)
-        for table in ("readings", "daily"):
+        for table in ("readings", "daily", "slots"):
             if con.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?", [table]).fetchone():
                 con.execute(f"CREATE TEMP VIEW {table} AS SELECT * FROM main.{table} "
                             f"WHERE lower(sensor_id) NOT IN ({ids})")
@@ -320,18 +347,21 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
 
         out_names = ["temp_f", "temp_min", "temp_max", "dew_point_f", "feels_like_f", "humidity_pct",
                      "wind_mph", "wind_gust_mph", "wind_dir_deg", "pressure_inhg", "uv_index", "light_lux"]
-        outdoor = con.execute(f"""SELECT {bucket} AS b, avg(temp_f), min(temp_f), max(temp_f),
-                avg(dew_point_f), avg(feels_like_f), avg(humidity_pct), avg(wind_mph), max(wind_gust_mph),
-                (degrees(atan2(avg(sin(radians(wind_dir_deg))), avg(cos(radians(wind_dir_deg))))) + 360) % 360,
-                avg(pressure_inhg), max(uv_index), avg(light_lux)
-            FROM readings WHERE type IN {OUTDOOR} AND received_utc >= :lo AND received_utc < :hi
-            GROUP BY b""", span).fetchall()
+        parts = _parts(con, lo, hi, step, off)
+        outdoor = con.execute(f"""SELECT (slot + :off) / :step * :step - :off AS b,
+                {_avg("temp_f")}, min(min_temp_f), max(max_temp_f), {_avg("dew_point_f")}, {_avg("feels_like_f")},
+                {_avg("humidity_pct")}, {_avg("wind_mph")}, max(max_wind_gust_mph),
+                (degrees(atan2(sum(sum_dir_sin), sum(sum_dir_cos))) + 360) % 360,
+                {_avg("pressure_inhg")}, max(max_uv_index), {_avg("light_lux")}
+            FROM ({parts["sql"]}) WHERE type IN {OUTDOOR} GROUP BY b""", {**span, **parts["args"]}).fetchall()
+        by_room: dict = {}
+        for b, sid, kind, temp, hum in con.execute(f"""SELECT (slot + :off) / :step * :step - :off AS b,
+                sensor_id, max(type), {_avg("temp_f")}, {_avg("humidity_pct")}
+            FROM ({parts["sql"]}) WHERE type NOT IN {OUTDOOR} GROUP BY b, sensor_id""", {**span, **parts["args"]}):
+            by_room.setdefault((sid, kind), []).append((b, temp, hum))
         rooms = []
-        for sid, kind in con.execute(f"""SELECT DISTINCT sensor_id, type FROM readings
-                WHERE type NOT IN {OUTDOOR} AND received_utc >= ? AND received_utc < ?""", [epoch_to_iso(lo), epoch_to_iso(hi)]):
-            temp, hum = column(con.execute(f"""SELECT {bucket} AS b, avg(temp_f), avg(humidity_pct)
-                FROM readings WHERE sensor_id = :sid AND received_utc >= :lo AND received_utc < :hi
-                GROUP BY b""", {**span, "sid": sid}).fetchall(), 2)
+        for (sid, kind), rows in by_room.items():
+            temp, hum = column(rows, 2)
             rooms.append({"id": sid, "name": sensors.get(sid, f"{kind} {sid}"), "temp_f": temp, "humidity_pct": hum})
         rooms.sort(key=lambda r: display_order(sensors, r["id"], r["name"]))
         # What sanity.py held back, bucket by bucket, for the charts to show faded.
@@ -531,6 +561,97 @@ def roll_up(con: sqlite3.Connection, now: float, rebuild: bool = False) -> int:
         done += bool(rows)
     con.commit()
     return done
+
+
+#
+# Half-hours (1.7.27). The charts' long periods averaged every reading in them on every visit:
+# a year is 1.3 million readings, a minute of a small computer's time. `slots` keeps each
+# finished half-hour's sums, counts, lows and highs per sensor, so a year reads 35 thousand
+# rows instead, and the averages come out the same (a sum over the sums, over the counts).
+# Half an hour, not an hour, so the buckets line up in the time zones half an hour off.
+
+SLOT = 1800
+SLOT_AVG = ("temp_f", "dew_point_f", "feels_like_f", "humidity_pct", "wind_mph", "pressure_inhg", "light_lux")
+SLOT_COLUMNS = ([c for name in SLOT_AVG for c in (f"sum_{name}", f"n_{name}")]
+                + ["min_temp_f", "max_temp_f", "max_wind_gust_mph", "max_uv_index", "sum_dir_sin", "sum_dir_cos"])
+SLOT_SQL = ", ".join([f for name in SLOT_AVG for f in (f"sum({name})", f"count({name})")]
+                     + ["min(temp_f)", "max(temp_f)", "max(wind_gust_mph)", "max(uv_index)",
+                        "sum(sin(radians(wind_dir_deg)))", "sum(cos(radians(wind_dir_deg)))"])
+SLOT_OF = f"CAST(strftime('%s', received_utc) AS INTEGER) / {SLOT} * {SLOT}"
+
+
+def open_slots(con: sqlite3.Connection) -> None:
+    con.execute(f"""CREATE TABLE IF NOT EXISTS slots (
+        slot INTEGER NOT NULL,       -- the half-hour's start, epoch seconds
+        sensor_id TEXT NOT NULL,
+        type TEXT,
+        {", ".join(f"{c} {'INTEGER' if c.startswith('n_') else 'REAL'}" for c in SLOT_COLUMNS)},
+        PRIMARY KEY (slot, sensor_id)
+    )""")
+    # How far the half-hours are summed up: every reading before `through` is in `slots`.
+    con.execute("CREATE TABLE IF NOT EXISTS slots_through (through INTEGER NOT NULL)")
+
+
+def slots_through(con: sqlite3.Connection) -> int | None:
+    """Epoch seconds every reading before which is summed up in `slots`; None before the first."""
+    if not _has_table(con, "slots_through"):
+        return None
+    row = con.execute("SELECT max(through) FROM slots_through").fetchone()
+    return row[0] if row else None
+
+
+def roll_up_slots(con: sqlite3.Connection, now: float, rebuild: bool = False,
+                  most_s: float | None = None) -> bool:
+    """Sum up the finished half-hours not yet in `slots` (all of them again, with rebuild), at
+    most `most_s` seconds of them: the first time, the station's whole history takes a small
+    computer most of a minute, and readings arriving meanwhile would wait on the database, so
+    the recorder catches up a week at a time. Readings are stored as they arrive, so a
+    finished half-hour never changes; an import of old readings rebuilds. True once caught up."""
+    open_slots(con)
+    if rebuild:
+        con.execute("DELETE FROM slots")
+        con.execute("DELETE FROM slots_through")
+    start = slots_through(con)
+    if start is None:
+        first = con.execute("SELECT min(received_utc) FROM readings").fetchone()[0]
+        start = int(iso_to_epoch(first)) // SLOT * SLOT if first else int(now) // SLOT * SLOT
+    goal = int(now) // SLOT * SLOT
+    end = goal if most_s is None else min(goal, start + int(most_s) // SLOT * SLOT)
+    if end > start:
+        con.execute(f"""INSERT OR REPLACE INTO slots (slot, sensor_id, type, {", ".join(SLOT_COLUMNS)})
+            SELECT {SLOT_OF} AS s, sensor_id, max(type), {SLOT_SQL} FROM readings
+            WHERE received_utc >= ? AND received_utc < ? GROUP BY s, sensor_id""",
+                    [epoch_to_iso(start), epoch_to_iso(end)])
+    con.execute("DELETE FROM slots_through")
+    con.execute("INSERT INTO slots_through (through) VALUES (?)", [max(end, start)])
+    con.commit()
+    return end >= goal
+
+
+def _avg(name: str) -> str:
+    return f"sum(sum_{name}) * 1.0 / sum(n_{name})"
+
+
+def _parts(con: sqlite3.Connection, lo: float, hi: float, step: int, off: int) -> dict:
+    """The readings of [lo, hi) as rows of sums per sensor and piece of time ("slot"): the
+    stored half-hours where they fit whole, the readings themselves at the ends."""
+    raw_grain = math.gcd(step, abs(off)) if off else step
+    named = ", ".join(f"{e} AS {c}" for e, c in zip(SLOT_SQL.split(", "), SLOT_COLUMNS))
+    raw = (f"""SELECT CAST(strftime('%s', received_utc) AS INTEGER) / :grain * :grain AS slot, sensor_id,
+            max(type) AS type, {named} FROM readings WHERE {{where}} GROUP BY 1, sensor_id""")
+    names = ", ".join(["slot", "sensor_id", "type", *SLOT_COLUMNS])
+    through = slots_through(con) if step % SLOT == 0 and off % SLOT == 0 else None
+    if through is not None:
+        a = min(math.ceil(lo / SLOT) * SLOT, hi)                    # the first whole half-hour
+        b = max(a, min(through, int(hi) // SLOT * SLOT))
+        if b > a:
+            grain = math.gcd(raw_grain, SLOT)
+            where = "(received_utc >= :lo AND received_utc < :a_iso) OR (received_utc >= :b_iso AND received_utc < :hi)"
+            sql = (f"SELECT {names} FROM slots WHERE slot >= :a AND slot < :b UNION ALL "
+                   + raw.format(where=where))
+            return {"sql": sql, "args": {"a": a, "b": b, "a_iso": epoch_to_iso(a), "b_iso": epoch_to_iso(b),
+                                         "grain": grain}}
+    return {"sql": raw.format(where="received_utc >= :lo AND received_utc < :hi"), "args": {"grain": raw_grain}}
 
 
 def _period_start(day: str, period: str) -> str:

@@ -27,6 +27,7 @@ from cc0ac.store import (
     iso_to_epoch,
     open_db,
     roll_up,
+    roll_up_slots,
     store_reading,
     strike_rise,
 )
@@ -139,6 +140,7 @@ class Recorder:
 
         self._db: sqlite3.Connection | None = None
         self._rolled_through: str | None = None   # local day daily summaries were last brought up to
+        self._slotted_through: int | None = None  # half-hour (epoch // 1800) they were last brought up to
 
     def _note_heard(self, sensor_id: str, who: str, epoch: float, snr: float | None = None) -> None:
         h = self._heard.setdefault(sensor_id, {}).setdefault(who, {"at": deque(), "snr": deque(), "since": epoch})
@@ -391,6 +393,12 @@ class Recorder:
                         if n:
                             log.info("Daily summaries: %d day(s) summed up", n)
                         self._rolled_through = day
+                    # Each finished half-hour, for the charts (store.slots); the first
+                    # time, the whole history a week per reading, so none waits long.
+                    slot = int(iso_to_epoch(now)) // 1800
+                    if slot != self._slotted_through:
+                        if roll_up_slots(self._db, iso_to_epoch(now), most_s=7 * 86400):
+                            self._slotted_through = slot
                 except sqlite3.Error as exc:
                     log.error("Store failed: %s (%s raw=%s)", exc, reading.source, reading.raw)
         return entry

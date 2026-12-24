@@ -1777,6 +1777,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.27** · Dec 24, 2026
+- **The charts are much faster.** Each period button read every reading in its period, and the
+  rain totals read every reading since the station began, even for Today: on a small computer
+  with five years of readings, 20 seconds for Today and over a minute for Year. The station now
+  keeps a summary of each finished half-hour per sensor, and the charts read those, with the
+  readings themselves only at the two ends; the rain by day reads the daily summaries it already
+  kept. On a copy of a real station's database every period gave the same answer as before, in
+  a fraction of the time (Year 15 s → 0.3 s on a laptop). The first time it runs, the station
+  sums up its history a week per incoming reading, so no reading waits long; until it has caught
+  up, the charts read the readings as before. In a time zone not a whole half-hour from UTC
+  (Nepal's, for one), the long periods still read the readings.
+
 **1.7.26** · Dec 24, 2026
 - A published dashboard installed as an app (Chrome's "Install") opened the web site's front page
   instead of the dashboard's own folder, e.g. `example.com/` for `example.com/weather/`. The app
