@@ -1777,6 +1777,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.26** · Dec 24, 2026
+- A published dashboard installed as an app (Chrome's "Install") opened the web site's front page
+  instead of the dashboard's own folder, e.g. `example.com/` for `example.com/weather/`. The app
+  now opens the folder it was installed from; on the station itself nothing changes.
+
 **1.7.25** · Dec 24, 2026
 - **Only one boot loader runs at a time.** On a Windows computer two ran at once (an old one
   left running beside a new one), each restarting its own version of the station, and an update

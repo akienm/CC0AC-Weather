@@ -23,7 +23,7 @@ class Installable(unittest.TestCase):
     def test_the_app_description_opens_full_screen_with_icons_that_exist(self):
         app = json.loads((HERE / "manifest.webmanifest").read_text())
         self.assertEqual(app["display"], "fullscreen")
-        self.assertEqual(app["start_url"], "/")
+        self.assertEqual(app["start_url"], "./")   # the page's own folder (1.7.26: a published copy)
         sizes = {i["sizes"] for i in app["icons"]}
         self.assertTrue({"192x192", "512x512"} <= sizes)     # what Chrome asks before it installs
         for icon in app["icons"]:
