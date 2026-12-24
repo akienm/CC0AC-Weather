@@ -1773,6 +1773,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.24** · Dec 23, 2026
+- The forecast's "Here:" line about rain read as if it hadn't rained in 10 days. It counts the
+  days the forecast gave about tonight's chance of rain, however long ago, and now says so: "of
+  the 10 days the forecast gave a 0–20% chance of rain, it rained on none."
+
 **1.7.23** · Dec 23, 2026
 - **Every box at the top says when.** A 🔔 station alert shows when it began in its corner
   ("2:48 PM", or "Tue 2:48 PM" from another day). A weather alert shows its span, "Thu 12:48 PM

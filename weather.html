@@ -333,7 +333,9 @@ function vsYesterday(loc, short) {
 function rainHere(loc, pop) {
   const band = (loc.rain || []).find(b => pop >= b.from && (pop < b.to || b.to === 100));
   return band && band.days >= 5
-    ? `<p><b>Here:</b> after a ${band.from}–${band.to}% chance, it rained on ${band.rained} of ${band.days} days.</p>` : '';
+    // Not "the last N days": every day the forecast gave about this chance, however long ago.
+    ? `<p><b>Here:</b> of the ${band.days} days the forecast gave a ${band.from}–${band.to}% chance of rain, `
+      + `it rained on ${band.rained ? band.rained : 'none'}.</p>` : '';
 }
 
 function dailyCard(fc, moonEmoji) {
