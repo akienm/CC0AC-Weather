@@ -515,7 +515,8 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         hub = {"found": False, "by_name": True, "sensors": [],
                "why": "The hub is switched on here, but nothing from it yet. Press Find my hub "
                       "to send its readings to this computer; its sensors show up below "
-                      "once it sends, every few minutes."}
+                      "once it sends, every few minutes. This computer has to be on the same "
+                      "network (the same router) as the hub."}
     heard = hub_heard(cfg)
     if heard is not None:
         hub["heard_minutes"] = heard

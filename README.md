@@ -158,6 +158,25 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 
 ## Install
 
+**How it gets its readings.** Your AcuRite Access hub already sends every reading
+over your house network to AcuRite's server. The station is a program on a computer
+in your house, and setup's **Find my hub** button tells the hub to send to that
+computer instead; the station keeps each reading and passes it on to AcuRite, so
+the AcuRite app keeps working. Nothing listens in on your network, and on Windows,
+a Mac or Docker no cable goes from the hub to the computer. **The one thing it
+needs: the computer is on the same network as the hub,** that is, on the same
+router (Wi-Fi or cable, either is fine). A computer on another network, a guest
+Wi-Fi or a VPN won't find the hub. (A Raspberry Pi or a spare Debian laptop can
+take the hub's cable instead, if you'd rather; that's optional.)
+
+**How to tell it's working.** On the setup page, **1 The hub** says
+**"Working: last heard 2 minutes ago"** once readings arrive, and your sensors
+appear below it to be named. The dashboard then shows your readings, and the
+Status page (the link at the bottom of the dashboard) says when each sensor was
+last heard. "Not found yet" means the hub hasn't been found on this computer's
+network: check that both are on the same router. To remove it again:
+[Uninstall](#uninstall).
+
 - **Easiest:** a ready-made Raspberry Pi card, [below](#the-easy-way-a-ready-made-raspberry-pi-card).
 - **A Windows computer, step by step:** [Start here on Windows](#start-here-on-windows).
 - **Any other computer:** [one command](#other-computers-one-command).
@@ -334,6 +353,41 @@ It can also warn about the weather itself: frost, heat, a falling barometer
 and lightning close by (see [Weather alerts](#weather-alerts)), and about the
 station: that it started or was stopped, that one sensor has gone quiet, or that
 a reading was held back as impossible (see [About the station](#about-the-station)).
+
+## Uninstall
+
+Uninstalling sends your hub back to AcuRite **first**, the same as **Undo** under
+**1 The hub** on the setup page, so the AcuRite app and its Weather Underground
+upload keep working. Then it stops the station and removes it. Your readings and
+settings are kept unless you ask, so installing again carries on from them.
+
+- **Windows:** double-click **uninstall.bat** in the folder you unzipped (or
+  download [CC0AC-Weather-Windows.zip](https://github.com/akienm/CC0AC-Weather/releases/latest/download/CC0AC-Weather-Windows.zip)
+  again: it's in there beside install.bat). It asks whether to keep your readings, and
+  Windows asks once more **"allow changes?"** to remove the firewall rule.
+  The readings are kept in `%LOCALAPPDATA%\CC0AC-Weather\station`.
+- **Debian, Ubuntu or a Pi installed with the one command:**
+  `sudo python3 /opt/cc0ac-weather/bootloader.py uninstall`. It removes the
+  service and every file the installer wrote outside its folder (each one still
+  marked as the installer's; a file you've changed by hand stays), and undoes the
+  hub port's network settings if it had one: plug the hub's cable back into your
+  router, and restart the computer to finish. The readings are kept in
+  `/var/lib/cc0ac-weather`; add `--everything` to delete them and the
+  `cc0ac-weather` user too. Packages it installed (`rtl-433`, `smartmontools`,
+  `smbclient`, `dnsmasq`) stay; `sudo apt remove` takes them away.
+- **Mac:** `python3 ~/Library/Application\ Support/CC0AC-Weather/bootloader.py uninstall`
+  (add `--everything` to delete the readings too). \*
+- **Docker:** press **Undo** under **1 The hub** on the setup page, then
+  `docker compose down` in `setup/docker`; `docker volume rm cc0ac-weather-data`
+  deletes the readings and settings too.
+- **The ready-made Pi card:** the card *is* the station. Plug the hub's cable back
+  into your router; the hub works exactly as before. Write a new card to use the
+  Pi for something else.
+
+If a hub can't be reached to send it back (it's unplugged, say), the uninstall
+stops and says so, rather than leave the hub sending to a computer that's gone.
+Set its **Server Name** back to `atlasapi.myacurite.com` on its own page
+(`http://HUB/`), or add `--leave-hub`.
 
 ## Looked after for you
 
@@ -1774,6 +1828,19 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.29** · Dec 25, 2026
+- **Uninstall.** `bootloader.py uninstall` on Linux and a Mac, and **uninstall.bat** in the Windows
+  zip. It sends the hub back to AcuRite first, so the AcuRite app keeps working, and stops if a hub
+  can't be reached rather than leave it sending to nothing. Then it removes the service, the files
+  the installer wrote and the program; the readings and settings stay unless you ask
+  ([Uninstall](#uninstall)). Tested on Ubuntu: install, uninstall, install again over the kept
+  readings, uninstall everything. Windows \* (built, not yet run) and Mac \*.
+- **Install says up front how readings arrive** (the hub sends over your house network, so the
+  computer has to be on the same router; no cable needed) and how to tell it's working.
+- **Installing again after an uninstall could stop part way** on Linux: the service the installer
+  starts wrote its record of what's installed at the same moment as the installer. The installer
+  now holds the service back until it's done.
 
 **1.7.28** · Dec 24, 2026
 - **One answer per chart, shared by everyone looking.** Each period button's chart (Today through

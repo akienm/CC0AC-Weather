@@ -47,6 +47,7 @@ HEALTH_WAIT_S = 15 * 60        # a new version has this long to prove itself
 HEALTH_POLL_S = 10
 ALIVE = "running"        # touched every minute by `run`
 LAUNCHD_LABEL = "com.github.akienm.cc0ac-weather"   # migration 0002's
+ACURITE_SERVER = "atlasapi.myacurite.com"   # where a hub sends when nobody has pointed it
 ASKED = "update-now"     # `update` by hand, while `run` is running
 ONLY_ONE = "run.lock"    # held by the one `run`, for as long as it runs (issue #9)
 REPORTING_WINDOW_S = 30 * 60   # a sensor heard this recently counts as reporting
@@ -791,7 +792,15 @@ def install(args: Any) -> Boot:
         boot.state.update(current=tree.name, security=max(boot.state["security"], sec))
         boot.save()
     shutil.copy2(tree / "updates" / "bootloader.py", root / "bootloader.py")
-    ran = run_migrations(boot, tree, image=args.image)
+    # Migration 0002 starts the service, whose `run` would write state.json beside this install
+    # (they collided on a reinstall, 1.7.29). Holding the only lock keeps that `run` waiting
+    # until the migrations are done; a boot loader already running holds it, and is left be.
+    only = hold_the_only_lock(root)
+    try:
+        ran = run_migrations(boot, tree, image=args.image)
+    finally:
+        if only is not None:
+            only.close()
     if boot.platform == "windows" and not args.image and "0012_windows_task" not in ran:
         # Running the installer again mends the logon task too: it may be one an admin window
         # registered (which install.ps1 has just removed, with the user's Yes), disabled, or gone.
@@ -851,6 +860,7 @@ def run(boot: Boot) -> None:
         log.warning("Another boot loader is already running in %s; this one leaves", boot.root)
         return
     boot.only_lock = only        # kept open while this runs; the OS lets go when it ends
+    boot.state = json.loads(boot.state_path.read_text())   # an install held the lock, and wrote it meanwhile
     station = Station(boot)
     stopping = threading.Event()
 
@@ -1111,6 +1121,200 @@ def utf8_mode() -> int | None:
     return subprocess.call([sys.executable, "-X", "utf8", *sys.argv])
 
 
+# ── Uninstall ─────────────────────────────────────────────────────────────────
+
+# Files the boot loader's steps wrote outside ROOT on a Pi or Debian computer. Each goes
+# only while it still carries the mark: a file someone has since written by hand stays.
+SYSTEM_FILES = ("/etc/systemd/system/cc0ac-weather.service",
+                "/etc/systemd/system/cc0ac-keep-network.service", "/etc/systemd/system/cc0ac-keep-network.timer",
+                "/usr/local/libexec/cc0ac-weather/keep-network", "/usr/local/libexec/cc0ac-weather/replug-radio",
+                "/etc/sudoers.d/cc0ac-weather-radio", "/etc/modprobe.d/cc0ac-weather-radio.conf",
+                "/etc/systemd/system/dnsmasq.service.d/cc0ac-restart.conf", "/etc/dnsmasq.d/cc0ac-hub.conf",
+                "/etc/NetworkManager/system-connections/cc0ac-hub.nmconnection",
+                "/etc/sysctl.d/90-cc0ac-forward.conf")
+NFTABLES = "/etc/nftables.conf"
+HUB_PORT_FILES = (NFTABLES, "/etc/dnsmasq.d/cc0ac-hub.conf", "/etc/sysctl.d/90-cc0ac-forward.conf",
+                  "/etc/NetworkManager/system-connections/cc0ac-hub.nmconnection")
+NFTABLES_STOCK = """#!/usr/sbin/nft -f
+
+flush ruleset
+
+table inet filter {
+	chain input {
+		type filter hook input priority filter;
+	}
+	chain forward {
+		type filter hook forward priority filter;
+	}
+	chain output {
+		type filter hook output priority filter;
+	}
+}
+"""
+NEEDS_ADMIN = 5   # Windows: the task was made from an administrator window; uninstall.ps1 asks
+
+
+def hubs_back(boot: Boot) -> list[str]:
+    """Send each hub this station pointed at itself back to AcuRite, with the running
+    version's own hub_point (the setup page's Undo). What's left pointed here comes back."""
+    state = Path(boot.settings["home"]) / ".cc0ac-weather" / "hub-pointed.json"
+    try:
+        pointed = json.loads(state.read_text())
+    except (OSError, ValueError):
+        return []
+    if not pointed:
+        return []
+    code = boot.version_dir() / "cc0ac" / "hub_point.py" if boot.state.get("current") else None
+    if code is None or not code.exists():
+        return [f"{h} at {w.get('ip')}" for h, w in pointed.items()]
+    hub_point = _load(code)
+    hub_point.STATE = state
+    left = []
+    for hub_id, was in pointed.items():
+        ip = was.get("ip", "")
+        print(f"Sending hub {hub_id} at {ip} back to AcuRite (it restarts; up to a minute)...", flush=True)
+        done = hub_point.point_back(ip) if ip else {"ok": False, "why": "no address kept for it"}
+        if done.get("ok"):
+            log.info("uninstall: hub %s at %s sends to AcuRite again", hub_id, ip)
+        else:
+            log.warning("uninstall: hub %s at %s: %s", hub_id, ip, done.get("why"))
+            left.append(f"{hub_id} at {ip}: {done.get('why')}")
+    return left
+
+
+def remove_service(boot: Boot) -> bool:
+    """Stop the station and take away what starts it. False: Windows wouldn't let this
+    window remove the task (made from an administrator window)."""
+    stop_service(boot)
+    if boot.platform == "windows":
+        task = ["schtasks", "/Query", "/TN", "CC0AC-Weather"]
+        if subprocess.run(task, capture_output=True).returncode == 0:
+            out = subprocess.run(["schtasks", "/Delete", "/TN", "CC0AC-Weather", "/F"], capture_output=True, text=True)
+            log.info("uninstall: schtasks /Delete: %s", (out.stdout or out.stderr).strip())
+            if subprocess.run(task, capture_output=True).returncode == 0:
+                return False
+    elif boot.platform == "macos":
+        uid = str(os.getuid()) if hasattr(os, "getuid") else "0"
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LAUNCHD_LABEL}"], capture_output=True)
+        (Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist").unlink(missing_ok=True)
+    elif boot.platform in ("pi", "debian"):
+        subprocess.run(["systemctl", "disable", "--now", "cc0ac-weather.service", "cc0ac-keep-network.timer"],
+                       capture_output=True)
+    return True
+
+
+def remove_system_files(prefix: Path = Path("/")) -> list[str]:
+    """Pi and Debian: the files the steps wrote, and the hub port's network and firewall."""
+    at = lambda f: prefix / f.lstrip("/")   # noqa: E731
+    gone = []
+    for f in SYSTEM_FILES:
+        path = at(f)
+        if path.exists() and MARK_TEXT in path.read_text(errors="replace"):
+            path.unlink()
+            gone.append(f)
+    for folder in ("/usr/local/libexec/cc0ac-weather", "/etc/systemd/system/dnsmasq.service.d"):
+        try:
+            at(folder).rmdir()
+        except OSError:
+            pass
+    nft = at(NFTABLES)
+    if nft.exists() and MARK_TEXT in nft.read_text(errors="replace"):
+        before = Path(str(nft) + ".before-cc0ac")
+        if before.exists():
+            before.replace(nft)
+        else:
+            nft.write_text(NFTABLES_STOCK)
+        gone.append(NFTABLES)
+    return gone
+
+
+def settle_system(gone: list[str], prefix: Path = Path("/")) -> None:
+    """Tell systemd, NetworkManager, nftables and dnsmasq what changed under them."""
+    subprocess.run(["systemctl", "daemon-reload"], capture_output=True)
+    if "/etc/NetworkManager/system-connections/cc0ac-hub.nmconnection" in gone:
+        subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
+    if NFTABLES in gone:
+        subprocess.run(["systemctl", "restart", "nftables"], capture_output=True)
+    if "/etc/dnsmasq.d/cc0ac-hub.conf" in gone:
+        others = [f for f in (prefix / "etc/dnsmasq.d").glob("*") if not f.name.startswith("README")]
+        subprocess.run(["systemctl", "restart" if others else "disable", *([] if others else ["--now"]), "dnsmasq"],
+                       capture_output=True)
+
+
+def remove_tree(root: Path, keep: Path | None) -> list[str]:
+    """Delete ROOT, all but `keep` when it lies inside ROOT. What couldn't go comes back."""
+    stuck: list[str] = []
+    note = lambda _f, path, _e: stuck.append(str(path))   # noqa: E731
+    if not root.exists():
+        return stuck
+    inside = keep is not None and keep.resolve().is_relative_to(root.resolve()) and keep.resolve() != root.resolve()
+    if not inside:
+        shutil.rmtree(root, onerror=note)
+        return stuck
+    top = root.resolve() / keep.resolve().relative_to(root.resolve()).parts[0]
+    for child in root.resolve().iterdir():
+        if child == top:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, onerror=note)
+        else:
+            try:
+                child.unlink()
+            except OSError:
+                stuck.append(str(child))
+    return stuck
+
+
+def uninstall(boot: Boot, everything: bool = False, leave_hub: bool = False) -> int:
+    """Hubs back to AcuRite first (else the AcuRite app goes quiet with the station), then
+    the service, the system files, and the program. The readings and settings stay unless
+    `everything`, so installing again carries on where it left off."""
+    if boot.platform == "docker":
+        print("In Docker: press Undo under 1 The hub on the setup page first, then\n"
+              "  docker compose down          (in setup/docker)\n"
+              "  docker volume rm cc0ac-weather-data   (only to delete the readings and settings too)")
+        return 0
+    if not leave_hub:
+        left = hubs_back(boot)
+        if left:
+            print("These hubs still send to this station, and would go quiet if it went:\n  " + "\n  ".join(left) +
+                  "\nOn the setup page, 1 The hub, press Undo; or set the hub's Server Name back to "
+                  f"{ACURITE_SERVER} on its own page (http://HUB/). Then run this again, or add --leave-hub.")
+            return 1
+    if not remove_service(boot):
+        print("Windows wouldn't let this window remove the CC0AC-Weather task: it was made from an "
+              "administrator window. uninstall.bat asks Windows for that.")
+        return NEEDS_ADMIN
+    gone: list[str] = []
+    if boot.platform in ("pi", "debian"):
+        gone = remove_system_files()
+        settle_system(gone)
+    home = Path(boot.settings["home"])
+    log.info("uninstall: removed %s; deleting %s%s", ", ".join(gone) or "no system files", boot.root,
+             f" and {home}" if everything else f" (keeping {home})")
+    logging.shutdown()   # updates.log is in ROOT
+    for h in logging.getLogger().handlers[:]:
+        logging.getLogger().removeHandler(h)
+    os.chdir(home.parent if home.exists() else Path.home())
+    stuck = remove_tree(boot.root, None if everything else home)
+    if everything:
+        stuck += remove_tree(home, None)
+        if boot.platform in ("pi", "debian") and boot.settings.get("user"):
+            subprocess.run(["userdel", boot.settings["user"]], capture_output=True)
+    print("CC0AC-Weather is uninstalled.")
+    if not everything and home.exists():
+        print(f"Your readings and settings are kept in {home}: installing again carries on from them. "
+              "To delete them too, delete that folder.")
+    if boot.settings.get("hub_network") and boot.platform in ("pi", "debian"):
+        print("If the hub's cable is plugged into this computer, plug it back into your router.")
+    if any(f in gone for f in HUB_PORT_FILES):
+        print("Restart the computer to finish undoing the hub port's network settings.")
+    if stuck:
+        print("Couldn't delete (close anything using them, then delete by hand):\n  " + "\n  ".join(stuck[:10]))
+        return 2
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="CC0AC-Weather's boot loader (UPDATES.md)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1137,6 +1341,10 @@ def main(argv: list[str] | None = None) -> None:
         s.add_argument("--root", default=str(here))
         if name == "update":
             s.add_argument("--security-only", action="store_true")
+    u = sub.add_parser("uninstall", help="send the hub back to AcuRite, then remove the station (readings kept)")
+    u.add_argument("--root", default=str(here))
+    u.add_argument("--everything", action="store_true", help="delete the readings and settings too")
+    u.add_argument("--leave-hub", action="store_true", help="remove it even if a hub still sends to it")
     sub.add_parser("ports", help="the wired ports that could take the hub's cable, for the installer")
     o = sub.add_parser("outside", help="the ports that reach the internet, besides the hub's; for the installer")
     o.add_argument("--except", dest="hub", help="the hub's port, never counted")
@@ -1169,6 +1377,8 @@ def main(argv: list[str] | None = None) -> None:
                 raise SystemExit(3)
         return
     boot = Boot(root)
+    if args.cmd == "uninstall":
+        sys.exit(uninstall(boot, args.everything, args.leave_hub))
     if args.cmd == "run":
         run(boot)
     elif args.cmd == "update":
