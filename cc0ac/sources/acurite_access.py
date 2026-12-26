@@ -235,7 +235,14 @@ def _hub_tls_context(cfg: configparser.ConfigParser) -> ssl.SSLContext:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     # The Access speaks TLS 1.1; modern OpenSSL refuses that by default.
     ctx.minimum_version = ssl.TLSVersion.TLSv1
-    ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+    try:
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+    except ssl.SSLError:
+        # LibreSSL (the Python that comes with macOS) has no security levels to lower, and
+        # refuses the "@SECLEVEL" word; its defaults already include what the Access speaks
+        # (issue #11).
+        log.info("This Python's TLS (%s) has no security levels; using its default ciphers", ssl.OPENSSL_VERSION)
+        ctx.set_ciphers("DEFAULT")
     ctx.load_cert_chain(crt, key)
     return ctx
 

@@ -1834,6 +1834,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.33** · Dec 26, 2026
+- **Mac: the AcuRite Access source starts on the Python that comes with macOS** (issue #11, found
+  and fixed by Daniel E. Weeks). That Python uses LibreSSL, which has no OpenSSL "security levels",
+  so the hub's TLS setup stopped with "No cipher can be selected". It now falls back to LibreSSL's
+  default ciphers. **\*** Tested with a simulated LibreSSL; on a Mac by Daniel, with his equivalent fix.
+
 **1.7.32** · Dec 26, 2026
 - **Windows: an install no longer stops on "certificate verify failed".** Windows fetches most
   trusted root certificates only the first time its own HTTPS needs one, and Python reads only
