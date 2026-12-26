@@ -205,8 +205,8 @@
   <a class="choice" id="apk-weather" href="#"><b>On this phone</b> · CC0AC Weather
     <span>Your dashboard as an app, and a weather widget for the home screen.</span></a>
   <a class="choice" id="apk-kiosk" href="#"><b>As a wall display</b> · CC0AC Kiosk
-    <span>For a spare phone or tablet: the dashboard full screen, dark when nobody's near, and back after a
-      restart. Five quick taps in the top-left corner open its menu (leave, or start over).</span></a>
+    <span>For a spare phone or tablet: the dashboard full screen, dark when nobody's near (or always on), and back
+      after a restart. Five quick taps in the top-left corner open its menu (screen, leave, or start over).</span></a>
   <p>Android asks once whether your browser may install apps: allow it, then open the downloaded file.</p>
   <button type="button" id="android-app-close">Close</button>
 </dialog>
@@ -1319,7 +1319,7 @@ function reloadIfStale() {
 // The Android apps: the link shows in an Android browser, never inside the apps themselves
 // (their web views add CC0AC-App to the user agent). ANDROID_RELEASE names the release the
 // APKs are attached to; it moves with each Android release, which isn't GitHub's "latest".
-const ANDROID_RELEASE = 'android-v3.1';
+const ANDROID_RELEASE = 'android-v3.2';
 const APK = name => `https://github.com/akienm/CC0AC-Weather/releases/download/${ANDROID_RELEASE}/${name}`;
 (() => {
   const link = document.getElementById('android-app'), box = document.getElementById('android-app-box');

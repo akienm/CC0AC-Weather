@@ -31,9 +31,9 @@ public class InfoActivity extends Activity {
 
         heading("Kiosk mode");
         text("Turns this phone into a wall display: your station's dashboard, full screen, going dark "
-                + "when nobody's touching it and waking at a touch. Android pins it to the screen and "
+                + "when nobody's touching it and waking at a touch, or always on if you'd rather. Android pins it to the screen and "
                 + "asks you first. To leave, press Back, or tap the top-left corner five times quickly "
-                + "for the kiosk's menu (leave, or start over).\n\n"
+                + "for the kiosk's menu (keep the screen on, leave, or start over).\n\n"
                 + "For a display nobody can leave (no lock screen, no way out), set up a freshly reset "
                 + "phone with setup-phone.sh from a computer; the station's README says how.\n\n"
                 + "For a home-screen widget and your dashboard on your own phone, install CC0AC Weather.");
@@ -47,6 +47,12 @@ public class InfoActivity extends Activity {
         home.setText("Make it this phone's home screen, so it comes back after a restart");
         home.setChecked(true);
         box.addView(home);
+        // Akien 2026-12-25: the bedroom likes it dark, the living room reads it from across the room.
+        CheckBox awake = new CheckBox(this);
+        awake.setText("Keep the screen on all the time (otherwise it goes dark after 10 minutes "
+                + "without a touch, and a touch wakes it)");
+        awake.setChecked(Config.load(this).sleepMinutes == 0);
+        box.addView(awake);
         TextView problem = text("");
         Button start = new Button(this);
         start.setText("Start kiosk mode");
@@ -56,7 +62,7 @@ public class InfoActivity extends Activity {
                 problem.setText("Give it your station's address first: the one you open the dashboard at.");
                 return;
             }
-            Kiosk.start(this, u, home.isChecked());
+            Kiosk.start(this, u, home.isChecked(), awake.isChecked() ? 0 : Kiosk.SLEEP_MINUTES);
         });
         box.addView(start);
 

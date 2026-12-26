@@ -293,10 +293,14 @@ public class KioskActivity extends Activity {
      *  needs a hidden exit in the ui"; "reset the app's data, and it would ask the kiosk or not
      *  question again ... if i repurpose something"). A locked kiosk has the PIN prompt instead. */
     private void cornerMenu() {
+        boolean alwaysOn = cfg.sleepMinutes == 0;
+        String screen = alwaysOn ? "Let the screen go dark when idle (" + Kiosk.SLEEP_MINUTES + " min)"
+                : "Keep the screen on all the time";
         new AlertDialog.Builder(this)
                 .setTitle("CC0AC Kiosk")
-                .setItems(new String[] {"Leave kiosk mode", "Start over"}, (d, w) -> {
-                    if (w == 0) Kiosk.leave(this);
+                .setItems(new String[] {screen, "Leave kiosk mode", "Start over"}, (d, w) -> {
+                    if (w == 0) setAlwaysOn(!alwaysOn);
+                    else if (w == 1) Kiosk.leave(this);
                     else new AlertDialog.Builder(this)
                             .setTitle("Start over?")
                             .setMessage("Forgets the station's address and leaves kiosk mode. The app opens on its "
@@ -307,6 +311,14 @@ public class KioskActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Always on, or dark when idle: the living room reads it from across the room, the
+     *  bedroom likes it dark (Akien 2026-12-25). Not on a locked kiosk: its script sets this. */
+    private void setAlwaysOn(boolean on) {
+        Config.prefs(this).edit().putInt("sleep_minutes", on ? 0 : Kiosk.SLEEP_MINUTES).commit();
+        cfg = Config.load(this);
+        wake();
     }
 
     private void askForPin() {

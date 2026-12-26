@@ -44,9 +44,11 @@ final class Kiosk {
     /** Switch kiosk mode on from the app's page. asHome: it becomes the home screen, so a
      *  restart or a press of Home comes back to it. Android asks the user about that first;
      *  the kiosk opens after (open(), from the page's onActivityResult) or at once. */
-    static void start(Activity a, String url, boolean asHome) {
+    static final int SLEEP_MINUTES = 10;   // going dark when idle; 0 keeps the screen on
+
+    static void start(Activity a, String url, boolean asHome, int sleepMinutes) {
         Config.prefs(a).edit().putString("url", url).putBoolean("kiosk_on", true)
-                .putBoolean("as_home", asHome).commit();
+                .putBoolean("as_home", asHome).putInt("sleep_minutes", sleepMinutes).commit();
         Policies.claimHome(a, asHome);
         if (!asHome || !askToBeHome(a)) open(a);
     }

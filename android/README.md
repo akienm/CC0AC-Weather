@@ -110,7 +110,8 @@ when nobody is using it, and a touch brings it back with fresh readings.
    to pin it to the screen. Say yes to both.
 
 To leave, press Back and choose **Leave**, or tap the top-left corner five times
-quickly for the kiosk's menu: **Leave kiosk mode**, or **Start over**, which also forgets
+quickly for the kiosk's menu: **Keep the screen on all the time** (or, once it is, **Let the
+screen go dark when idle**), **Leave kiosk mode**, or **Start over**, which also forgets
 the station's address and opens the app's first page, to set the phone up afresh. The
 phone's own home screen comes back.
 After a restart, the pin is asked for again once the phone is unlocked.

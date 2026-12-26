@@ -18,7 +18,7 @@ final class Config {
 
     private Config(SharedPreferences p) {
         url = p.getString("url", "");
-        sleepMinutes = p.getInt("sleep_minutes", 10);
+        sleepMinutes = p.getInt("sleep_minutes", Kiosk.SLEEP_MINUTES);
         wakeOnTouch = p.getBoolean("wake_on_touch", true);
         noLockScreen = p.getBoolean("no_lock_screen", true);
         lockAdb = p.getBoolean("lock_adb", false);

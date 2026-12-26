@@ -1608,8 +1608,10 @@ the screen, and keeps it on). Over plain `http://` the same menu makes only a
 shortcut to a browser tab. For a phone on the wall that nobody can leave, use the app:
 
 The CC0AC Kiosk app shows only your weather page, full screen. It goes
-dark when idle and wakes at a touch. **Five quick taps in the top-left corner** open its
-menu: leave kiosk mode, or **start over**, which forgets its settings so the phone can be
+dark when idle and wakes at a touch, or stays **always on** if you tick that when you start
+it (good for a display read from across the room). **Five quick taps in the top-left corner**
+open its menu: switch the screen between always on and dark when idle, leave kiosk mode, or
+**start over**, which forgets its settings so the phone can be
 set up again for something else. Switch it on from the app itself, or, for a
 spare phone on the wall that nobody can leave (no lock screen, no way out), lock
 it with one command over USB on a freshly reset phone:
@@ -1831,6 +1833,13 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.31** · Dec 25, 2026
+- **Android 3.2: a kiosk can stay always on.** CC0AC Kiosk's first page has **Keep the screen on
+  all the time**, and its five-tap menu switches between always on and going dark when idle, so a
+  living-room display read from across the room stays lit while the bedroom's still goes dark.
+  Going dark after 10 minutes stays the default. A kiosk locked with `setup-phone.sh` sets this
+  with `--sleep-minutes 0`, as before. Tested on Android 16 (emulator).
 
 **1.7.30** · Dec 25, 2026
 - **📱 Android app link.** On an Android phone the dashboard's footer offers the apps, as two
