@@ -20,9 +20,11 @@ from cc0ac import web   # noqa: E402
 
 
 class Installable(unittest.TestCase):
-    def test_the_app_description_opens_full_screen_with_icons_that_exist(self):
+    def test_the_app_description_with_icons_that_exist(self):
         app = json.loads((HERE / "manifest.webmanifest").read_text())
-        self.assertEqual(app["display"], "fullscreen")
+        # 1.7.30: an app with Android's own bars, so it can be left (Akien 2026-12-25: installed full
+        # screen, it "obviously can't exit it cleanly"); ⛶ Full screen still fills the screen.
+        self.assertEqual(app["display"], "standalone")
         self.assertEqual(app["start_url"], "./")   # the page's own folder (1.7.26: a published copy)
         sizes = {i["sizes"] for i in app["icons"]}
         self.assertTrue({"192x192", "512x512"} <= sizes)     # what Chrome asks before it installs
@@ -45,7 +47,7 @@ class Installable(unittest.TestCase):
                 base = f"http://127.0.0.1:{httpd.server_port}"
                 with urllib.request.urlopen(base + "/manifest.webmanifest", timeout=10) as r:
                     self.assertEqual(r.headers["Content-Type"], "application/manifest+json")
-                    self.assertEqual(json.loads(r.read())["display"], "fullscreen")
+                    self.assertEqual(json.loads(r.read())["display"], "standalone")
                 with urllib.request.urlopen(base + "/icon-512.png", timeout=10) as r:
                     self.assertEqual(r.headers["Content-Type"], "image/png")
                     self.assertEqual(r.read()[:8], b"\x89PNG\r\n\x1a\n")

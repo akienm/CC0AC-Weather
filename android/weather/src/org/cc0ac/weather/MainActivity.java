@@ -36,7 +36,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     static final String PREFS = "app";
     static final String EXTRA_URL = "org.cc0ac.weather.URL";
-    private static final int MENU_RELOAD = 1, MENU_WIDGET = 2, MENU_STATION = 3;
+    private static final int MENU_RELOAD = 1, MENU_WIDGET = 2, MENU_STATION = 3, MENU_START_OVER = 4;
     private static final long STALE_MS = 10 * 60_000L;   // back after this long: load fresh readings
 
     private WebView web;
@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
             root.setFitsSystemWindows(true);   // clear of the status and navigation bars (edge to edge from target 35)
             web = new WebView(this);
             WebSettings s = web.getSettings();
+            s.setUserAgentString(s.getUserAgentString() + " CC0AC-App");   // the dashboard offers no app to the app
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
             s.setAllowFileAccess(false);
@@ -227,6 +228,7 @@ public class MainActivity extends Activity {
         AppWidgetManager wm = getSystemService(AppWidgetManager.class);
         if (wm != null && wm.isRequestPinAppWidgetSupported()) m.add(0, MENU_WIDGET, 1, "Put a widget on the home screen");
         m.add(0, MENU_STATION, 2, "Station address");
+        m.add(0, MENU_START_OVER, 3, "Start over");
         return true;
     }
 
@@ -244,6 +246,7 @@ public class MainActivity extends Activity {
             case MENU_RELOAD: load(); return true;
             case MENU_WIDGET: pinWidget(this); return true;
             case MENU_STATION: showSetup(); return true;
+            case MENU_START_OVER: askStartOver(); return true;
         }
         return super.onOptionsItemSelected(item);
     }
@@ -258,6 +261,35 @@ public class MainActivity extends Activity {
         wm.requestPinAppWidget(new ComponentName(a, WeatherWidget.class), null,
                 android.app.PendingIntent.getBroadcast(a, 0, done,
                         android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE));
+    }
+
+    /** Back to a fresh install, for a phone that changes hands (Akien 2026-12-25: "reset the
+     *  app's data"): the station forgotten, here and in every widget, and the web view's saved
+     *  pages and cookies cleared. Widgets on the home screen stay, asking to be set up. */
+    private void askStartOver() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Start over?")
+                .setMessage("Forgets the station's address, here and in your widgets, and everything the app "
+                        + "saved. It opens on its first page, to be set up again.")
+                .setPositiveButton("Start over", (d, w) -> startOver())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startOver() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().commit();
+        Station.prefs(this).edit().clear().commit();
+        if (web != null) {
+            web.stopLoading();
+            web.clearCache(true);
+            web.clearHistory();
+        }
+        android.webkit.CookieManager.getInstance().removeAllCookies(null);
+        android.webkit.WebStorage.getInstance().deleteAllData();
+        showing = "";
+        AppWidgetManager wm = getSystemService(AppWidgetManager.class);
+        if (wm != null) for (int id : WeatherWidget.ids(this)) WeatherWidget.draw(this, wm, id);
+        showSetup();
     }
 
     // ---- the station's address ----

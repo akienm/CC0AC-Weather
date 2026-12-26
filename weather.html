@@ -69,7 +69,17 @@
   .row.add a { color: var(--accent); text-decoration: none; }
   dialog#measure { background: var(--card, #1b1f27); color: inherit; border: 1px solid var(--border); border-radius: 10px;
                    padding: 16px 18px; max-width: 360px; width: calc(100% - 40px); }
-  dialog#measure::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog#measure::backdrop, dialog#android-app-box::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog#android-app-box { background: var(--card, #1b1f27); color: inherit; border: 1px solid var(--border);
+    border-radius: 10px; max-width: 420px; padding: 16px; }
+  dialog#android-app-box h3 { margin: 0 0 10px; font-size: 16px; font-weight: 500; }
+  dialog#android-app-box .choice { display: block; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 8px; color: inherit; text-decoration: none; }
+  dialog#android-app-box .choice b { color: var(--accent); font-weight: 500; }
+  dialog#android-app-box .choice span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; }
+  dialog#android-app-box p { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  dialog#android-app-box button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
+    background: none; color: inherit; float: right; margin-top: 10px; }
   dialog#measure h3 { margin: 0 0 10px; font-size: 16px; font-weight: 500; }
   dialog#measure label { display: block; margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
   dialog#measure input, dialog#measure select { width: 100%; box-sizing: border-box; padding: 6px; font: inherit;
@@ -188,6 +198,19 @@
   <div class="buttons" id="lower-buttons"></div>
 </div>
 
+<!-- The Android apps (android/), offered only to an Android browser: which one depends on what
+     the phone is for, so the question is asked here, at the download (Akien 2026-12-25). -->
+<dialog id="android-app-box">
+  <h3>📱 Get the Android app</h3>
+  <a class="choice" id="apk-weather" href="#"><b>On this phone</b> · CC0AC Weather
+    <span>Your dashboard as an app, and a weather widget for the home screen.</span></a>
+  <a class="choice" id="apk-kiosk" href="#"><b>As a wall display</b> · CC0AC Kiosk
+    <span>For a spare phone or tablet: the dashboard full screen, dark when nobody's near, and back after a
+      restart. Five quick taps in the top-left corner open its menu (leave, or start over).</span></a>
+  <p>Android asks once whether your browser may install apps: allow it, then open the downloaded file.</p>
+  <button type="button" id="android-app-close">Close</button>
+</dialog>
+
 <!-- What you measured yourself (measured.py). Opened from the outdoor card, on your own network only. -->
 <dialog id="measure">
   <h3>📏 Something you measured</h3>
@@ -211,7 +234,7 @@
   </form>
 </dialog>
 
-<div class="pages"><a href="charts.html">📈 Charts</a><a href="#" id="fullscreen" hidden>⛶ Full screen</a><span id="local-pages" hidden>
+<div class="pages"><a href="charts.html">📈 Charts</a><a href="#" id="fullscreen" hidden>⛶ Full screen</a><a href="#" id="android-app" hidden>📱 Android app</a><span id="local-pages" hidden>
   <a href="/status">Status</a><a href="/noaa">NOAA summary</a><a href="/config.cgi">Config</a><a href="/setup">Setup</a>
   <a href="/log?f=service" target="_blank" rel="noopener">Service log</a><a href="/diagnostics" download>Diagnostics file</a></span></div>
 <div class="credit">CC0AC Weather <span id="version"></span> · made by Akien MacIain and Claude Code ·
@@ -1292,6 +1315,21 @@ function reloadIfStale() {
   if (performance.now() < STALE_MINUTES * 60000) return;
   loadScript('probe', 'current.js', () => { rememberFullScreen(); location.reload(); });
 }
+
+// The Android apps: the link shows in an Android browser, never inside the apps themselves
+// (their web views add CC0AC-App to the user agent). ANDROID_RELEASE names the release the
+// APKs are attached to; it moves with each Android release, which isn't GitHub's "latest".
+const ANDROID_RELEASE = 'android-v3.1';
+const APK = name => `https://github.com/akienm/CC0AC-Weather/releases/download/${ANDROID_RELEASE}/${name}`;
+(() => {
+  const link = document.getElementById('android-app'), box = document.getElementById('android-app-box');
+  if (!/Android/i.test(navigator.userAgent) || /CC0AC-App/.test(navigator.userAgent) || !box.showModal) return;
+  document.getElementById('apk-weather').href = APK('cc0ac-weather.apk');
+  document.getElementById('apk-kiosk').href = APK('cc0ac-kiosk.apk');
+  link.hidden = false;
+  link.addEventListener('click', e => { e.preventDefault(); box.showModal(); });
+  document.getElementById('android-app-close').addEventListener('click', () => box.close());
+})();
 
 // Full screen from a button: what the kiosk app does, minus the lock-down, on any browser
 // that allows it (not the iPhone's). An installed app (manifest.webmanifest, over https)

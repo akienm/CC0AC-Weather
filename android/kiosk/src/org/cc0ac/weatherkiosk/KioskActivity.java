@@ -30,7 +30,7 @@ import android.widget.TextView;
 /** The whole kiosk: the weather page, full screen, with a sleep that a touch wakes. */
 public class KioskActivity extends Activity {
     private static final long RETRY_MS = 30_000;
-    private static final int EXIT_TAPS = 7;           // taps in the top-left corner open the PIN prompt
+    private static final int EXIT_TAPS = 5;           // quick taps in the top-left corner open the kiosk's menu
     private static final long EXIT_TAP_WINDOW_MS = 4_000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -68,6 +68,7 @@ public class KioskActivity extends Activity {
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
+        s.setUserAgentString(s.getUserAgentString() + " CC0AC-App");   // the dashboard offers no app to the app
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(true);
@@ -270,7 +271,7 @@ public class KioskActivity extends Activity {
     }
 
     private void countCornerTap(MotionEvent ev) {
-        if (cfg.exitPin.isEmpty()) return;
+        if (Kiosk.locked(this) && cfg.exitPin.isEmpty()) return;   // locked with no PIN: no way out on screen
         float corner = 120 * getResources().getDisplayMetrics().density / 2;
         if (ev.getX() > corner || ev.getY() > corner) {
             cornerTaps = 0;
@@ -283,8 +284,29 @@ public class KioskActivity extends Activity {
         }
         if (++cornerTaps >= EXIT_TAPS) {
             cornerTaps = 0;
-            askForPin();
+            if (Kiosk.locked(this)) askForPin();
+            else cornerMenu();
         }
+    }
+
+    /** The hidden menu of a kiosk switched on from the app's page (Akien 2026-12-25: "kiosk mode
+     *  needs a hidden exit in the ui"; "reset the app's data, and it would ask the kiosk or not
+     *  question again ... if i repurpose something"). A locked kiosk has the PIN prompt instead. */
+    private void cornerMenu() {
+        new AlertDialog.Builder(this)
+                .setTitle("CC0AC Kiosk")
+                .setItems(new String[] {"Leave kiosk mode", "Start over"}, (d, w) -> {
+                    if (w == 0) Kiosk.leave(this);
+                    else new AlertDialog.Builder(this)
+                            .setTitle("Start over?")
+                            .setMessage("Forgets the station's address and leaves kiosk mode. The app opens on its "
+                                    + "first page again, to be set up afresh.")
+                            .setPositiveButton("Start over", (d2, w2) -> Kiosk.reset(this))
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void askForPin() {

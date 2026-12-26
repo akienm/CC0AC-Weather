@@ -14,7 +14,7 @@ usage: setup-phone.sh --url URL [options]
   --wake touch|power   touch: screen goes black, any touch wakes it (default)
                        power: real screen-off; the power button wakes it
   --lock-screen        keep the phone's lock screen (default: none, no PIN, no login)
-  --exit-pin PIN       allow leaving the kiosk: tap the top-left corner 7 times, enter PIN
+  --exit-pin PIN       allow leaving the kiosk: tap the top-left corner 5 times quickly, enter PIN
                        (default: no way out on screen; only this script can release it)
   --allow-camera       leave the camera on (default: disabled)
   --lock-adb           turn USB debugging off for good. After this, changing settings

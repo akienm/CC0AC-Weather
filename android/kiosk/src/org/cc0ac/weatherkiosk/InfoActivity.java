@@ -32,7 +32,8 @@ public class InfoActivity extends Activity {
         heading("Kiosk mode");
         text("Turns this phone into a wall display: your station's dashboard, full screen, going dark "
                 + "when nobody's touching it and waking at a touch. Android pins it to the screen and "
-                + "asks you first. To leave, press Back.\n\n"
+                + "asks you first. To leave, press Back, or tap the top-left corner five times quickly "
+                + "for the kiosk's menu (leave, or start over).\n\n"
                 + "For a display nobody can leave (no lock screen, no way out), set up a freshly reset "
                 + "phone with setup-phone.sh from a computer; the station's README says how.\n\n"
                 + "For a home-screen widget and your dashboard on your own phone, install CC0AC Weather.");

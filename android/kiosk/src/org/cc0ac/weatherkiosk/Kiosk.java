@@ -83,6 +83,29 @@ final class Kiosk {
         a.finish();   // the phone's own home screen comes back
     }
 
+    /** Back to a fresh install (never on a locked kiosk): its settings forgotten, kiosk mode
+     *  off, the home screen given back, and the app's first page open to be set up again. */
+    static void reset(Activity a) {
+        if (locked(a)) return;
+        Config.prefs(a).edit().clear().commit();
+        a.getSharedPreferences("widgets", Context.MODE_PRIVATE).edit().clear().commit();   // version 2's, read by suggestedUrl
+        Policies.claimHome(a, false);
+        if (pinned(a)) {
+            try {
+                a.stopLockTask();
+            } catch (IllegalStateException | SecurityException ignored) {
+                // not pinned after all
+            }
+        }
+        // Switching the home screen off closes the app's windows (Android, measured on 16), so
+        // the first page opens a moment after that, from the app rather than this activity.
+        Context app = a.getApplicationContext();
+        a.finish();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() ->
+                app.startActivity(new Intent(app, InfoActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)), 1500);
+    }
+
     static boolean pinned(Context c) {
         ActivityManager am = c.getSystemService(ActivityManager.class);
         return am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;

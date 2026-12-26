@@ -1602,12 +1602,15 @@ developer options on, the same thing from a computer:
 screen with the weather on any phone, tablet or computer whose browser allows it (all
 but the iPhone's); a touch on that link again, or the back button, leaves it. If the
 station answers on `https://` with a real certificate (`[web]` in config.ini), the
-browser's **Install app** (or *Add to Home screen*) makes an app that opens full screen
-by itself and keeps the screen on. Over plain `http://` the same menu makes only a
+browser's **Install app** (or *Add to Home screen*) makes an app of the dashboard, with
+the phone's own bars so it can be left like any app (its **⛶ Full screen** link still fills
+the screen, and keeps it on). Over plain `http://` the same menu makes only a
 shortcut to a browser tab. For a phone on the wall that nobody can leave, use the app:
 
 The CC0AC Kiosk app shows only your weather page, full screen. It goes
-dark when idle and wakes at a touch. Switch it on from the app itself, or, for a
+dark when idle and wakes at a touch. **Five quick taps in the top-left corner** open its
+menu: leave kiosk mode, or **start over**, which forgets its settings so the phone can be
+set up again for something else. Switch it on from the app itself, or, for a
 spare phone on the wall that nobody can leave (no lock screen, no way out), lock
 it with one command over USB on a freshly reset phone:
 
@@ -1828,6 +1831,21 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.30** · Dec 25, 2026
+- **📱 Android app link.** On an Android phone the dashboard's footer offers the apps, as two
+  choices: **On this phone** (CC0AC Weather: the dashboard as an app, plus a widget) or **As a wall
+  display** (CC0AC Kiosk). Not shown on other devices, nor inside the apps themselves. Checked in
+  Chrome on Android 16 (emulator); installing from it on a real phone \*.
+- **The dashboard installed as a web app can be left.** Chrome's "Install app" made it full screen
+  with no bars, which on a phone left no clean way out. It now keeps the phone's own bars, and its
+  ⛶ Full screen link still fills the screen when wanted.
+- **Android 3.1** (both apps): **CC0AC Kiosk** opens a hidden menu on **five quick taps in the
+  top-left corner**: leave kiosk mode, or **start over**, which forgets the station and opens the
+  app's first page for a phone that's being repurposed. A kiosk locked with `setup-phone.sh` still
+  asks for its PIN there (now 5 taps, was 7) \*. **CC0AC Weather** gets **Start over** in its ⋮ menu.
+  Tested on Android 16 (emulator): the menu, start over in both apps, and the kiosk coming back by
+  itself after a restart.
 
 **1.7.29** · Dec 25, 2026
 - **Uninstall.** `bootloader.py uninstall` on Linux and a Mac, and **uninstall.bat** in the Windows

@@ -28,7 +28,8 @@ CC0AC Weather needs Android 8 or later.
 
 The station's own links (Charts, Status and the rest) open in the app; Back
 returns. Links elsewhere open in your browser. The **⋮** menu has **Reload**,
-**Put a widget on the home screen** and **Station address**. If the station
+**Put a widget on the home screen**, **Station address** and **Start over**, which
+forgets the station (here and in the widgets) for a phone that changes hands. If the station
 can't be reached, the app says why, with **Try again** and **Change the
 station's address**.
 
@@ -108,7 +109,10 @@ when nobody is using it, and a touch brings it back with fresh readings.
 3. Android asks whether CC0AC Kiosk should be the home app, and then whether
    to pin it to the screen. Say yes to both.
 
-To leave, press Back and choose **Leave**. The phone's own home screen comes back.
+To leave, press Back and choose **Leave**, or tap the top-left corner five times
+quickly for the kiosk's menu: **Leave kiosk mode**, or **Start over**, which also forgets
+the station's address and opens the app's first page, to set the phone up afresh. The
+phone's own home screen comes back.
 After a restart, the pin is asked for again once the phone is unlocked.
 
 This is for a phone anyone in the house may pick up and use for something else.
@@ -164,7 +168,7 @@ leave out keep their current value.
 | `--wake touch` | dark means a black screen at the lowest backlight, and **any touch wakes it** (default) |
 | `--wake power` | dark means the screen is really off, and the **power button** wakes it |
 | `--lock-screen` | keep the phone's normal lock screen and PIN (default: none) |
-| `--exit-pin PIN` | lets someone at the phone leave the kiosk: tap the top-left corner 7 times, then enter the PIN. Settings opens; pressing Home returns to the kiosk |
+| `--exit-pin PIN` | lets someone at the phone leave the kiosk: tap the top-left corner 5 times quickly, then enter the PIN. Settings opens; pressing Home returns to the kiosk |
 | `--allow-camera` | leave the camera on (default: off) |
 | `--lock-adb` | turns USB debugging off for good. This is the most locked-down setting, but **changing settings or releasing the phone afterwards needs a factory reset** |
 | `--wifi SSID PASS` | join a WPA2 network (Android 11 and later) |
