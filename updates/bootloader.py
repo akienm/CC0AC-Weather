@@ -27,6 +27,7 @@ import random
 import re
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -34,6 +35,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -83,8 +85,57 @@ def vname(v: tuple[int, int, int], security: int = 0) -> str:
 
 def _download(url: str, timeout: float = 60) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather boot loader (github.com/{REPO})"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.URLError as e:
+        if not (sys.platform == "win32" and isinstance(e.reason, ssl.SSLCertVerificationError)):
+            raise
+        log.warning("Windows doesn't yet hold the certificate that %s needs; fetching it and trying again", url)
+        hosts = [urllib.parse.urlsplit(url).hostname or ""]
+        if hosts[0] == "github.com":
+            hosts.append("codeload.github.com")   # where a tag's archive is sent on to
+        prime_windows_roots(hosts)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
+
+
+# Windows holds only some trusted root certificates to begin with, and fetches each of the
+# rest the first time its own HTTPS (the one Edge and PowerShell use) meets a site that needs
+# it. Python reads only the roots already held, so on a newer Windows its first visit to such
+# a site fails "unable to get local issuer certificate" (Reddit, 2026-12-26). One visit from
+# PowerShell has Windows fetch the root; from then on Python trusts the site too.
+_PRIME = ("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
+          "foreach ($h in $args) { try { Invoke-WebRequest -UseBasicParsing -Method Head -TimeoutSec 20 "
+          "-Uri ('https://' + $h + '/') | Out-Null } catch {} }")
+_HOST_IN_CODE = re.compile(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)")
+
+
+def prime_windows_roots(hosts: list[str], wait: bool = True) -> subprocess.Popen | None:
+    """Have PowerShell visit each host once, so Windows fetches the root certificates they need."""
+    hosts = sorted({h for h in hosts if h})
+    if sys.platform != "win32" or not hosts:
+        return None
+    proc = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"& {{ {_PRIME} }}", *hosts],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if wait:
+        try:
+            proc.wait(timeout=30 + 20 * len(hosts))
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    return proc
+
+
+def hosts_in(tree: Path) -> list[str]:
+    """Every site a release's code names, from the https:// addresses in it."""
+    found: set[str] = set()
+    for f in [f for d in ("cc0ac", "updates") for f in (tree / d).rglob("*.py")]:
+        try:
+            found.update(_HOST_IN_CODE.findall(f.read_text(encoding="utf-8", errors="replace")))
+        except OSError:
+            pass
+    return sorted(h for h in found if not h.startswith(("localhost", "127.")) and "example" not in h)
 
 
 def _safe_extract(archive: Path, into: Path) -> Path:
@@ -779,6 +830,9 @@ def install(args: Any) -> Boot:
                 raise SystemExit("No release is published yet; install with --from a copy of the program")
             source.fetch(tag, staging)
         v, sec = read_version(staging)
+        # The station's own visits (forecast, alerts, updates...) meet the same Windows: have it
+        # fetch their roots now, in the background, rather than on each one's first failure.
+        prime_windows_roots(hosts_in(staging), wait=False)
         tree = boot.version_dir(vname(v))
         if tree.exists() and boot.state["current"] == tree.name:
             shutil.rmtree(staging)   # the running version stays; the copy given is the same version

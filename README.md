@@ -1834,6 +1834,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.32** · Dec 26, 2026
+- **Windows: an install no longer stops on "certificate verify failed".** Windows fetches most
+  trusted root certificates only the first time its own HTTPS needs one, and Python reads only
+  those already fetched, so on some computers the install stopped on its first download with
+  "unable to get local issuer certificate". The boot loader now has PowerShell visit the site once,
+  which makes Windows fetch the certificate, and tries again; at install it also has Windows fetch
+  the certificates for every site the station uses. **\*** Tested with a simulated failure only;
+  not yet on a Windows computer missing the certificate.
+
 **1.7.31** · Dec 25, 2026
 - **Android 3.2: a kiosk can stay always on.** CC0AC Kiosk's first page has **Keep the screen on
   all the time**, and its five-tap menu switches between always on and going dark when idle, so a
