@@ -1834,6 +1834,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.34** · Dec 27, 2026
+- **Sun angles for each solstice and equinox**, under the daylight curve on the Sun & moon card:
+  where the sun rises on a compass, and how high it stands at noon. Plus where true south is on a
+  compass, for lining up a wall or a window (Akien, from Earthships). The compass correction is
+  NOAA's World Magnetic Model 2025 (public domain), worked out in the page for the station's
+  position; it matches all 100 of NOAA's test values. The model covers 2025-2029; after that the
+  card shows true bearings until a station update brings the next model. Bearings are for a
+  flat horizon.
+
 **1.7.33** · Dec 26, 2026
 - **Mac: the AcuRite Access source starts on the Python that comes with macOS** (issue #11, found
   and fixed by Daniel E. Weeks). That Python uses LibreSSL, which has no OpenSSL "security levels",
