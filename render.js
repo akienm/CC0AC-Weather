@@ -167,6 +167,56 @@
       ago((now - new Date(iso).getTime()) / 60000) + "</span>" : "";
     return has(err) ? '<span class="stale" title="' + esc(err) + '">' + issued + " · last fetch failed</span>" : issued;
   };
+  // A chance of rain worth showing: 10% and up.
+  HTML_FORMATS.pop = function (p) {
+    return isNum(p) && p >= 10 ? '<span class="pop">💧' + p + "%</span>" : "";
+  };
+  // A forecast day's temperatures, "52° / 30°", corrected for how the forecast has done here,
+  // with the forecast's own in brackets when the correction changes what is shown.
+  // {{=.high_f|day_temps}}: the low and the corrections are the day's own .low_f, .high_add, .low_add.
+  function sibling(name, field, values) { return values[name.replace(/[a-z_]+$/, field)]; }
+  HTML_FORMATS.day_temps = function (high, arg, values, name) {
+    var low = sibling(name, "low_f", values), hiAdd = sibling(name, "high_add", values) || 0,
+        loAdd = sibling(name, "low_add", values) || 0;
+    function t(f, add) { return FORMATS.number(f + add, "temperature:0", values) + "°"; }
+    var hi = isNum(high) ? t(high, hiAdd) : "", lo = isNum(low) ? t(low, loAdd) : "";
+    var plainHi = isNum(high) ? t(high, 0) : "", plainLo = isNum(low) ? t(low, 0) : "";
+    var nws = hi !== plainHi || lo !== plainLo
+      ? ' <span class="ts">(NWS ' + [plainHi, plainLo].filter(Boolean).join("/") + ")</span>" : "";
+    return hi + (hi && lo ? " / " : "") + '<span class="ts">' + lo + "</span>" + nws;
+  };
+  // Why the temperatures were corrected, when they were: {{=.high_f|why_here}}.
+  HTML_FORMATS.why_here = function (high, arg, values, name) {
+    var low = sibling(name, "low_f", values), hiAdd = sibling(name, "high_add", values) || 0,
+        loAdd = sibling(name, "low_add", values) || 0;
+    function t(f, add) { return FORMATS.number(f + add, "temperature:0", values); }
+    if (!(isNum(high) && t(high, hiAdd) !== t(high, 0)) && !(isNum(low) && t(low, loAdd) !== t(low, 0))) return "";
+    function signed(f) { var n = converted("temperature", f, values, true).n; return (n >= 0 ? "+" : "") + n.toFixed(1) + "°"; }
+    return "<p><b>Here:</b> adjusted for how the forecast has done at " + esc(values["forecast.local.sensor_name"]) +
+      ":\n      the high " + signed(hiAdd) + ", the low " + signed(loAdd) + ".</p>";
+  };
+  // Today against yesterday: "3° warmer than yesterday"; vs_yesterday:short, "3° warmer".
+  var ABOUT_THE_SAME_F = 2;
+  FORMATS.vs_yesterday = function (d, arg, values) {
+    if (!isNum(d)) return "";
+    var short = arg === "short";
+    if (Math.abs(d) <= ABOUT_THE_SAME_F) return short ? "as yesterday" : "about the same as yesterday";
+    var n = Math.round(Math.abs(converted("temperature", d, values, true).n));
+    return n + "° " + (d > 0 ? "warmer" : "cooler") + (short ? "" : " than yesterday");
+  };
+  // How often it rained here when the forecast gave about this chance: {{=.pop|rain_here}}.
+  HTML_FORMATS.rain_here = function (pop, arg, values) {
+    if (!isNum(values["forecast.local.rain.count"])) return "";
+    for (var i = 0; i < values["forecast.local.rain.count"]; i++) {
+      var b = function (f) { return values["forecast.local.rain." + i + "." + f]; };
+      if (pop >= b("from") && (pop < b("to") || b("to") === 100)) {
+        return b("days") >= 5 ? "<p><b>Here:</b> of the " + b("days") + " days the forecast gave a " + b("from") + "–" + b("to") +
+          "% chance of rain, it rained on " + (b("rained") ? b("rained") : "none") + ".</p>" : "";
+      }
+    }
+    return "";
+  };
+
   // The hourly strip's 24 h / 48 h button, for the page's own showHours.
   HTML_FORMATS.hours_toggle = function (hours) {
     return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +

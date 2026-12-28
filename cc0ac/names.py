@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -126,6 +127,52 @@ def _flat(prefix: str, value: Any, out: dict[str, Any]) -> None:
         out[prefix] = value
 
 
+def forecast_days(fc: dict) -> list[dict]:
+    """The daily forecast as days: each day's daytime and night halves paired by their date,
+    with how far ahead it is (lead, from forecast.local.today) and the corrections the station
+    has learned for that lead at this station (a night's low is the next morning's, so it takes
+    the correction one day further ahead). A day may be night only (the first, after dark)."""
+    periods = (fc.get("daily") or {}).get("periods") or []
+    local = fc.get("local") or {}
+    try:
+        today = date.fromisoformat(local["today"]) if local.get("today") else None
+    except ValueError:
+        today = None
+
+    def add(name: str, lead: int) -> float:
+        table = (local.get("corrections") or {}).get(name) or []
+        c = table[lead] if 0 <= lead < len(table) else None
+        return c["add"] if c and c.get("days") else 0
+
+    days: dict[str, dict] = {}
+    for period in periods:
+        try:
+            when = datetime.fromisoformat(period["start"]).date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        d = days.setdefault(when.isoformat(), {"date": when})
+        d["day_half" if period.get("day") else "night_half"] = period
+    out = []
+    for d in days.values():
+        day, night = d.get("day_half"), d.get("night_half")
+        lead = (d["date"] - today).days if today else None
+        out.append({
+            "date": d["date"].isoformat(),
+            "name": (day or night).get("name"),
+            "day": day is not None,                 # has a daytime half
+            "sky": (day or night).get("sky"),
+            "high_f": day.get("temp_f") if day else None,
+            "low_f": night.get("temp_f") if night else None,
+            "lead": lead,
+            "high_add": add("high", lead) if lead is not None and day else 0,
+            "low_add": add("low", lead + 1) if lead is not None and night else 0,
+            "pop": max((day or {}).get("pop") or 0, (night or {}).get("pop") or 0),
+            "today": lead == 0 and day is not None,
+            "halves": [{"name": h.get("name"), "detail": h.get("detail")} for h in (day, night) if h],
+        })
+    return out
+
+
 def _read(path: Path) -> dict | None:
     try:
         doc = json.loads(path.read_text())
@@ -193,6 +240,8 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
         data = _read(write_path / f"{doc}.json")
         if data is not None:
             _flat(doc, data, out)
+            if doc == "forecast":
+                _flat("forecast.days", forecast_days(data), out)
     return {k: v for k, v in out.items() if v is not None}
 
 

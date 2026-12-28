@@ -422,3 +422,97 @@ class HourlyPane(unittest.TestCase):
         self.assertIn('<span class="stale" title="timed out &quot;x&quot;"><span class="stale" data-age="2026-12-28T18:00:00Z"', html)
         self.assertIn("· last fetch failed</span>", html)
         self.assertIn('data-stale="Infinity">issued 2 h ago</span>', self.html)
+
+
+class DailyPane(unittest.TestCase):
+    """The 7-day pane: names.forecast_days pairs the halves on the station; render.js draws the
+    markup weather.html's dailyCard draws (screenshots and markup compared: the step-3 commit)."""
+
+    NOW = 1798489200000   # 2026-12-28T20:20:00Z
+
+    @staticmethod
+    def forecast(night_first=False, local=True, vs=0.0, units=None):
+        periods = []
+        for i in range(14):
+            day = i % 2 == 0
+            d = 28 + i // 2
+            start = (f"2026-12-{d:02d}" if d <= 31 else f"2027-01-{d - 31:02d}") + ("T06:00:00-07:00" if day else "T18:00:00-07:00")
+            periods.append({"name": ["Today", "Tonight"][i % 2] if i < 2 else f"Day {i}", "start": start, "day": day,
+                            "temp_f": 50 if day else 30, "pop": [0, 15, 25, 5, 85, 10][i % 6], "sky": "Sunny" if day else "Clear",
+                            "detail": f"Detail {i} & more."})
+        if night_first:
+            periods = periods[1:]
+        fc = {"daily": {"updated": "2026-12-28T18:00:00Z", "periods": periods}, "errors": {}}
+        if local:
+            fc["local"] = {"today": "2026-12-28", "sensor_name": "Atlas", "vs_yesterday_f": vs,
+                           "corrections": {"high": [{"add": 0.1, "days": 7}, {"add": 2.4, "days": 9}] + [{"add": 0, "days": 0}] * 5,
+                                           "low": [{"add": 0, "days": 0}, {"add": -2.7, "days": 16}, {"add": 0.2, "days": 3}] + [{"add": 0, "days": 0}] * 4},
+                           "rain": [{"from": 0, "to": 20, "days": 15, "rained": 0}, {"from": 20, "to": 40, "days": 3, "rained": 1},
+                                    {"from": 80, "to": 100, "days": 6, "rained": 5}]}
+        return fc
+
+    @classmethod
+    def draw(cls, **kw):
+        units = kw.pop("units", None)
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], forecast=cls.forecast(**kw))
+        values = names.gather(folder)
+        values["sky.moon.emoji"] = "🌖"
+        if units:
+            values["station.units.temperature"] = units
+        mp = display.load()
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
+                             "surface": "dashboard", "values": values, "now": cls.NOW})
+        return out, values
+
+    def test_halves_paired_by_date_with_their_corrections(self):
+        days = names.forecast_days(self.forecast())
+        self.assertEqual(len(days), 7)
+        self.assertEqual((days[0]["name"], days[0]["high_f"], days[0]["low_f"], days[0]["lead"]), ("Today", 50, 30, 0))
+        self.assertTrue(days[0]["today"])
+        self.assertEqual(days[0]["high_add"], 0.1)
+        self.assertEqual(days[0]["low_add"], -2.7)     # tonight's low is tomorrow morning's: lead 1
+        self.assertEqual(days[1]["high_add"], 2.4)
+        self.assertEqual(days[1]["low_add"], 0.2)
+        self.assertEqual(days[3]["high_add"], 0)         # no days behind it: not corrected
+        self.assertEqual(days[0]["pop"], 15)             # the wetter half
+        self.assertEqual([h["name"] for h in days[0]["halves"]], ["Today", "Tonight"])
+
+    def test_a_night_only_first_day_and_no_local(self):
+        days = names.forecast_days(self.forecast(night_first=True))
+        self.assertEqual((days[0]["name"], days[0]["day"], days[0]["today"], days[0].get("high_f")), ("Tonight", False, False, None))
+        plain = names.forecast_days(self.forecast(local=False))
+        self.assertEqual((plain[0]["lead"], plain[0]["high_add"], plain[0]["low_add"], plain[0]["today"]), (None, 0, 0, False))
+
+    def test_the_rows(self):
+        out, _ = self.draw()
+        html = out["html"]
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(html.count("<details><summary>"), 7)
+        self.assertIn('<span>Today<span class="vs">as yesterday</span></span>', html)
+        self.assertIn("<span>50° / <span class=\"ts\">27°</span> <span class=\"ts\">(NWS 50°/30°)</span></span>", html)
+        self.assertIn("<span>52° / <span class=\"ts\">30°</span> <span class=\"ts\">(NWS 50°/30°)</span></span>", html)
+        self.assertIn('<span class="sky-text">Sunny · about the same as yesterday</span>', html)
+        self.assertIn("<p><b>Today:</b> Detail 0 &amp; more.</p><p><b>Tonight:</b> Detail 1 &amp; more.</p>", html)
+        self.assertIn("the high +0.1°, the low -2.7°.</p>", html)
+        self.assertIn('<span><span class="pop">💧15%</span></span>', html)
+
+    def test_rain_here_only_with_five_days_behind_it(self):
+        html = self.draw()[0]["html"]
+        self.assertIn("of the 15 days the forecast gave a 0–20% chance of rain, it rained on none.", html)
+        self.assertIn("of the 6 days the forecast gave a 80–100% chance of rain, it rained on 5.", html)
+        self.assertNotIn("of the 3 days", html)
+        self.assertNotIn("<b>Here:</b>", self.draw(local=False)[0]["html"])
+
+    def test_celsius_and_yesterday(self):
+        html = self.draw(vs=-7.6, units="c")[0]["html"]
+        self.assertIn('<span class="vs">4° cooler</span>', html)
+        self.assertIn("Sunny · 4° cooler than yesterday", html)
+        self.assertIn("(NWS 10°/-1°)", html)
+        self.assertIn("the high +0.1°, the low -1.5°.", html)
+
+    def test_a_night_first_day_has_no_comparison(self):
+        html = self.draw(night_first=True, vs=9)[0]["html"]
+        self.assertIn("<span>Tonight</span>", html)
+        self.assertIn("<span><span class=\"ts\">27°</span>", html)
+        self.assertNotIn('class="vs"', html)

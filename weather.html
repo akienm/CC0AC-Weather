@@ -1170,7 +1170,7 @@ function drawForecast() {
   pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key()].join('|'),
        drawUnit('pane_hourly') ?? hourlyCard(fc, moonEmoji));
   pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key()].join('|'),
-       dailyCard(fc, moonEmoji));
+       drawUnit('pane_daily') ?? dailyCard(fc, moonEmoji));
   // Sun & moon move slowly; a ten-minute bucket redraws it often enough.
   if (data) pane('p-sky', [JSON.stringify(fc.observation), err.observation, Math.floor(now / 600000), Units.key(), data.sun_moon_icon].join('|'),
                  skyCard(data.station, sk, data.sun_moon_icon));

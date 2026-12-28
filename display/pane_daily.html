@@ -1,0 +1,4 @@
+{{if forecast.daily.updated}}<div class="card outdoor days">
+    <div class="name"><span>7 days · tap a day for detail</span>{{=forecast.daily.updated|issued:forecast}}</div>
+    {{repeat forecast.days day_row}}
+  </div>{{end}}
