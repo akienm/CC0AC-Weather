@@ -39,7 +39,7 @@ EVERY_S = 60
 FLOOR_S = 10
 # The charts' period buttons a published copy answers (charts.html's hashPeriod); not Range.
 CHART_PERIODS = ("today", "24h", "week", "month", "year", "all")
-DASHBOARD_DATA = ("current.js", "forecast.js", "climate.js", "air.js", "alerts.js", "measured.js")
+DASHBOARD_DATA = ("current.js", "forecast.js", "climate.js", "air.js", "quakes.js", "alerts.js", "measured.js")
 ASSETS = ("theme.css", "units.js", "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
 

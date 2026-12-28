@@ -121,6 +121,14 @@
   <div class="check"><input type="checkbox" id="online"><label for="online" style="margin:0">Show the internet's weather for this spot too</label></div>
   <p class="help">No weather station at all? Tick this and you're done: a spare tablet becomes a weather display. In the
      US it's the nearest Weather Service station, usually an airport; elsewhere it's Open-Meteo's estimate for your spot.</p>
+  <div class="check"><input type="checkbox" id="quakes_on"><label for="quakes_on" style="margin:0">Show earthquakes near the station</label></div>
+  <label for="quakes_miles">Within (miles)</label>
+  <input type="number" id="quakes_miles" min="1" max="500" step="1" placeholder="100">
+  <label for="quakes_mag">Magnitude and up</label>
+  <input type="number" id="quakes_mag" min="0" max="9" step="0.1" placeholder="2.5">
+  <p class="help">From the USGS catalogue, worldwide, free. What already happened, never a warning: a line at the top when one
+     was likely felt here, a card for the week, and a chart going back 10 years. 2.5 is about where people nearby notice one;
+     in a busy place (the Bay Area, Southern California) 3 keeps the list short.</p>
 </section>
 
 <section>
@@ -538,6 +546,10 @@ async function start(first) {
   if (!st.elevation_ft && state.hub.elevation_ft) $("elevhelp").textContent = "Filled in from the hub's own setting.";
   $("forecast").checked = state.current.forecast || !st.latitude;
   $("online").checked = state.current.online || (!st.latitude && state.hub.off && !rows.length);
+  const qk = state.current.quakes || {};
+  $("quakes_on").checked = !!qk.enabled;
+  $("quakes_miles").value = qk.miles || "100";
+  $("quakes_mag").value = qk.min_magnitude || "2.5";
   $(state.current.updates.automatic ? "upd_yes" : "upd_no").checked = true;
   $("upd_time").value = state.current.updates.time || "06:00";
   for (const k of ALERT_KEYS) if ($(k)) $(k).value = al[k] || "";
@@ -618,6 +630,8 @@ function answers() {
               ...(addressStamp ? {address_lookup: addressStamp} : {})},
     forecast: $("forecast").checked && latitude !== "",
     online: $("online").checked,
+    quakes: {enabled: $("quakes_on").checked && latitude !== "", miles: $("quakes_miles").value.trim() || "100",
+             min_magnitude: $("quakes_mag").value.trim() || "2.5"},
     hub: $("hubon").checked,
     radio: {enabled: $("radioon").checked, frequency: $("band").value},
     alerts,

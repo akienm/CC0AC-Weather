@@ -107,6 +107,7 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 - Alerts/Notifications: Email and nfty weather alarts incl frost, heat, falling barometer, etc.
 - Data: Barometric forcasting in the output (works even offline)
 - Data: Climate summary for month or year
+- Data: Earthquakes near you (USGS), a record of what happened, never a warning
 - Data: Evapotranspiration
 - Data: Lightning (Still calibrating), with a strikes-by-distance chart and a distance past which strikes are ignored
 - Data: Daily, weekly and monthly reports by email, also on a web page
@@ -1319,6 +1320,32 @@ A failed upload is logged with the network's reason.
 endpoint (each answers a wrong key with its own refusal) and, for CWOP, by an
 APRS parser; an accepted upload with a real account is not yet measured.
 
+## Earthquakes
+
+Turn on **Earthquakes near the station** in setup (step 4) and the station keeps a
+record of quakes from the U.S. Geological Survey: everything within a distance you
+choose (100 miles to start) at or above a magnitude you choose (2.5 to start, about
+where people notice a quake close by).
+
+- **On the dashboard:** a line at the top when a quake was likely felt where the
+  station is, for a day afterwards: *"🫨 Earthquake M2.9 · 7 mi NNW · 6 mi deep · 4 h
+  ago"*, tapping through to USGS's page for it. "Likely felt" is the shaking USGS's
+  formula expects here (intensity 2.5 or more), not just the magnitude: a deep or
+  distant quake can be big and still gentle by the time it arrives.
+- **A card for the last 7 days:** a map centred on the station, rings at a tenth,
+  half and the whole distance, dots sized by magnitude and shaded by depth, and the
+  list. ✋ marks the ones likely felt.
+- **On the charts page:** every stored quake by time and magnitude. On its first
+  day the station fills in 10 years of history, a year at a time, so All time starts
+  full; after that it checks every 2 minutes.
+
+**It is not a warning.** Quakes arrive at USGS seconds to minutes after the shaking
+stops, so this tells you what that was, never what's coming. It never sends an
+alert or an email.
+
+Changing the distance or magnitude starts the record over and fills it in again.
+The station sends USGS its location rounded to about a kilometre.
+
 ## Weather alerts
 
 Besides telling you when readings stop, the station can warn about the weather
@@ -1833,6 +1860,12 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.37** · Dec 27, 2026
+- **Earthquakes near the station,** from USGS, as a record and never a warning: a line at
+  the top of the dashboard when one was likely felt here, a card with a map and list for the
+  last 7 days, and a chart of every quake by time and magnitude with 10 years filled in. Two
+  setup options: how far, and how small. Off until you turn it on (setup, step 4).
 
 **1.7.36** · Dec 27, 2026
 - **An Access hub's pressure reaches the pressure chart** on a station with no outdoor sensor

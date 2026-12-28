@@ -324,6 +324,16 @@ def apply_setup(text: str, answers: dict) -> str:
         text = set_values(text, "forecast", {"enabled": "true" if answers["forecast"] else "false"})
     if "online" in answers:
         text = set_values(text, "online", {"enabled": "true" if answers["online"] else "false"})
+    quakes = answers.get("quakes")
+    if quakes is not None:
+        miles = str(quakes.get("miles") or "100").strip()
+        mag = str(quakes.get("min_magnitude") or "2.5").strip()
+        if not re.fullmatch(r"\d{1,3}(\.\d+)?", miles) or not 1 <= float(miles) <= 500:
+            raise ValueError(f"earthquakes within: 1 to 500 miles, not {miles!r}")
+        if not re.fullmatch(r"\d(\.\d+)?", mag):
+            raise ValueError(f"earthquakes from magnitude: 0 to 9.9, not {mag!r}")
+        text = set_values(text, "quakes", {"enabled": "true" if quakes.get("enabled") else "false",
+                                           "miles": f"{float(miles):g}", "min_magnitude": f"{float(mag):g}"})
     if "hub" in answers:
         text = set_values(text, "hub", {"enabled": "true" if answers["hub"] else "false"})
     radio = answers.get("radio")
@@ -488,6 +498,9 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),
         "online": cfg.getboolean("online", "enabled", fallback=False),
+        "quakes": {"enabled": cfg.getboolean("quakes", "enabled", fallback=False),
+                   "miles": cfg.get("quakes", "miles", fallback="100").strip() or "100",
+                   "min_magnitude": cfg.get("quakes", "min_magnitude", fallback="2.5").strip() or "2.5"},
         "updates": {"automatic": cfg.getboolean("updates", "automatic", fallback=True),
                     "time": cfg.get("updates", "time", fallback="06:00")},
         "alerts": {k: ("" if k == "smtp_password" else cfg.get("alerts", k, fallback="")) for k in ALERT_KEYS},

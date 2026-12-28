@@ -55,6 +55,7 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
               "/forecast.js": "application/javascript", "/forecast.json": "application/json",
               "/climate.js": "application/javascript", "/climate.json": "application/json",
               "/air.js": "application/javascript", "/air.json": "application/json",
+              "/quakes.js": "application/javascript", "/quakes.json": "application/json",
               "/alerts.js": "application/javascript", "/alerts.json": "application/json",
               "/measured.js": "application/javascript", "/measured.json": "application/json",
               "/history.csv": "text/csv"}
@@ -63,7 +64,8 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
 OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js",
-                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/alerts.js", "/measured.js", "/history.json",
+                 "/current.js", "/forecast.js", "/climate.js", "/air.js", "/quakes.js", "/alerts.js", "/measured.js",
+                 "/history.json",
                  "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
 
 

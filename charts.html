@@ -211,6 +211,45 @@ function drawStrikes(u, from, to) {
   ctx.restore();
 }
 
+// Earthquakes: a dot for each quake, at its time and magnitude; bigger for stronger,
+// and pale for shallow (depth is most of why one is felt).
+function drawQuakes(u, depth) {
+  const ctx = u.ctx, [t, mag] = u.data, b = u.bbox;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(b.left, b.top, b.width, b.height);
+  ctx.clip();
+  for (let i = 0; i < t.length; i++) {
+    if (mag[i] == null) continue;
+    const km = depth[i] || 0;
+    ctx.fillStyle = km < 5 ? "#ffd27a" : km < 10 ? "#ff9f43" : km < 20 ? "#e0603a" : "#a83a3a";
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.arc(u.valToPos(t[i], "x", true), u.valToPos(mag[i], "y", true),
+            Math.max(2, 2 + (mag[i] - 1.5) * 1.8) * devicePixelRatio, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function quakeChart(d) {
+  const q = d.quakes;
+  if (!q) return;                   // [quakes] is off
+  const note = document.createElement("div");
+  note.className = "ts";
+  const n = q.t.length;
+  note.textContent = (n ? `${n} earthquake${n === 1 ? "" : "s"}` : "No earthquakes")
+    + " near the station, from USGS. Bigger dots are stronger; pale ones shallow, dark ones deep.";
+  const from = n ? Math.min(d.from, q.t[0]) : d.from;   // a new station's fill starts before it
+  plot("Earthquakes: magnitude", {
+    axes: axes("M"),
+    series: [{}, { label: "Magnitude", stroke: "#ff9f43", paths: () => null, points: { show: false } }],
+    scales: { x: { time: true, range: () => [from, d.to] },
+              y: { range: (u, min, max) => [Math.floor(Math.min(2, min)), Math.ceil(Math.max(4, max)) + 0.5] } },
+    hooks: { draw: [u => drawQuakes(u, q.depth_km)] },
+  }, [q.t, q.mag], note).dataset.chart = "quakes";
+}
+
 function card(title, el) {
   const c = document.createElement("div");
   c.className = "card";
@@ -524,6 +563,7 @@ function draw(d) {
 
   airCharts(d);
   pollenCalendar(d);
+  quakeChart(d);
 
   // Lightning, with a lightning sensor: a dot for each strike, at its time and distance.
   // The older a dot, the fainter. Strikes the sensor heard between two readings share

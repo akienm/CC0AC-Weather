@@ -43,7 +43,7 @@ SETTINGS = frozenset({
     "device", "sensors", "sensor_order", "outdoor_rows", "sensor_rows", "units", "calibration", "sanity",
     "hub", "storage", "web", "duckdns", "updates", "backup", "buttons", "station", "weather_underground",
     "mqtt", "webhook", "influxdb", "windy", "pwsweather", "weathercloud", "cwop", "forecast", "climate",
-    "air", "online", "alerts", "alert_rules", "console", "capture", "sun_moon", "lightning", "reports", "publish"})
+    "air", "quakes", "online", "alerts", "alert_rules", "console", "capture", "sun_moon", "lightning", "reports", "publish"})
 
 LIVE_ICONS = {
     "sky": "the sun while it's up, else the moon in its phase",
@@ -52,7 +52,7 @@ LIVE_ICONS = {
 
 # link = <one of these>: the chart a card opens. Unset, the outdoor cards open
 # "outdoor" and the rest "indoor"; "none" opens nothing.
-LINKS = ("outdoor", "wind", "pressure", "rain", "light", "air", "ozone", "pollen", "lightning", "indoor", "humidity",
+LINKS = ("outdoor", "wind", "pressure", "rain", "light", "air", "ozone", "pollen", "lightning", "quakes", "indoor", "humidity",
          "none")
 
 # What a sensor's readings are used for, each doing less than the one before (the docstring above).

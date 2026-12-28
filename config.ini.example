@@ -430,6 +430,21 @@ enabled = false
 ;                     and each call counts against your key's free allowance),
 ;                     1h from pollen.com
 
+[quakes]
+; Earthquakes near the station, from the USGS catalogue (earthquake.usgs.gov;
+; public domain, no key, worldwide). A record of what already happened, never a
+; warning. On its first run the station fills in 10 years for the circle below,
+; then asks every 2 minutes for what's new or revised. The dashboard shows a line
+; when one was likely felt here (Atkinson & Wald's shaking estimate from the
+; magnitude, distance and depth), a card for the last 7 days; the charts show
+; every quake by time and magnitude. Needs [station] latitude and longitude.
+enabled = false
+; The circle around the station, in miles, and the smallest magnitude kept.
+; Changing either (or moving the station) fills the 10 years in again.
+miles = 100
+min_magnitude = 2.5
+; every = 120
+
 [climate]
 ; Records (hottest, coldest, highest gust, wettest day; for the day, month, year
 ; and all time) and how today compares with normal, written hourly to

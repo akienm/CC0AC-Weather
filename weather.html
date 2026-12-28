@@ -162,6 +162,15 @@
   #station-alerts .when { position: absolute; top: 12px; right: 36px; }
   #station-alerts .alert b { display: block; padding-right: 5.5em; }
   #warnings .item { margin-top: 10px; }
+  /* Earthquakes: a record of what happened, never a warning, so never the alerts' orange or red. */
+  #quake-line a { display: block; border: 1px solid var(--accent); background: var(--surface); color: var(--text);
+                  padding: 8px 14px; margin-bottom: 12px; text-decoration: none; }
+  #quake-line .ts { margin: 0; }
+  .quakes { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .quakes svg { flex: 0 0 auto; }
+  .quakes ol { list-style: none; margin: 0; padding: 0; flex: 1 1 240px; font-size: 14px; }
+  .quakes li { padding: 3px 0; border-bottom: 1px solid var(--border); }
+  .quakes li a { color: var(--text); text-decoration: none; }
   #alerts .group > .alert { margin: 10px 0 0; border-width: 1px; }
   .above { color: #f96; } .below { color: #6cf; }
   /* Published without the charts (publish.py): no links to them. */
@@ -183,6 +192,7 @@
 <div id="warnings"></div>
 <div id="station-alerts"></div>
 <div id="alerts"></div>
+<div id="quake-line"></div>
 <div class="grid" id="grid">
   <div class="pane" id="p-outdoor"></div>
   <div class="pane" id="p-hourly"></div>
@@ -191,6 +201,7 @@
   <div class="pane" id="p-rooms"></div>
   <div class="pane" id="p-climate"></div>
   <div class="pane" id="p-air"></div>
+  <div class="pane" id="p-quakes"></div>
 </div>
 <div id="error"></div>
 
@@ -1408,6 +1419,74 @@ document.getElementById('measure-form').addEventListener('submit', async ev => {
 });
 // Missing measured.js is fine: nothing measured by hand yet, or an older station.
 const loadMeasured = () => loadScript('measured', 'measured.js', redrawOutdoor);
+// ── Earthquakes: quakes.js (window.ACURITE_QUAKES), from quakes.py and USGS ──
+// A record of what already happened, never a warning: the line shows a quake likely
+// felt here (USGS's magnitude, distance and depth through Atkinson & Wald's estimate),
+// the card the last 7 days around the station.
+const agoText = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+  return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const quakeDepth = km => Units.text('distance', km / 1.609344) + ' deep';
+const quakeWhen = t => new Date(t * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const quakeMag = q => `M${(Math.round(q.mag * 10) / 10).toFixed(1)}`;
+// Shallow quakes bright, deep ones darker: depth is most of why one is felt or not.
+const quakeColour = km => km < 5 ? '#ffd27a' : km < 10 ? '#ff9f43' : km < 20 ? '#e0603a' : '#a83a3a';
+
+function quakeLine(q) {
+  const felt = (q && q.felt) || [];
+  if (!felt.length) return '';
+  const top = felt.reduce((a, b) => b.mmi > a.mmi ? b : a);
+  const more = felt.length > 1 ? ` <span class="ts">· and ${felt.length - 1} more likely felt today</span>` : '';
+  return `<a href="${esc(top.url)}" target="_blank" rel="noopener">🫨 Earthquake ${quakeMag(top)} · `
+    + `${Units.text('distance', top.mi)} ${esc(top.dir)} · ${quakeDepth(top.depth_km)} · ${agoText(top.t)}${more}`
+    + `<div class="ts">${esc(top.place)} · likely felt here · from USGS</div></a>`;
+}
+
+function quakeMap(q) {
+  const R = 100, size = 2 * R + 24, c = size / 2, far = q.miles || 100;
+  const rings = [far / 10, far / 2, far].map(mi => `<circle cx="${c}" cy="${c}" r="${R * mi / far}" fill="none"
+      stroke="var(--border)"/><text x="${c + 3}" y="${c - R * mi / far + 11}" font-size="10" fill="var(--muted)">${
+      esc(Units.text('distance', mi))}</text>`).join('');
+  const dots = [...q.week].reverse().map(e => {
+    const d = R * Math.min(e.mi, far) / far, a = e.bearing * Math.PI / 180;
+    return `<circle cx="${(c + d * Math.sin(a)).toFixed(1)}" cy="${(c - d * Math.cos(a)).toFixed(1)}"
+      r="${Math.max(2, 2 + (e.mag - 1.5) * 2.2).toFixed(1)}" fill="${quakeColour(e.depth_km)}" fill-opacity="0.8"
+      stroke="#000" stroke-width="0.5"><title>${esc(`${quakeMag(e)} · ${e.place} · ${quakeWhen(e.t)}`)}</title></circle>`;
+  }).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Earthquakes around the station">
+    ${rings}<text x="${c}" y="10" font-size="10" fill="var(--muted)" text-anchor="middle">N</text>
+    ${dots}<circle cx="${c}" cy="${c}" r="3" fill="var(--accent)"><title>The station</title></circle></svg>`;
+}
+
+// When USGS was last asked; red with the reason if the last ask failed.
+const quakeAge = q => q.errors && q.errors.quakes
+  ? `<span class="stale" title="${esc(q.errors.quakes)}">last check failed</span>`
+  : q.updated ? ageSpan(q.updated, 'checked ', Infinity) : '';
+
+function quakeCard(q) {
+  if (!q || !q.week || !q.week.length) return '';
+  const felt = new Set((q.felt || []).map(e => e.id));
+  const list = q.week.slice(0, 12).map(e => `<li><a href="${esc(e.url)}" target="_blank" rel="noopener">`
+    + `<b>${quakeMag(e)}</b> · ${Units.text('distance', e.mi)} ${esc(e.dir)} · ${quakeDepth(e.depth_km)}`
+    + `${e.mmi >= q.felt_mmi ? ' · <span title="Likely felt here">✋</span>' : ''}`
+    + `<div class="ts" style="margin:0">${esc(quakeWhen(e.t))} · ${esc(e.place)}</div></a></li>`).join('');
+  const shown = q.week.length > 12 ? ` (the newest 12 of ${q.week.length})` : '';
+  return `<div class="card outdoor">
+    <div class="name"><span>🫨 Earthquakes this week</span>${quakeAge(q)}</div>
+    <div class="quakes">${quakeMap(q)}<ol>${list}</ol></div>
+    <div class="ts" style="margin-top:8px">USGS · M${q.min_magnitude} and up within ${esc(Units.text('distance', q.miles))}${shown} ·
+      dots by magnitude, colour by depth (pale is shallow) · ✋ likely felt here · a record of what happened, not a warning</div>
+    <div class="ts overtime" style="margin-top:4px">📈 over time: <a style="color:var(--accent)" href="charts.html?chart=quakes#month">30 days</a> · <a style="color:var(--accent)" href="charts.html?chart=quakes#year">this year</a> · <a style="color:var(--accent)" href="charts.html?chart=quakes#all">all time</a></div>
+  </div>`;
+}
+
+function drawQuakes() {
+  const q = window.ACURITE_QUAKES;
+  const line = quakeLine(q), box = document.getElementById('quake-line');
+  if (box.innerHTML !== line) box.innerHTML = line;
+  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000), quakeCard(q));
+}
+// Missing quakes.js is fine: [quakes] is off, and the line and the card stay empty.
+const loadQuakes = () => loadScript('quakes', 'quakes.js', drawQuakes);
 // Missing air.js is fine: [air] is off, and the pane stays empty.
 const loadAir = () => loadScript('air', 'air.js', drawAir);
 // Missing alerts.js: no alert targets the dashboard yet. A gone file clears the banners.
@@ -1483,17 +1562,19 @@ keepAwake();
 
 // A phone that slept, or a tab left in the background, catches up when looked at.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadMeasured(); loadStationAlerts(); keepAwake(); }
+  if (document.visibilityState === 'visible') { loadCurrent(); loadForecast(); loadClimate(); loadAir(); loadQuakes(); loadMeasured(); loadStationAlerts(); keepAwake(); }
 });
 
 loadCurrent();
 loadForecast();
 loadClimate();
 loadAir();
+loadQuakes();
 loadMeasured();
 setInterval(loadForecast, FORECAST_POLL_SECONDS * 1000);
 setInterval(loadClimate, FORECAST_POLL_SECONDS * 1000);
 setInterval(loadAir, FORECAST_POLL_SECONDS * 1000);
+setInterval(loadQuakes, 2 * 60 * 1000);
 setInterval(loadMeasured, FORECAST_POLL_SECONDS * 1000);
 loadStationAlerts();
 setInterval(loadStationAlerts, 60 * 1000);

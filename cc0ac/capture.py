@@ -80,7 +80,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, hub_point, pace
+from cc0ac import air, hub_point, pace, quakes
 from cc0ac.recorder import (
     Recorder,
 )
@@ -334,6 +334,19 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
                              daemon=True, name="air").start()
         else:
             log.warning("Air quality is on but [station] latitude/longitude are not set; air quality off")
+
+    # Earthquakes near the station: quakes.json every 2 minutes (quakes.py), from USGS.
+    if cfg.getboolean("quakes", "enabled", fallback=False):
+        at = station_settings(cfg)
+        if at:
+            contact = cfg.get("forecast", "contact", fallback="").strip() or "github.com/akienm/CC0AC-Weather"
+            threading.Thread(target=quakes.run, args=(at["latitude"], at["longitude"], contact, write_path, db_path),
+                             kwargs={"miles": cfg.getfloat("quakes", "miles", fallback=quakes.MILES),
+                                     "min_mag": cfg.getfloat("quakes", "min_magnitude", fallback=quakes.MIN_MAGNITUDE),
+                                     "every": pace.every(cfg, "quakes", "every", quakes.EVERY_S, quakes.FLOOR_S)},
+                             daemon=True, name="quakes").start()
+        else:
+            log.warning("Earthquakes are on but [station] latitude/longitude are not set; earthquakes off")
 
     # Records and normals: climate.json every hour (climate.py).
     def outdoor_days() -> list[dict]:

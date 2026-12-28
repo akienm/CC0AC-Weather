@@ -343,6 +343,7 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
         if _has_table(con, "air_hours"):     # air's backfill reaches back before the station's first reading
             first = min(first, con.execute("SELECT min(hour_utc) FROM air_hours").fetchone()[0] or first)
         lo, hi, period = _history_bounds(q, first, now)
+        period_lo = lo      # the quakes' start: their fill reaches back before the first reading
         lo = max(lo, first) if period != "today" else lo
         step = next((s for s in HISTORY_STEPS if (hi - lo) / s <= HISTORY_POINTS), HISTORY_STEPS[-1])
         bucket = "(CAST(strftime('%s', received_utc) AS INTEGER) + :off) / :step * :step - :off"
@@ -416,7 +417,9 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
                 "strikes": {**strikes(con, lo, hi, ignore_beyond_mi), "ignore_beyond_mi": ignore_beyond_mi},
                 "rain_totals": _rain_totals(con, now),
                 "air": _air_buckets(con, span, index, len(t)),
-                "pollen": _pollen_history(con, lo, hi)}
+                "pollen": _pollen_history(con, lo, hi),
+                # From the period's start, not the first reading: the fill is older than the station.
+                "quakes": quake_points(con, 0 if period == "all" else period_lo, hi)}
     finally:
         con.close()
 
@@ -438,6 +441,52 @@ def open_air(con: sqlite3.Connection) -> None:
     con.execute("""CREATE TABLE IF NOT EXISTS pollen_days (day TEXT NOT NULL, source TEXT NOT NULL,
         idx REAL, scale REAL, types TEXT, PRIMARY KEY (day, source))""")
     con.commit()
+
+
+# Earthquakes (quakes.py writes, the dashboard and charts read): one row a quake, by its
+# USGS id, with its distance and bearing from the station and the shaking estimated
+# there. quakes_state holds what they were asked for and how far back the fill reaches.
+QUAKE_COLUMNS = ["id", "time_utc", "updated_utc", "mag", "mag_type", "place", "lat", "lon", "depth_km", "url",
+                 "status", "dist_km", "bearing", "mmi"]
+QUAKES_SHOWN = 20000   # the charts' dots, at most
+
+
+def open_quakes(con: sqlite3.Connection) -> None:
+    con.execute("""CREATE TABLE IF NOT EXISTS quakes (id TEXT PRIMARY KEY, time_utc INTEGER NOT NULL,
+        updated_utc INTEGER, mag REAL, mag_type TEXT, place TEXT, lat REAL, lon REAL, depth_km REAL, url TEXT,
+        status TEXT, dist_km REAL, bearing REAL, mmi REAL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS quakes_time ON quakes (time_utc)")
+    con.execute("CREATE TABLE IF NOT EXISTS quakes_state (key TEXT PRIMARY KEY, value TEXT)")
+
+
+def quake_state(con: sqlite3.Connection, key: str) -> str | None:
+    row = con.execute("SELECT value FROM quakes_state WHERE key = ?", [key]).fetchone()
+    return row[0] if row else None
+
+
+def set_quake_state(con: sqlite3.Connection, key: str, value: str) -> None:
+    con.execute("INSERT OR REPLACE INTO quakes_state (key, value) VALUES (?, ?)", [key, value])
+
+
+def store_quakes(con: sqlite3.Connection, rows: list[dict]) -> int:
+    """Each quake once: a revision from USGS replaces the row it revises."""
+    con.executemany(f"INSERT OR REPLACE INTO quakes ({', '.join(QUAKE_COLUMNS)}) "
+                    f"VALUES ({', '.join('?' * len(QUAKE_COLUMNS))})",
+                    [[r[c] for c in QUAKE_COLUMNS] for r in rows])
+    return len(rows)
+
+
+def quake_points(con: sqlite3.Connection, lo: float, hi: float) -> dict | None:
+    """The charts' quakes in [lo, hi): {"t", "mag", "mi", "depth_km"}, oldest first; None
+    when the station has never fetched any (earthquakes off)."""
+    if not _has_table(con, "quakes"):
+        return None
+    rows = con.execute("""SELECT time_utc, mag, dist_km, depth_km FROM (SELECT * FROM quakes
+        WHERE time_utc >= ? AND time_utc < ? ORDER BY time_utc DESC LIMIT ?) ORDER BY time_utc""",
+                       [int(lo), int(hi), QUAKES_SHOWN]).fetchall()
+    return {"t": [r[0] for r in rows], "mag": [r[1] for r in rows],
+            "mi": [None if r[2] is None else round(r[2] / 1.609344, 1) for r in rows],
+            "depth_km": [r[3] for r in rows]}
 
 
 def store_air_hours(con: sqlite3.Connection, hours: list[dict]) -> int:
