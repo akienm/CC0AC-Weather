@@ -1884,6 +1884,12 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.40** · Dec 28, 2026
+- **Records in your units:** on a station set to °C (or km), the Records &
+  normals pane, and the quakes, could show °F and miles until their next update
+  when they loaded before the station's readings. They now redraw as soon as the
+  readings arrive.
+
 **1.7.39** · Dec 28, 2026
 - **Choose what the dashboard shows, and in what order:** the setup page's new
   **What the dashboard shows** (`[layout] dashboard` in config.ini) puts your own

@@ -1150,6 +1150,10 @@ function drawCurrent() {
   w.innerHTML = `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
   document.getElementById('error').textContent = '';
   drawForecast();
+  // Records and quakes show °F and miles too: if they came before the station's units,
+  // they redraw now (a pane whose key didn't change keeps what it shows).
+  drawClimate();
+  if (window.ACURITE_QUAKES) drawQuakes();
 }
 
 function drawForecast() {
@@ -1497,7 +1501,7 @@ function drawQuakes() {
   const q = window.ACURITE_QUAKES;
   const line = quakeLine(q), box = document.getElementById('quake-line');
   if (box.innerHTML !== line) box.innerHTML = line;
-  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000), quakeCard(q));
+  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000) + Units.key(), quakeCard(q));
 }
 // Missing quakes.js is fine: [quakes] is off, and the line and the card stay empty.
 const loadQuakes = () => loadScript('quakes', 'quakes.js', drawQuakes);
