@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.1, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.2, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -43,6 +43,10 @@ changes for a station whose owner never touches it.
 title, icon, the chart its card opens (`link`), whether it's shown (`disposition`), and
 since 1.7.38 whether it hangs outside (`outdoor`). That is the feed half of the map,
 for sensors. The map adds the element and surface halves.
+
+Step 2 (section 3) settles the shape: a **feed** is a **channel**, an **element** is a
+**unit** (a section, plus an optional HTML **filelet** for its look), and a **surface** is
+a unit that lists the others.
 
 ### 1.3 Principles
 
@@ -90,39 +94,147 @@ outdoor_chart = temp, low, high, feels_like, sensors
 logged; the Dew point line gone and the scale following what's left; the setup page
 writes and reads both keys; unset is today's layout.
 
-## 3. Step 2: the general map
+## 3. Step 2: units, filelets and channels
 
-The same map, for every surface. **Proposal, to settle before building:**
+Agreed with Akien, Dec 28: *"that looks beautiful! perfect! and so completely reusable
+for everything we might build."* What's below is the design; the details marked
+**open** get settled as it's built.
 
-- **Named layouts,** one section each:
+### 3.1 Units
 
-  ```
-  [layout bedroom]
-  surface = kiosk
-  elements = clock, outdoor, rooms:bedroom, forecast
-  ```
+**Everything drawn is a unit, all the way down.** A surface (the dashboard) is a unit
+that lists panes; a pane (Atlas) is a unit that lists lines; a line ("💧 Humidity 30%")
+is a unit too, just a small one. Each unit is a section saying **what** it is:
 
-  `[layout]` from step 1 stays as the dashboard's own.
-- **An element names its feed after a colon** where it needs one: `rooms:bedroom`
-  (one sensor's tile), `tile:00001234` (any sensor by ID), `text:Hello` (a fixed value).
-- **The station serves each layout** as `layout.json?name=bedroom`, with the elements
-  and their current values filled in. A surface draws what it's given.
-- **Each kiosk and widget is set to one layout by name** on its own settings screen.
-  Two kiosks can show different things: the bedroom one could leave out the clock.
+```
+[outdoortemp]
+kind = reading
+icon = live:sky
+title = Atlas
+table = readings
+id = atlas.temp
+format = localtemp
+color = by_temp
+```
 
-**Open:**
-- the list of element kinds, and which surfaces can draw which;
-- where the owner's own details go (in Akien's words: "what's your name, your position,
-  what do you monitor, emojicons to use, what children you have"): in a layout, or as
-  fixed-value feeds any layout can use;
-- the setup page's editor for a named layout.
+- `table` and `id` say where the value comes from: the **channel** it reads (3.4).
+- `format` says how it's written (`localtemp` is the owner's units, one decimal).
+- `color` and the like are rules, named and written in code (`by_temp` is today's
+  temperature colours), never expressions in the file.
+- A unit with subunits lists them in order. **One file per unit.**
+
+### 3.2 Filelets: the look
+
+A unit may have an HTML **filelet** beside it saying **how it looks**. It drops in the
+unit's values with `{{...}}` and pulls in subunits with `{{include ...}}`:
+
+```html
+<!-- outdoortemp.html -->
+<div class="reading">
+  {{icon}} <span class="title">{{title}}</span>
+  <span class="big" style="color:{{color}}">{{value}}</span>
+</div>
+```
+
+```html
+<!-- atlas.html -->
+<section class="pane">
+  {{include outdoortemp}}
+  {{include feelslike}}
+  {{include humidity}}
+</section>
+```
+
+**A unit with no filelet gets its kind's default look,** so most lines never need one.
+HTML is written only where someone wants something different: bold, a colour, a layout.
+
+### 3.3 Kinds
+
+The default looks, and what every surface knows how to draw. Each look on today's
+dashboard is one of these:
+
+| Kind | What it is | Today |
+|---|---|---|
+| group | holds subunits in order | the dashboard; Your sensors |
+| reading | title, emoji, then big text, then data lines | Atlas; each room card |
+| line | emoji, title, value | each "💧 Humidity 30%" row |
+| lines | small text and subtext | Sun & moon |
+| strip | scrolls side to side | Hourly |
+| list | one row per item, tap for detail | 7 days; Earthquakes |
+| openable | a heading that opens to more | Weather advisories; System advisories |
+| text | static text | the owner's name, a note |
+| graphic | a drawing from data | the year plot; the quake map |
+| chart | a chart, its lines and its period | each chart on the Charts page |
+
+**Interactive kinds stay code.** A chart or the hourly strip needs its JavaScript, so
+a filelet places one (`{{chart outdoor}}`, `{{strip hourly}}`) but doesn't rewrite it.
+
+### 3.4 Channels: where values come from
+
+Intake becomes **sources** writing **channels**, and channels are the names units read.
+A unit says `id = atlas.temp`; it doesn't know or care what produced it.
+
+A source is a type, its settings, and the channels it writes. Three types:
+
+| Type | Runs | Examples |
+|---|---|---|
+| **fetched** | on a schedule: a URL, how often, a **parser**, its channels | USGS quakes (`parser = usgs`), NWS forecast, Open-Meteo air |
+| **triggered** | when something arrives | the radio; the hub's posts; a webhook |
+| **programmed** | computed from the clock and place, or from other channels | sun and moon, solstices; dew point, feels like, rain today |
+
+A parser is code, chosen by name; everything else about a source is settings.
+
+**The payoff:** a phone is just another set of sources writing the same channels (its
+barometer writes `pressure`, its GPS writes `location`), and the same units draw it.
+That is the Travel Kit's display layer, for free.
+
+### 3.5 Rendering
+
+- **The station renders each page when it composes it,** which it already does once a
+  minute. Visitors are served the finished page, so it stays fast however many look.
+- **It gathers first, then fetches:** it follows every include, collects every value the
+  page needs, makes **one query per table**, and fills them all in. The dashboard is
+  about a hundred values from a small SQLite file: milliseconds (**a guess until
+  measured**; the measurement is part of the build).
+- **Values are escaped by default.** A sensor named `<b>Porch` shows as typed.
+- **An include loop is reported in place, not followed.**
+- **Our own small renderer, not Jinja:** includes, placeholders and escaping are about
+  150 lines and need nothing installed, which matters for the Windows and Mac installs.
+
+### 3.6 Where the files live
+
+- **Defaults ship with the code.** Your own files live in the station's own folder;
+  **a file with your name for it replaces the default.** Updates keep working, and a
+  station with no files of its own looks exactly as it does today.
+- `[layout]` from step 1 keeps working: it becomes the order the default dashboard unit
+  lists its panes in.
+
+### 3.7 The first proof: keep what we have
+
+The first build describes today's dashboard and charts as units and filelets, and
+nothing else changes. **It passes when the page matches today's, screenshot for
+screenshot.** Only then does anything new get added.
+
+### 3.8 Open
+
+- **Where the owner's own details go** (in Akien's words: "what's your name, your
+  position, what do you monitor, emojicons to use, what children you have"): as `text`
+  units, or as fixed-value channels any unit can read.
+- **The setup page's editor** for units, or files only at first.
+- **Live updates:** today the dashboard refreshes its numbers without reloading. A
+  rendered page would fetch its newly rendered panes once a minute and swap them in;
+  to be measured against today's for flicker and for the kiosk.
 
 ## 4. Step 3: the widget, built from the map
 
 Anthony's ask, and the Travel Kit's widget, from one piece of code.
 
-- The widget's settings pick a layout by name; the widget fetches it from the station
-  and draws its elements as cells.
+- The widget's settings pick a unit by name; the widget fetches it from the station
+  and draws its subunits as cells.
+- **The widget uses units, not filelets.** An Android home-screen widget isn't a
+  browser, so it can't show HTML. It reads the same unit sections (title, icon,
+  channel, format, colour) and draws each kind its own way. So the data definitions are
+  shared by every surface, and the HTML look by every surface except the widget.
 - **Cells an Android widget can draw:** a tile (icon, label, value, unit), a forecast row,
   a line of text, and a small chart drawn as a picture. Android widgets can only show
   a fixed set of views, so these are the element kinds for widgets.
@@ -135,6 +247,6 @@ sideload, and the Play listing is still waiting on Akien's account).
 
 ## 5. Order
 
-Build and test in order: step 1, then step 2 once its open questions are settled, then
-step 3. Each step is a release of its own, and each one leaves an unset station looking
+Build and test in order: step 1 (done, 1.7.39), then step 2 starting with its proof
+(3.7), then step 3. Each step is a release of its own, and each one leaves an unset station looking
 exactly as it did.
