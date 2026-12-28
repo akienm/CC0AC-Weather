@@ -1,6 +1,8 @@
 """1.8.0: the namespace (SPEC.md 3.4) and the renderer (3.5)."""
 
 import json
+import re
+from datetime import datetime, timezone
 import tempfile
 import unittest
 from pathlib import Path
@@ -516,3 +518,115 @@ class DailyPane(unittest.TestCase):
         self.assertIn("<span>Tonight</span>", html)
         self.assertIn("<span><span class=\"ts\">27°</span>", html)
         self.assertNotIn('class="vs"', html)
+
+
+class SkyPane(unittest.TestCase):
+    """The sun & moon pane: sky.js works out the sun and the moon in both places (the page and the
+    station's qjs), and render.js draws the markup weather.html's skyCard draws (screenshots and
+    markup compared: the step-3 commit). Times are the station's clock's: these check the parts
+    that don't depend on how qjs writes a time (SPEC 3.5, step 4)."""
+
+    DAY = 1798489200000     # 2026-12-28T20:20:00Z, early afternoon in Silver City
+    NIGHT = 1798513200000   # 2026-12-29T03:00:00Z, evening
+
+    @staticmethod
+    def draw(now=DAY, lat=32.789, lon=-108.271, elevation=6024.0, observation=None, units=None, icon=None, extra=None):
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], forecast={"observation": observation} if observation else {})
+        values = names.gather(folder)
+        values.pop("station.latitude", None)
+        if lat is not None:
+            values.update({"station.latitude": lat, "station.longitude": lon})
+        if elevation is not None:
+            values["station.elevation_ft"] = elevation
+        if units:
+            values["station.units.distance"] = units
+        if icon:
+            values["sky.icon"] = icon
+        values.update(extra or {})
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_sky",
+                              "surface": "dashboard", "values": values, "now": now})
+
+    @staticmethod
+    def sky_values(now, lat, lon):
+        run = subprocess.run(render.command() + ["--std", "-I", str(render.SKY_JS), "-e",
+                             f"print(JSON.stringify(CC0AC_SKY.values({{latitude: {lat}, longitude: {lon}}}, {now})))"],
+                             capture_output=True, text=True, encoding="utf-8", timeout=30)
+        return json.loads(run.stdout)
+
+    def test_the_sun_and_moon_where_the_station_is(self):
+        v = self.sky_values(self.DAY, 32.789, -108.271)
+        # Silver City, Dec 28 2026: sunrise 7:14 AM and sunset 5:14 PM MST (NOAA's calculator).
+        rise, sset = (datetime.fromisoformat(v[k].replace("Z", "+00:00")) for k in ("sky.sun.rise", "sky.sun.set"))
+        self.assertLess(abs((rise - datetime(2026, 12, 28, 14, 14, tzinfo=timezone.utc)).total_seconds()), 180)
+        self.assertLess(abs((sset - datetime(2026, 12, 29, 0, 14, tzinfo=timezone.utc)).total_seconds()), 180)
+        self.assertTrue(v["sky.sun_up"])
+        self.assertFalse(self.sky_values(self.NIGHT, 32.789, -108.271)["sky.sun_up"])
+        # The next new moon: Jan 7, 2027 (USNO), so about 10 days on.
+        self.assertAlmostEqual(v["sky.moon.to_new"], 10.0, delta=1)
+        self.assertEqual(v["sky.moon.name"], "Waning gibbous")
+
+    def test_the_card(self):
+        out = self.draw()
+        self.assertEqual(out["errors"], [])
+        h = out["html"]
+        self.assertIn("☀️ sun is up", h)
+        self.assertIn("Waning gibbous · ", h)
+        self.assertIn("% lit", h)
+        self.assertIn("full moon in about 25 days · new moon in about 10 days", h)
+        self.assertIn("<span>🌇 Sunset</span>", h)
+        self.assertIn("<span>⏳ Daylight</span>", h)
+        self.assertIn("10 h 0 min", h)
+        self.assertIn("32.789° N", h)
+        self.assertIn("108.271° W", h)
+        self.assertRegex(h, r"6,?024 ft")
+        self.assertIn("Daylight through the year", h)
+        self.assertIn("Winter solstice", h)          # in the sun-angles table
+        self.assertNotIn("Visibility", h)            # no airport, no airport rows
+        self.assertIn("🌙 sun is down", self.draw(now=self.NIGHT)["html"])
+
+    def test_the_moon_or_the_sun_as_its_icon(self):
+        moon = re.search(r'<div class="moon">(.*?)</div>', self.draw()["html"]).group(1)
+        self.assertEqual(moon, "🌖")
+        self.assertIn('<div class="moon">☀️</div>', self.draw(icon="sky")["html"])
+        self.assertIn('<div class="moon">🌝</div>', self.draw(icon="🌝")["html"])
+
+    def test_polar_night_and_the_far_south(self):
+        h = self.draw(lat=78.22, lon=15.65, elevation=None)["html"]
+        self.assertIn("<span>sun stays down</span>", h)
+        self.assertNotIn("Sunset", h)
+        self.assertNotIn("Elevation", h)
+        h = self.draw(lat=-33.87, lon=151.21, elevation=12000.4, units="km")["html"]
+        self.assertIn("33.870° S", h)
+        self.assertIn("151.210° E", h)
+        self.assertRegex(h, r"3,?658 m")
+        self.assertIn("Summer solstice", h)
+
+    def test_the_airport(self):
+        obs = {"station": "KSVC", "distance_mi": 13.1, "visibility_mi": 1.5, "sky": "Light snow",
+               "time": "2026-12-28T19:15:00+00:00",
+               "clouds": [{"amount": "BKN", "base_ft": 1234}, {"amount": "OVC", "base_ft": 25600}, {"amount": "XYZ"}]}
+        h = self.draw(observation=obs)["html"]
+        self.assertIn("<span>👁️ Visibility</span><span>", h)
+        self.assertIn("1.5 mi", h)
+        self.assertIn("Light snow", h)
+        self.assertRegex(h, r"broken clouds at 1,?200 ft, overcast at 25,?600 ft, XYZ")
+        self.assertIn("visibility and clouds from KSVC, 13 mi away · ", h)
+        self.assertIn('data-stale="Infinity">1 h ago</span>; cloud heights are above the airport', h)
+        h = self.draw(observation={"station": "KSVC", "name": "Grant County", "distance_mi": 13.1, "clouds": []})["html"]
+        self.assertNotIn("Clouds", h)
+        self.assertNotIn("Visibility", h)
+        self.assertIn("from Grant County, ", h)
+
+    def test_no_place_no_card(self):
+        self.assertEqual(self.draw(lat=None)["html"], "")
+
+    def test_values_that_come_with_the_page_win(self):
+        out = self.draw(extra={"sky.sun_up": False, "sky.moon.name": "Full moon", "sky.moon.lit": 0.999,
+                               "sky.moon.to_full": 0.2, "sky.moon.to_new": 14.8, "sky.moon.emoji": "🌕"})
+        h = out["html"]
+        self.assertIn("🌙 sun is down", h)
+        self.assertIn("Full moon · 100% lit", h)
+        self.assertIn("full moon in about a day · new moon in about 15 days", h)
+        self.assertIn('<div class="moon">🌕</div>', h)

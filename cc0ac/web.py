@@ -44,7 +44,7 @@ log = logging.getLogger("acurite")
 
 
 # manifest.webmanifest and its icons let a browser install the dashboard as a full-screen app.
-SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js", "render.js",
+SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js", "render.js", "sky.js",
                  "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
 PAGE_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "application/javascript",
@@ -65,7 +65,7 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
 # From outside your network (anything through the router's port forward) only the
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
-OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js", "/render.js",
+OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js", "/render.js", "/sky.js",
                  "/display.js", "/values.js",
                  "/current.js", "/forecast.js", "/climate.js", "/air.js", "/quakes.js", "/alerts.js", "/measured.js",
                  "/history.json",

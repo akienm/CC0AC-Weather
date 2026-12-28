@@ -1831,6 +1831,7 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/iolog.py` | The send logs: what was sent to each service and what came back |
 | `cc0ac/units.py` | `[units]`: the units the pages and alert messages show readings in |
 | `units.js` | The same for the pages: converts each stored reading for display |
+| `sky.js` | The sun and the moon at the station: sunrise and sunset, the moon's phase, the year of daylight and the sun's angles; the dashboard and the station's renderer both run it |
 | `cc0ac/sensor_config.py` | each sensor's own section: its title, icon, chart link and calibration |
 | `cc0ac/calibration.py` | `[calibration]`: corrects a sensor that reads a little off |
 | `cc0ac/secure_web.py` | `[web] certificate` and `[duckdns]`: https beside http on the same port, and keeping a DuckDNS name pointed home |

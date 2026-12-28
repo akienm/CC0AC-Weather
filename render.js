@@ -371,6 +371,64 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   function clock(d) { return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  // ── Sun and moon (sky.js works out sky.*; the station's place is station.*) ──
+  // A time of day from a stored time: {{sky.sun.rise|clock}}.
+  FORMATS.clock = function (iso) { var d = new Date(iso); return isNaN(d) ? String(iso) : clock(d); };
+  // Sunrise to sunset: {{sky.sun.rise|day_length}} reads sky.sun.set beside it.
+  FORMATS.day_length = function (rise, arg, values) {
+    var set = values["sky.sun.set"], mins = Math.round((new Date(set) - new Date(rise)) / 60000);
+    return isNaN(mins) ? String(rise) : Math.floor(mins / 60) + " h " + (mins % 60) + " min";
+  };
+  FORMATS.moon_days = function (d) { return !isNum(d) ? String(d) : d < 1.5 ? "about a day" : "about " + Math.round(d) + " days"; };
+  // Each moon line is one piece of text (a split line sits a pixel off): {{sky.moon.name|moon_phase}}
+  // reads sky.moon.lit; {{sky.moon.to_full|moon_coming}} reads sky.moon.to_new.
+  FORMATS.moon_phase = function (name, arg, values) {
+    var lit = values["sky.moon.lit"];
+    return String(name) + (isNum(lit) ? " · " + Math.round(lit * 100) + "% lit" : "");
+  };
+  FORMATS.moon_coming = function (full, arg, values) {
+    return "full moon in " + FORMATS.moon_days(full) + " · new moon in " + FORMATS.moon_days(values["sky.moon.to_new"]);
+  };
+  // {{station.latitude|degrees_of:NS}}: "32.789° N".
+  FORMATS.degrees_of = function (v, arg) {
+    return isNum(v) ? Math.abs(v).toFixed(3) + "° " + (v >= 0 ? arg.charAt(0) : arg.charAt(1)) : String(v);
+  };
+  // A height in feet, rounded to `arg` (1 by default), with the thousands marked: "6,024 ft".
+  FORMATS.elevation = function (ft, arg, values) {
+    if (!isNum(ft)) return String(ft);
+    var c = converted("height", ft, values), step = Number(arg) || 1;
+    return (Math.round(c.n / step) * step).toLocaleString() + c.label;
+  };
+  // Visibility: a tenth of a mile under 3, whole miles above.
+  FORMATS.visibility = function (mi, arg, values) {
+    return isNum(mi) ? measure("distance", {})(mi, mi < 3 ? 1 : 0, values) : String(mi);
+  };
+  // The airport's cloud layers: {{=forecast.observation.clouds.count|clouds}}.
+  var CLOUD_WORDS = { FEW: "few clouds", SCT: "scattered clouds", BKN: "broken clouds",
+                      OVC: "overcast", VV: "sky obscured", CLR: "clear", SKC: "clear" };
+  FORMATS.clouds = function (n, arg, values) {
+    var out = [];
+    for (var i = 0; i < (isNum(n) ? n : 0); i++) {
+      var amount = values["forecast.observation.clouds." + i + ".amount"], base = values["forecast.observation.clouds." + i + ".base_ft"];
+      out.push((CLOUD_WORDS[amount] || amount) + (isNum(base) ? " at " + FORMATS.elevation(base, 100, values) : ""));
+    }
+    return out.join(", ");
+  };
+  // An age that never turns red: when the airport looked.
+  HTML_FORMATS.age_plain = function (iso, prefix, values, name, now) {
+    if (!has(iso)) return "";
+    return '<span class="ts" data-age="' + esc(iso) + '" data-prefix="' + esc(prefix || "") + '"\n    data-stale="Infinity">' +
+      esc(prefix || "") + ago((now - new Date(iso).getTime()) / 60000) + "</span>";
+  };
+  // The year of daylight and the sun's angles (sky.js), from the station's place:
+  // {{=station.latitude|daylight_year}}.
+  HTML_FORMATS.daylight_year = function (lat, arg, values, name, now) {
+    var sky = root.CC0AC_SKY;
+    if (!sky || !isNum(lat) || !isNum(values["station.longitude"])) return "";
+    return sky.yearOfDaylight({ latitude: lat, longitude: values["station.longitude"],
+                                elevation_ft: values["station.elevation_ft"] }, new Date(now));
+  };
+
   function guessRow(label, value) {
     return '<div class="row guess"><span>' + label + "</span><span>" + value + "</span></div>";
   }
@@ -428,6 +486,10 @@
     var surface = input.surface ? String(input.surface).split(".") : [];
     var now = isNum(input.now) ? input.now : Date.now();
     var used = {}, errors = [];
+    // The sun and the moon at the station, worked out here (sky.js) unless the values carry them.
+    if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["station.latitude"]) && isNum(values["station.longitude"]))
+      values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["station.latitude"],
+                                                          longitude: values["station.longitude"] }, now), values);
 
     function lookup(name) {
       for (var n = surface.length; n > 0; n--) {

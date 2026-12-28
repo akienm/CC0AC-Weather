@@ -13,10 +13,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 PAGE = (HERE / "weather.html").read_text(encoding="utf-8")
+SKY = (HERE / "sky.js").read_text(encoding="utf-8")   # 1.8: the sun and moon moved here, shared with the station
 
 
 def table(name):
-    m = re.search(r"const " + name + r" = (\[.*?\]\]);", PAGE, re.S)
+    m = re.search(r"const " + name + r" = (\[.*?\]\]);", SKY, re.S)
     return json.loads(re.sub(r"\s+", "", m.group(1)))
 
 
@@ -52,10 +53,10 @@ class TheYearOfDaylight(unittest.TestCase):
         card = PAGE[PAGE.index("function skyCard("):]
         card = card[:card.index("\n}\n")]
         self.assertIn("yearOfDaylight(station, new Date())", card)
-        self.assertIn("function yearOfDaylight(", PAGE)
+        self.assertIn("function yearOfDaylight(", SKY)
 
     def test_the_south_and_the_tropics_name_their_own_seasons(self):
-        body = PAGE[PAGE.index("function yearOfDaylight("):]
+        body = SKY[SKY.index("function yearOfDaylight("):]
         self.assertIn("'summer solstice']", body)          # north: December is winter
         self.assertIn("'winter solstice', 'spring equinox', 'summer solstice'", body)
         self.assertIn("'December solstice'", body)           # within 10° of the equator

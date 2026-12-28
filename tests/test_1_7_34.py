@@ -10,11 +10,12 @@ against the same values in headless Chrome when it was written: worst 0.005 degr
 import json
 import math
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-PAGE = (HERE / "weather.html").read_text(encoding="utf-8")
+PAGE = (HERE / "sky.js").read_text(encoding="utf-8")   # 1.8: the sun and moon moved here from weather.html
 
 # NOAA WMM2025_TestValues.txt: decimal year, km, latitude, longitude, declination.
 NOAA = [
@@ -172,7 +173,7 @@ class TheCompassCorrection(unittest.TestCase):
 
     def test_the_js_does_the_same_sum(self):
         js = PAGE[PAGE.index("function declination("):]
-        js = js[:js.index("\n}\n")]
+        js = js[:js.index("\n  }\n")]
         for piece in ["6378.137", "1 / 298.257223563", "6371.2", "(Re / r) ** (n + 2)",
                       "X * Math.cos(pc - phi) - Z * Math.sin(pc - phi)"]:
             self.assertIn(piece, js)
@@ -206,6 +207,20 @@ class TheSunAngles(unittest.TestCase):
         angles = PAGE[PAGE.index("function sunAngles("):]
         self.assertIn("(sin(sun.dec) - sin(-0.833) * sin(lat)) / (cos(-0.833) * cos(lat))", angles)
         self.assertIn("90 - Math.abs(lat - sun.dec)", angles)
+
+
+class TheJsItself(unittest.TestCase):
+    """1.8 carries qjs, so the JS the page and the station run is now run here too."""
+
+    def test_the_js_gives_noaas_test_values(self):
+        from cc0ac import render
+        cases = json.dumps([[lat, lon, km, year] for year, km, lat, lon, _ in NOAA])
+        run = subprocess.run(render.command() + ["--std", "-I", str(render.SKY_JS), "-e",
+                             f"print(JSON.stringify({cases}.map(c => CC0AC_SKY.declination(c[0], c[1], c[2], c[3]))))"],
+                             capture_output=True, text=True, encoding="utf-8", timeout=30)
+        got = json.loads(run.stdout)
+        for (year, km, lat, lon, want), g in zip(NOAA, got):
+            self.assertLess(abs(g - want), 0.006, (lat, lon, g, want))
 
 
 if __name__ == "__main__":

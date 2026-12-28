@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent.parent
 QJS = HERE / "vendor" / "qjs" / "qjs.com"
 QJS_SHA256 = "5227dee858f1c3a8fac58ab46fc36c0da223f40c75526b35bd349bbfaf6e7bf8"   # QuickJS-ng v0.19.0
 RENDER_JS = HERE / "render.js"
+SKY_JS = HERE / "sky.js"          # the sun and moon, included before the renderer (qjs -I)
 TIMEOUT_S = 20
 
 _checked: dict[Path, bool] = {}
@@ -51,7 +52,7 @@ def command(qjs: Path = QJS) -> list[str]:
 def render(job: dict[str, Any], qjs: Path = QJS, script: Path = RENDER_JS) -> dict[str, Any]:
     _check(qjs)
     try:
-        run = subprocess.run(command(qjs) + ["--std", str(script)], input=json.dumps(job, default=str),
+        run = subprocess.run(command(qjs) + ["--std", "-I", str(SKY_JS), str(script)], input=json.dumps(job, default=str),
                              capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise RenderError(f"qjs didn't run: {e}") from e
