@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.3, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.4, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -197,6 +197,28 @@ station.owner.name             the owner's own details are names too
 
 The addressing is the same for both.
 
+#### 3.4.0 Five roots
+
+Every full name starts with one of five roots, which say **which side of a thing** a
+name is about. The rest of the name is the same under every root, and that tail is what
+links them: `atlas.temperature` is one thing, seen five ways.
+
+| Root | What lives there | Example |
+|---|---|---|
+| `source` | where values come from: radios, lookups, sensors, and what only they read | `source.radio.atlas.radio_id` |
+| `database` | the channels as stored: history, stored units, summaries | `database.atlas.temperature`, `.unit = F` |
+| `process` | what works things out: dew point, alerts, summaries, publishing, backups | `process.dewpoint` writes `atlas.dew_point` |
+| `display` | the surfaces, and how each one shows things | `display.dashboard.atlas.temperature.color` |
+| `station` | facts every root reads: its location, its name, the owner's own details | `station.location`, `station.owner.name` |
+
+- **Under `display` and `source`, the next segment is always a declared surface or
+  source** (`dashboard`, `kiosk.bedroom`, `radio`), so `display.dashboard.atlas` can't be
+  misread as a thing called "dashboard".
+- **Short names resolve by where they're written.** Inside a dashboard filelet,
+  `{{atlas.temperature}}` means `display.dashboard.atlas.temperature` if that's set, and
+  otherwise the channel (3.4.2).
+- "For now" (Akien, Dec 28): five roots until building shows a sixth is needed.
+
 #### 3.4.1 A name is for ever
 
 **Once a thing is named, the name cannot change. Period** (Akien, Dec 28). It is what its
@@ -244,16 +266,52 @@ layout can come later if it measures better.
 
 ### 3.5 Rendering
 
+#### 3.5.1 One renderer, in JavaScript, run in both places
+
+- **The renderer is a pure function:** filelets and values in, HTML text out. No page,
+  no files, no network. Its language stays deliberately small: `{{name}}` (escaped),
+  `{{include unit}}`, and the interactive kinds' placeholders (`{{chart outdoor}}`).
+- **The browser runs it** for live previews, and for the editor later.
+- **The station runs the same file with [QuickJS-ng](https://github.com/quickjs-ng/quickjs)'s
+  `qjs`**, a 1.2–2.8 MB program (builds for Linux x86/ARM/32-bit ARM, Mac, Windows; a
+  3.9 MB build that runs on all three from one file). The station runs it the way it
+  runs rtl_433: a separate program, so Python gets no new dependency and nothing goes
+  through pip. The station is still standard-library Python.
+- **Measured Dec 28** with a test renderer (includes, escaping, name tags) on a page of
+  8 panes × 12 lines, 96 values, start to finish including starting `qjs`: **2.7 ms**
+  median on Akien's laptop, **5.9 ms** on akientiny. Fast enough to render on every
+  request, let alone once a minute.
+- **Not yet tried:** `qjs` on Windows and Mac, and the one-file build.
+- **Rejected:** a headless browser (Chrome 100+ MB, Lightpanda 75–96 MB, no Windows);
+  a JS engine through pip (QuickJS's Python wheels stop at 3.12; mini-racer is 15–22 MB
+  and has no 32-bit Pi); keeping a Python renderer beside a JavaScript one (two that
+  must agree for ever). Moving the whole station to JavaScript: not needed.
+
+#### 3.5.2 What the station does with it
+
 - **The station renders each page when it composes it,** which it already does once a
   minute. Visitors are served the finished page, so it stays fast however many look.
-- **It gathers first, then fetches:** it follows every include, collects every value the
-  page needs, makes **one query per table**, and fills them all in. The dashboard is
-  about a hundred values from a small SQLite file: milliseconds (**a guess until
-  measured**; the measurement is part of the build).
+- **It gathers first, then fetches:** it follows every include, collects every name the
+  page uses, reads them with **one query per table**, and fills them all in.
 - **Values are escaped by default.** A sensor named `<b>Porch` shows as typed.
 - **An include loop is reported in place, not followed.**
-- **Our own small renderer, not Jinja:** includes, placeholders and escaping are about
-  150 lines and need nothing installed, which matters for the Windows and Mac installs.
+
+#### 3.5.3 Refresh: tagged values, updated in place
+
+Today the dashboard redraws from current.js without reloading, which is why it doesn't
+flicker. 1.8 keeps that:
+
+- **Every value in a rendered page is tagged with its name**:
+  `<span data-n="atlas.temperature">50.0°</span>`.
+- **Each minute the page fetches a small list of names and their formatted values**, and
+  about twenty lines of JavaScript set the tagged spots in place. No flicker; an
+  advisory you opened stays open; the hourly strip stays where you scrolled it.
+- **The page is rebuilt only when its layout changes,** which the list says with a
+  layout version.
+- **The widget reads the same list,** so it gets the same formatting (step 3).
+- **The Kindle simply reloads the whole page.**
+- Rasterizing (the station drawing pictures) is kept as a possible special case for the
+  widget or Kindle, not the general answer.
 
 ### 3.6 Where the files live
 
@@ -269,16 +327,45 @@ The first build describes today's dashboard and charts as units and filelets, an
 nothing else changes. **It passes when the page matches today's, screenshot for
 screenshot.** Only then does anything new get added.
 
-### 3.8 Open
+### 3.8 The order inside 1.8
 
-- ~~Where the owner's own details go~~ **settled (3.4):** they're names
-  (`station.owner.name`, `station.position`), and any filelet can use them.
-- **The setup page is forms bound to names:** a field for `atlas.display_name` shows it
-  and writes it back on save. Settled; what's open is whether units and filelets get an
-  editor there too, or are files only at first.
-- **Live updates:** today the dashboard refreshes its numbers without reloading. A
-  rendered page would fetch its newly rendered panes once a minute and swap them in;
-  to be measured against today's for flicker and for the kiosk.
+1. **The namespace over today's database,** read-only: names resolve to today's tables.
+2. **The renderer** (3.5.1), with a set of example cases (filelet, values, expected HTML)
+   that it must pass.
+3. **Today's dashboard as units and filelets: the proof** (3.7).
+4. **Refresh** (3.5.3), and the kiosk on it.
+5. **The setup, status and charts pages** the same way. Setup becomes forms bound to
+   names: a field for `atlas.display_name` shows it and writes it back.
+6. **Intake as sources writing channels** (3.4.3).
+7. **Then step 3,** the widget.
+
+**The editor comes after the structure works** (Akien, Dec 28: *"make the structure work
+first. then we can think about nice editors."*). Until then, units and filelets are files.
+
+### 3.9 Open
+
+**For Akien:**
+- **Can a name be used again** after its sensor is removed? (Proposed: never, while any
+  history under it is kept.)
+- **Does config.ini move into the namespace** (its settings become `station.*`, `source.*`,
+  `process.*` names, in files by root), or stay as it is with a map from its keys to names?
+- **Shipping `qjs`:** the station would carry a program someone else built (pinned to one
+  release, checked by its hash on install). That's new for the station; rtl_433 is
+  installed by the system, not shipped by us.
+
+**To settle while building** (each a proposal, measured when built):
+- **Lists and repeats:** quakes, the hourly forecast and the 7 days are lists, not single
+  values. Proposal: the `strip` and `list` kinds do the repeating, applying one item
+  filelet to each item (`quakes.0.magnitude`); the template language gets no loops.
+- **Show-if:** the quakes pane shows only after a quake, advisories only when there are
+  some. Proposal: a unit's `show_when` names a rule in code, like `color` does.
+- **Formats and colour rules** (`localtemp`, `by_temp`) live in the renderer, so the
+  browser and the station format alike, using the owner's units from `station.units`.
+- **Secrets are never served.** A surface's value list holds only the names its filelets
+  use, and names under secrets (tokens, passwords) can't be used by a display at all;
+  the station refuses such a filelet.
+- **Name spelling:** lower case, letters, digits and underscore per segment; a clash
+  when naming today's sensors gets a number (`livingroom2`).
 
 ## 4. Step 3: the widget, built from the map
 
@@ -302,6 +389,6 @@ sideload, and the Play listing is still waiting on Akien's account).
 
 ## 5. Order
 
-Build and test in order: step 1 (done, 1.7.39), then step 2 starting with its proof
-(3.7), then step 3. Each step is a release of its own, and each one leaves an unset station looking
+Build and test in order: step 1 (done, 1.7.39), then step 2 (1.8) in the order of 3.8,
+then step 3. Each step is a release of its own, and each one leaves an unset station looking
 exactly as it did.
