@@ -16,7 +16,10 @@
 //                                       `or`, and `= != > <` against a word or number
 //   {{@title}}                          the unit's own setting (title, icon, ...)
 //   {{@value}}                          the value its `value` names, in its `format`
-//   {{@children}}                       the units its `children` lists, in order
+//   {{@children}}                       the units its `children` lists, in order; with an
+//                                       `order` (a list's name), the children whose last part
+//                                       it names come first, in its order (a card's rows)
+//   {{if @value}}                       a unit's own value: shown only when it has one
 //   {{chart outdoor}}                   a place for a piece the page's own code draws
 //
 // A unit (a section of the map) has a kind; with no filelet of its own it is drawn by
@@ -41,6 +44,12 @@
     distance: { mi: [1, 0, " mi", 0], km: [1.609344, 0, " km", 0] }
   };
   var DEFAULT_UNITS = { temperature: "f", wind: "mph", pressure: "inhg", rain: "in", distance: "mi" };
+  // Kinds with no choice of their own (units.js): heights follow the distance, feet with
+  // miles and metres with kilometres; snow and hail follow the rain, inches or centimetres.
+  var FOLLOWS = {
+    height: ["distance", { mi: [1, 0, " ft", 0], km: [0.3048, 0, " m", 0] }],
+    snow: ["rain", { "in": [1, 0, " in", 2], mm: [2.54, 0, " cm", 1] }]
+  };
   var MISSING = "—";
   var PLACES = { chart: 1, strip: 1, graphic: 1 };
   var NAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
@@ -56,8 +65,9 @@
   }
 
   function converted(kind, v, values, change) {
-    var unit = (values && values["station.units." + kind]) || DEFAULT_UNITS[kind];
-    var k = KINDS[kind][unit] || KINDS[kind][DEFAULT_UNITS[kind]];
+    var table = FOLLOWS[kind] ? FOLLOWS[kind][1] : KINDS[kind], chosen = FOLLOWS[kind] ? FOLLOWS[kind][0] : kind;
+    var unit = (values && values["station.units." + chosen]) || DEFAULT_UNITS[chosen];
+    var k = table[unit] || table[DEFAULT_UNITS[chosen]];
     return { n: v * k[0] + (change ? 0 : k[1]), label: k[2], places: k[3] };
   }
 
@@ -85,6 +95,18 @@
     pressure_change: measure("pressure", { change: true }),
     rain: measure("rain", {}),
     distance: measure("distance", {}),
+    // A value and its unit in one piece of text, so a refresh rewrites both, and the
+    // browser lays the line out the same as a page that wrote it whole.
+    rain_rate: function (v, arg, values) { return isNum(v) ? measure("rain", {})(v, "", values) + "/h" : String(v); },
+    lux: function (v) { return isNum(v) ? v.toFixed(0) + " lux" : String(v); },
+    height: measure("height", {}),
+    snow: measure("snow", {}),
+    // "1.25 in", "0.9 in", "3 cm": no trailing zeros, for amounts a person measured (short:snow).
+    "short": function (v, arg, values) {
+      if (!isNum(v)) return String(v);
+      var c = converted(arg || "rain", v, values);
+      return String(Number(c.n.toFixed(c.places))) + c.label;
+    },
     number: function (v, arg, values) {               // number:temperature, the number only
       return measure(arg || "temperature", { bare: true })(v, "", values);
     }
@@ -186,6 +208,108 @@
     return out + (parts.length ? '<div class="foot">' + parts.join(" · ") + "</div>" : "");
   };
 
+  // ── The outdoor card's rules ─────────────────────────────────────────────────────
+
+  var CARDINALS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  FORMATS.compass = function (d) { return isNum(d) ? CARDINALS[Math.round(d / 22.5) % 16] : String(d); };
+
+  // A card's icon: an emoji, or one that changes by itself (sensor_config.py LIVE_ICONS):
+  // "sky" is the sun while it's up and the moon after, "moon" the moon in its phase.
+  // {{.icon|card_icon:sky}}: the argument is the icon when the sensor has none.
+  // {{.icon|card_icon:span}}: in a <span class="icon">, or nothing when there's no icon to show.
+  HTML_FORMATS.card_icon = function (icon, arg, values) {
+    icon = has(icon) ? icon : arg === "span" ? "" : arg || "";
+    var moon = values["sky.moon.emoji"], shown;
+    if (icon === "sky") shown = has(moon) ? (values["sky.sun_up"] ? "☀️" : esc(moon)) : "";
+    else if (icon === "moon") shown = has(moon) ? esc(moon) : "";
+    else shown = esc(icon);
+    return arg === "span" ? (shown ? '<span class="icon">' + shown + "</span>" : "") : shown;
+  };
+
+  // "11 mph from SSW ↓", the arrow pointing the way the wind blows; the average if there is one.
+  HTML_FORMATS.wind_from = function (v, arg, values, key) {
+    if (!isNum(values[key + ".wind"])) return MISSING;
+    var speed = isNum(values[key + ".wind_average"]) ? values[key + ".wind_average"] : values[key + ".wind"];
+    var text = esc(measure("wind", {})(speed, "1", values)), deg = values[key + ".wind_direction"];
+    if (!isNum(deg)) return text;
+    return text + " from " + CARDINALS[Math.round(deg / 22.5) % 16] +
+      ' <span class="arrow" style="transform: rotate(' + deg + 'deg)">↓</span>';
+  };
+
+  // The barometer's 3-hour change: forecasters call one under 0.02 inHg steady.
+  FORMATS.trend = function (c, arg, values) {
+    if (!isNum(c)) return "";
+    var shown = measure("pressure", { change: true, bare: true })(c, "", values).replace(/^\+/, "");
+    return Math.abs(c) < 0.02 ? " → steady" : c > 0 ? " ↗ +" + shown : " ↘ " + shown;
+  };
+
+  FORMATS.uv_level = function (v) {
+    if (!has(v)) return MISSING;
+    var n = Number(v);
+    return n.toFixed(0) + " " + (n < 3 ? "low" : n < 6 ? "moderate" : n < 8 ? "high" : n < 11 ? "very high" : "extreme");
+  };
+  FORMATS.strikes = function (n) { return isNum(n) ? n + " strike" + (n == 1 ? "" : "s") + " today" : String(n); };
+
+  // When the sensor heard its last strike, short, before the distance: "11/6/26 7:45 AM · ".
+  // The AcuRite hub writes it in UTC with no zone; an Ecowitt-style console sends epoch seconds.
+  function strikeTime(ts) {
+    if (!has(ts)) return "";
+    var s = String(ts);
+    var d = /^\d+(\.\d+)?$/.test(s) ? new Date(Number(s) * 1000) : new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + "Z");
+    if (isNaN(d) || d.getFullYear() < 2000) return "";
+    return d.toLocaleString([], { month: "numeric", day: "numeric", year: "2-digit", hour: "numeric", minute: "2-digit" })
+      .replace(",", "") + " · ";
+  }
+  // {{.last_strike_distance|last_strike}}: "11/6/26 7:45 AM · 19 mi", the time read beside it.
+  FORMATS.last_strike = function (mi, arg, values, name) {
+    if (!isNum(mi)) return String(mi);
+    var at = name ? values[name.replace(/distance$/, "time")] : null;
+    return strikeTime(at) + measure("distance", {})(mi, "", values);
+  };
+
+  function dayOf(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function clock(d) { return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function guessRow(label, value) {
+    return '<div class="row guess"><span>' + label + "</span><span>" + value + "</span></div>";
+  }
+
+  // Snow fools an unheated gauge, so on a snowy day two outside guesses sit under the rain
+  // (snow.py), only when there's snow to guess at: the grid gives some today, or the airport
+  // saw it. {{forecast.snow|snow_guess:forecast}}, {{forecast.snow|snow_guess:airport}}
+  HTML_FORMATS.snow_guess = function (v, which, values, name, now) {
+    var today = dayOf(now);
+    var fc = values["forecast.snow.forecast.day"] === today ? values["forecast.snow.forecast.snow_in"] : null;
+    var air = values["forecast.snow.airport.day"] === today;
+    if (!(fc > 0) && !(air && values["forecast.snow.airport.snowed"])) return "";
+    if (which === "forecast") return has(fc) ? guessRow("❄️ Snow today, NWS", "about " + FORMATS["short"](fc, "snow", values)) : "";
+    if (which === "airport" && air) {
+      return guessRow("🛬 Water at " + esc(values["forecast.snow.airport.station"]),
+        FORMATS["short"](values["forecast.snow.airport.water_in"], "rain", values) + " · measured");
+    }
+    return "";
+  };
+
+  // What you measured by hand today, marked as yours (measured.py), on the first outdoor card,
+  // and the way to add one. {{.|measured_rows}}
+  var MEASURED_KIND = { snowfall: ["📏 New snow", "snow"], snow_depth: ["📏 Snow on the ground", "snow"],
+    rain: ["📏 Rain, your gauge", "rain"], hail: ["📏 Hail, largest", "snow"] };
+  HTML_FORMATS.measured_rows = function (v, arg, values, key, now) {
+    if (key !== values["sensors.outdoor.0"]) return "";
+    var today = dayOf(now), out = "";
+    for (var i = 0; i < (values["measured.entries.count"] || 0); i++) {
+      var pre = "measured.entries." + i + ".", time = values[pre + "time"] * 1000;
+      if (dayOf(time) !== today) continue;
+      var kind = values[pre + "kind"], m = MEASURED_KIND[kind] || ["📏 " + esc(kind), "rain"];
+      out += '<div class="row by-hand" title="' + esc(values[pre + "note"] || "measured by hand") + '"><span>' + m[0] + "</span>" +
+        "<span>" + FORMATS["short"](values[pre + "value_in"], m[1], values) + " · " + clock(new Date(time)) + "</span></div>";
+    }
+    return out + '<div class="row add local-only"><span>📏 Measured something?</span>' +
+      '<span><a href="#" onclick="openMeasure(); return false;">Add it</a></span></div>';
+  };
+
   function split(fmt) {
     var name = fmt || "text", arg = "";
     var colon = name.indexOf(":");
@@ -193,10 +317,11 @@
     return { name: name, arg: arg };
   }
 
-  function format(v, fmt, values) {
+  // name: the value's own name, for a format that reads its neighbours (last_strike).
+  function format(v, fmt, values, name) {
     if (v === undefined || v === null || v === "") return MISSING;
     var f = split(fmt), fn = FORMATS[f.name];
-    return fn ? fn(v, f.arg, values) : String(v);
+    return fn ? fn(v, f.arg, values, name) : String(v);
   }
 
   function render(input) {
@@ -223,7 +348,7 @@
       used[name] = true;
       var v = lookup(name), f = split(fmt);
       if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
-      var shown = format(v, fmt, values);
+      var shown = format(v, fmt, values, name);
       return '<span data-n="' + esc(name) + '"' + (fmt ? ' data-f="' + esc(fmt) + '"' : "") +
         (shown === MISSING ? ' class="missing"' : "") + ">" + esc(shown) + "</span>";
     }
@@ -279,7 +404,10 @@
       while (i < words.length) {
         var negate = false;
         if (words[i] === "not") { negate = true; i++; }
-        var name = full(words[i++] || "", ctx), v = name === null ? undefined : lookup(name), ok;
+        var word = words[i++] || "";
+        // @value: the name the unit's `value` setting gives, read the same way as any other.
+        if (word === "@value") word = ctx.unit && ctx.unit.value ? ctx.unit.value : "";
+        var name = word ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
         if (name !== null) used[name] = true;
         if (/^(=|!=|>|<)$/.test(words[i] || "")) {
           var op = words[i++], want = words[i++] || "";
@@ -351,7 +479,7 @@
           used[name] = true;
           var v = lookup(name), f = split(fmt);
           if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
-          var shown = format(v, fmt, values);
+          var shown = format(v, fmt, values, name);
           return shown === MISSING ? "" : esc(shown);
         }
         return tagged(name, fmt);
@@ -360,11 +488,27 @@
     function setting(field, ctx) {
       var unit = ctx.unit;
       if (!unit) return fail("@" + field + " is only for inside a unit");
-      if (field === "value") return unit.value ? tagged(unit.value, unit.format || "") : fail("the unit has no value");
+      if (field === "value") {
+        if (!unit.value) return fail("the unit has no value");
+        var vname = full(unit.value, ctx);
+        if (vname === null) return fail(unit.value + " is only for inside a repeat");
+        return tagged(vname, unit.format || "");
+      }
       if (field === "children") {
+        var children = String(unit.children || "").split(/[\s,]+/).filter(Boolean), first = [];
+        if (unit.order) {
+          var count = lookup(unit.order + ".count");
+          used[unit.order + ".count"] = true;
+          for (var k = 0; k < (isNum(count) ? count : 0); k++) {
+            var want = lookup(unit.order + "." + k);
+            children.forEach(function (c) {
+              if (c.split(".").pop() === want && first.indexOf(c) < 0) first.push(c);
+            });
+          }
+        }
         var out = "";
-        String(unit.children || "").split(/[\s,]+/).forEach(function (child) {
-          if (child) out += draw(child, ctx);
+        first.concat(children.filter(function (c) { return first.indexOf(c) < 0; })).forEach(function (child) {
+          out += draw(child, ctx);
         });
         return out;
       }

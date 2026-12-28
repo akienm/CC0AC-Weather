@@ -44,6 +44,7 @@ CHANNELS: dict[str, tuple[str, str | None]] = {
     "light_lux": ("light", None),
     "light_seconds": ("light_seconds", None),
     "strike_count": ("strikes", None),
+    "strikes_today": ("strikes_today", None),
     "last_strike_mi": ("last_strike_distance", "distance"),
     "last_strike_ts": ("last_strike_time", None),
     "interference": ("interference", None),
@@ -151,6 +152,9 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     out["outlook.zambretti"] = current.get("zambretti")
     out["outlook.pressure_change_3h"] = current.get("pressure_change_3h")
     out["sky.icon"] = current.get("sun_moon_icon")
+    # The rows of each kind of card, in the order [outdoor_rows] / [sensor_rows] give (config.card_rows).
+    _flat("station.outdoor_rows", current.get("outdoor_rows") or [], out)
+    _flat("station.sensor_rows", current.get("sensor_rows") or [], out)
     _flat("advisories", current.get("advisories") or [], out)
     _flat("warnings", current.get("warnings") or [], out)
 
@@ -163,7 +167,7 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
         lists["all"].append(key)
         lists["outdoor" if sensor.get("type") in OUTDOOR_TYPES else "indoor"].append(key)
         out[f"{key}.sensor_id"] = sid
-        out[f"{key}.link"] = (cards.get(sid) or {}).get("link")
+        out[f"{key}.link"] = (cards.get(sid.lower()) or {}).get("link")
         # How each receiver heard it this past hour, and what the station held back from it.
         _flat(f"{key}.receivers", [{"who": who, **r} for who, r in (sensor.get("reception") or {}).items()], out)
         for field, h in (sensor.get("suspect") or {}).items():
@@ -174,7 +178,7 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
         out[f"{key}.type"] = sensor.get("type")
         out[f"{key}.updated"] = sensor.get("updated")
         out[f"{key}.channel"] = sensor.get("channel")
-        out[f"{key}.icon"] = (cards.get(sid) or {}).get("icon")
+        out[f"{key}.icon"] = (cards.get(sid.lower()) or {}).get("icon")
         out[f"source.{key}.sensor_id"] = sid
         for field, value in (sensor.get("fields") or {}).items():
             channel, kind = CHANNELS.get(field, (field, None))

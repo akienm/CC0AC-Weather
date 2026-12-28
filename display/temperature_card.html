@@ -1,6 +1,6 @@
 <div class="card">
     <div class="name"><span>{{.|card_name:indoor}}</span>{{.updated|age}}</div>
-    <div class="big">{{if .icon}}<span class="icon">{{=.icon}}</span>{{end}}{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small></div>
-    <div class="rows">{{if .humidity}}<div class="row"><span>💧 Humidity</span><span>{{.humidity|fixed:0}}%</span></div>{{end}}{{if .dew_point}}<div class="row"><span>🌫️ Dew point</span><span>{{.dew_point|number:temperature}}°</span></div>{{end}}</div>
+    <div class="big">{{.icon|card_icon:span}}{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small></div>
+    <div class="rows">{{@children}}</div>
     {{.|foot}}
   </div>

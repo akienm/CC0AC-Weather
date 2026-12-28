@@ -1144,14 +1144,19 @@ function drawCurrent() {
   const sk = sky(data.station);
   const sensors = data.sensors;   // in display order ([sensor_order] in config.ini)
   const fc = window.ACURITE_FORECAST || {}, mine = window.ACURITE_MEASURED || {};
-  pane('p-outdoor', [data.written, JSON.stringify(fc.snow), mine.written, dayOf(), Units.key()].join('|'),
-       sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
+  pane('p-outdoor', [data.written, JSON.stringify(fc.snow), mine.written, dayOf(), Units.key(),
+                     (window.CC0AC_VALUES || {})['station.written'], sk && sk.up].join('|'),
+       drawUnit('pane_outdoor') ?? sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
   pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
        drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
   const w = document.getElementById('written');
   w.innerHTML = `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
   document.getElementById('error').textContent = '';
   drawForecast();
+  // Records and quakes show °F and miles too: if they came before the station's units,
+  // they redraw now (a pane whose key didn't change keeps what it shows).
+  drawClimate();
+  if (window.ACURITE_QUAKES) drawQuakes();
 }
 
 function drawForecast() {
@@ -1363,8 +1368,11 @@ function scheduleCurrent(seconds) {
 function drawUnit(root) {
   const map = window.CC0AC_DISPLAY, values = window.CC0AC_VALUES;
   if (!window.CC0AC || !map || !values || !(root in map.files || root in map.units)) return null;
+  // The sun and the moon are worked out here from the station's place, for now (the live icons).
+  const sk = sky((window.ACURITE_CURRENT || {}).station);
+  const here = sk ? {'sky.sun_up': sk.up, 'sky.moon.emoji': sk.moon.emoji} : {};
   const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
-                            values: {...values, 'station.stale_minutes': STALE_MINUTES}});
+                            values: {...values, ...here, 'station.stale_minutes': STALE_MINUTES}});
   for (const e of out.errors) console.error('[display]', root, e);
   return out.html;
 }
@@ -1398,7 +1406,10 @@ function afterCurrent() {
 }
 
 // Missing forecast.js is fine: the forecast panes stay away.
-const loadForecast = () => loadScript('forecast', 'forecast.js', redrawOutdoor);
+// The named values carry the forecast and what was measured too, so they come again with either.
+// Each its own tag, so one load never cuts off another's.
+const withValues = (who, then) => () => loadScript('values-' + who, 'values.js', then, then);
+const loadForecast = () => loadScript('forecast', 'forecast.js', withValues('forecast', redrawOutdoor));
 // Missing climate.js is fine too; it is rewritten hourly.
 const loadClimate = () => loadScript('climate', 'climate.js', drawClimate);
 // The outdoor card shows today's snow guesses and what you measured: a new copy of either redraws it.
@@ -1432,7 +1443,7 @@ async function sendMeasure(ask) {
     said.textContent = await r.text();
     if (!r.ok) return false;
   } catch (e) { said.textContent = `Not kept: ${e}`; return false; }
-  await new Promise(done => loadScript('measured', 'measured.js', () => { redrawOutdoor(); done(); }, done));
+  await new Promise(done => loadScript('measured', 'measured.js', withValues('saved', () => { redrawOutdoor(); done(); }), done));
   listMeasuredToday();
   return true;
 }
@@ -1451,7 +1462,7 @@ document.getElementById('measure-form').addEventListener('submit', async ev => {
   if (ok) { document.getElementById('m-amount').value = ''; document.getElementById('m-note').value = ''; }
 });
 // Missing measured.js is fine: nothing measured by hand yet, or an older station.
-const loadMeasured = () => loadScript('measured', 'measured.js', redrawOutdoor);
+const loadMeasured = () => loadScript('measured', 'measured.js', withValues('measured', redrawOutdoor));
 // ── Earthquakes: quakes.js (window.ACURITE_QUAKES), from quakes.py and USGS ──
 // A record of what already happened, never a warning: the line shows a quake likely
 // felt here (USGS's magnitude, distance and depth through Atkinson & Wald's estimate),
@@ -1516,7 +1527,7 @@ function drawQuakes() {
   const q = window.ACURITE_QUAKES;
   const line = quakeLine(q), box = document.getElementById('quake-line');
   if (box.innerHTML !== line) box.innerHTML = line;
-  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000), quakeCard(q));
+  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000) + Units.key(), quakeCard(q));
 }
 // Missing quakes.js is fine: [quakes] is off, and the line and the card stay empty.
 const loadQuakes = () => loadScript('quakes', 'quakes.js', drawQuakes);

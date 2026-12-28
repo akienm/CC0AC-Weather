@@ -259,3 +259,91 @@ class DisplayMap(unittest.TestCase):
         made = {f.name for f in publish.compose(cfg, d, d / "published", "dashboard")}
         self.assertTrue({"render.js", "display.js", "values.js"} <= made)
         self.assertIn('"atlas.temperature":50.5', (d / "published" / "values.js").read_text())
+
+
+class OutdoorPane(unittest.TestCase):
+    """The shipped outdoor pane, rendered by qjs: the markup weather.html's outdoorCard draws
+    (screenshots compared pixel for pixel, day and night, °F and metric: the step-3 commit)."""
+
+    NOW = 1798489200000   # 2026-12-28T20:20:00Z
+
+    @classmethod
+    def draw(cls, units=None, rows=None, second=False):
+        folder = Path(tempfile.mkdtemp())
+        atlas = {"sensor_id": "1", "type": "Atlas", "name": "Atlas", "updated": "2026-12-28T20:17:00Z",
+                 "fields": {"temp_f": 50.0, "humidity_pct": 19, "dew_point_f": 9.2, "feels_like_f": 45.3,
+                            "wind_mph": 12.0, "wind_avg_mph": 11, "wind_dir_deg": 205, "wind_gust_mph": 15,
+                            "pressure_inhg": 30.36, "rain_day_in": 0.4, "rain_hour_in": 0.12,
+                            "uv_index": 7, "light_lux": 64430, "strikes_today": 1,
+                            "last_strike_mi": 7, "last_strike_ts": "2026-12-28 19:02:00"}}
+        doc = {"title": "Test", "version": "1.8.0/1", "station": {"latitude": 32.8},
+               "units": units or {"temperature": "f"}, "zambretti": "Fine weather",
+               "pressure_change_3h": -0.07, "sensor_cards": {},
+               "sensors": [atlas] + ([dict(atlas, sensor_id="9", name="Back")] if second else [])}
+        if rows:
+            doc["outdoor_rows"] = rows
+        (folder / "current.json").write_text(json.dumps(doc))
+        (folder / "forecast.json").write_text(json.dumps({"snow": {
+            "forecast": {"day": "2026-12-28", "snow_in": 1.4},
+            "airport": {"station": "KSVC", "day": "2026-12-28", "water_in": 0.3, "snowed": True}}}))
+        (folder / "measured.json").write_text(json.dumps({"written": 1, "kinds": {}, "entries": [
+            {"time": 1798480800, "kind": "snowfall", "value_in": 1.25},
+            {"time": 1798400000, "kind": "rain", "value_in": 0.2}]}))   # yesterday's: not shown
+        values = names.gather(folder)
+        values.update({"sky.sun_up": True, "sky.moon.emoji": "🌖"})
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_outdoor",
+                              "surface": "dashboard", "values": values, "now": cls.NOW})
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = cls.draw()
+        cls.html = cls.out["html"]
+
+    def rows(self, html):
+        import re
+        return re.findall(r'<div class="row[^"]*"[^>]*><span>([^<]+)</span>', html)
+
+    def test_no_errors_and_the_card(self):
+        self.assertEqual(self.out["errors"], [])
+        self.assertEqual(self.html.count('<div class="card outdoor">'), 1)
+        self.assertIn('<div class="icon">☀️</div>', self.html)
+        self.assertIn("°<small>F</small>", self.html)
+
+    def test_the_rows_in_their_usual_order(self):
+        self.assertEqual(self.rows(self.html), [
+            "🌡️ Feels like", "💧 Humidity", "🌫️ Dew point", "💨 Wind", "🌬️ Gust", "⏲️ Pressure",
+            "🔮 Outlook", "☔ Rain today", "🌧️ Rain rate", "❄️ Snow today, NWS", "🛬 Water at KSVC",
+            "📏 New snow", "📏 Measured something?", "🔆 UV index", "☀️ Light", "⚡ Lightning", "⚡ Last strike"])
+
+    def test_the_owners_order_comes_first(self):
+        rows = self.rows(self.draw(rows=["pressure", "last_strike", "humidity"])["html"])
+        self.assertEqual(rows[:3], ["⏲️ Pressure", "⚡ Last strike", "💧 Humidity"])
+        self.assertEqual(rows[3], "🌡️ Feels like")
+
+    def test_values_with_their_units_in_one_piece(self):
+        # One tagged span per value, its unit inside: a refresh rewrites both, and the line lays
+        # out as the old page's did (a split text node moved the browser's spacing by a pixel).
+        for shown in ("45.3°</span>", "19%</span>", "0.12 in/h</span>", "64430 lux</span>",
+                      " · 7 mi</span>"):
+            self.assertIn(shown, self.html)
+        self.assertIn('11.0 mph from SSW <span class="arrow" style="transform: rotate(205deg)">↓</span>', self.html)
+        self.assertIn("30.36 inHg</span> ↘ -0.07", self.html)
+        self.assertIn("1 strike today", self.html)
+        # qjs writes dates in its own locale ("12/28/2026 12:02:00 PM"); the browser in the
+        # viewer's. Only the station-side render (step 4) will need them to agree.
+        self.assertRegex(self.html, r"12/28/\d+ 12:02\S* PM · 7 mi")
+
+    def test_metric(self):
+        html = self.draw(units={"temperature": "c", "wind": "kmh", "pressure": "hpa",
+                                "rain": "mm", "distance": "km"})["html"]
+        for shown in ("10.0</span>°<small>C</small>", "17.7 km/h from SSW", "1028.1 hPa", "3.0 mm/h",
+                      "about 3.6 cm", "3.2 cm · 11:00", "· 11 km</span>"):
+            self.assertIn(shown, html)
+
+    def test_measurements_and_the_add_row_are_on_the_first_outdoor_card_only(self):
+        html = self.draw(second=True)["html"]
+        self.assertEqual(html.count('<div class="card outdoor">'), 2)
+        self.assertEqual(html.count("📏 New snow"), 1)
+        self.assertEqual(html.count("Measured something?"), 1)
+        self.assertLess(html.index("📏 New snow"), html.index(">Back</a>"))

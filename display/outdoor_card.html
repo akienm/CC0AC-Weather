@@ -1,0 +1,9 @@
+<div class="card outdoor">
+    <div class="age">{{.updated|age}}</div>
+    <div class="hero">
+      <div><div class="name">{{.|card_name:outdoor}}</div><div class="icon">{{.icon|card_icon:sky}}</div></div>
+      <div class="temp" style="color:{{=.temperature|temp_color}}">{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small></div>
+    </div>
+    <div class="rows">{{@children}}</div>
+    {{.|foot}}
+  </div>
