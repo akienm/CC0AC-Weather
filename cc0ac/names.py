@@ -1,0 +1,207 @@
+"""
+The namespace (SPEC.md 3.4, 1.8): every value the station has, under one dotted name.
+
+    atlas.temperature            the Atlas's temperature now, in its stored unit (°F)
+    database.atlas.temperature   where that lives: readings.temp_f for the Atlas's sensor id
+    station.name                 facts every part reads
+    forecast.hourly.periods.0.temp_f   a data file, under its own name
+
+A sensor's key (`atlas`, `living_room`) is made from its name the first time the
+station sees it and is kept for ever in names.json beside the data. Renaming the
+sensor changes its display_name, never its key, and a key is never given to anything
+else, even after its sensor is gone (Akien, Dec 28: a newcomer gets `livingroom2`).
+
+This module only reads (apart from names.json); the pages don't use it yet.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+# The stored fields (sources/__init__.py FIELDS) as channel names, and the kind of
+# unit each is kept in (units.py KINDS), so a surface can show it in the owner's units.
+CHANNELS: dict[str, tuple[str, str | None]] = {
+    "temp_f": ("temperature", "temperature"),
+    "humidity_pct": ("humidity", None),
+    "dew_point_f": ("dew_point", "temperature"),
+    "heat_index_f": ("heat_index", "temperature"),
+    "feels_like_f": ("feels_like", "temperature"),
+    "wind_chill_f": ("wind_chill", "temperature"),
+    "wind_mph": ("wind", "wind"),
+    "wind_avg_mph": ("wind_average", "wind"),
+    "wind_gust_mph": ("gust", "wind"),
+    "wind_dir_deg": ("wind_direction", None),
+    "wind_gust_dir_deg": ("gust_direction", None),
+    "rain_hour_in": ("rain_hour", "rain"),
+    "rain_day_in": ("rain_today", "rain"),
+    "pressure_inhg": ("pressure", "pressure"),
+    "uv_index": ("uv", None),
+    "light_lux": ("light", None),
+    "light_seconds": ("light_seconds", None),
+    "strike_count": ("strikes", None),
+    "last_strike_mi": ("last_strike_distance", "distance"),
+    "last_strike_ts": ("last_strike_time", None),
+    "interference": ("interference", None),
+    "battery": ("battery", None),
+    "signal": ("signal", None),
+    "hub_battery": ("hub_battery", None),
+}
+FIELD_OF = {channel: field for field, (channel, _) in CHANNELS.items()}
+
+# The data files the station writes, each read under its own name.
+DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
+
+# The five roots (SPEC 3.4.0). A sensor's key may not be one of them, nor a document's name.
+ROOTS = ("source", "database", "process", "display", "station")
+RESERVED = set(ROOTS) | set(DOCUMENTS) | {"outlook", "sky", "advisories", "warnings"}
+
+SEGMENT = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def key_from(title: str) -> str:
+    """A key made from a sensor's name: lower case, letters, digits and underscores."""
+    key = re.sub(r"[^a-z0-9]+", "_", (title or "").lower()).strip("_")
+    if not key:
+        return "sensor"
+    return key if key[0].isalpha() else "s_" + key
+
+
+class Keys:
+    """The keys given to sensors, kept in names.json: {"sensors": {id: key}, "retired": [key]}.
+    A key once given is never given again."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        try:
+            doc = json.loads(path.read_text())
+        except (OSError, ValueError):
+            doc = {}
+        self.sensors: dict[str, str] = dict(doc.get("sensors") or {})
+        self.retired: list[str] = list(doc.get("retired") or [])
+
+    def taken(self) -> set[str]:
+        return set(self.sensors.values()) | set(self.retired) | RESERVED
+
+    def key(self, sensor_id: str, title: str) -> str:
+        """The sensor's key, given now (and saved) if it has none yet."""
+        if sensor_id in self.sensors:
+            return self.sensors[sensor_id]
+        base, taken = key_from(title), self.taken()
+        key, n = base, 2
+        while key in taken:
+            key, n = f"{base}{n}", n + 1
+        self.sensors[sensor_id] = key
+        self.save()
+        return key
+
+    def retire(self, sensor_id: str) -> None:
+        """The sensor is gone: its key is kept out of use for good."""
+        key = self.sensors.pop(sensor_id, None)
+        if key and key not in self.retired:
+            self.retired.append(key)
+            self.save()
+
+    def save(self) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"sensors": self.sensors, "retired": self.retired}, indent=1) + "\n")
+        tmp.replace(self.path)
+
+
+def _flat(prefix: str, value: Any, out: dict[str, Any]) -> None:
+    """A document's values under dotted names; a list's items by number, and its count."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _flat(f"{prefix}.{k}", v, out)
+    elif isinstance(value, list):
+        out[f"{prefix}.count"] = len(value)
+        for i, v in enumerate(value):
+            _flat(f"{prefix}.{i}", v, out)
+    else:
+        out[prefix] = value
+
+
+def _read(path: Path) -> dict | None:
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
+    """Every name the station has a value for right now, from the files it writes."""
+    keys = keys or Keys(write_path / "names.json")
+    out: dict[str, Any] = {}
+    current = _read(write_path / "current.json") or {}
+
+    out["station.name"] = current.get("title")
+    out["station.version"] = current.get("version")
+    out["station.written"] = current.get("written")
+    out["station.hub"] = current.get("hub")
+    for k, v in (current.get("station") or {}).items():
+        out[f"station.{k}"] = v
+    for k, v in (current.get("units") or {}).items():
+        out[f"station.units.{k}"] = v
+
+    out["outlook.zambretti"] = current.get("zambretti")
+    out["outlook.pressure_change_3h"] = current.get("pressure_change_3h")
+    out["sky.icon"] = current.get("sun_moon_icon")
+    _flat("advisories", current.get("advisories") or [], out)
+    _flat("warnings", current.get("warnings") or [], out)
+
+    cards = current.get("sensor_cards") or {}
+    for sensor in current.get("sensors") or []:
+        sid = str(sensor.get("sensor_id"))
+        key = keys.key(sid, sensor.get("name") or sid)
+        out[f"{key}.display_name"] = sensor.get("name")
+        out[f"{key}.type"] = sensor.get("type")
+        out[f"{key}.updated"] = sensor.get("updated")
+        out[f"{key}.channel"] = sensor.get("channel")
+        out[f"{key}.icon"] = (cards.get(sid) or {}).get("icon")
+        out[f"source.{key}.sensor_id"] = sid
+        for field, value in (sensor.get("fields") or {}).items():
+            channel, kind = CHANNELS.get(field, (field, None))
+            out[f"{key}.{channel}"] = value
+            out[f"database.{key}.{channel}"] = f"readings.{field}"
+            if kind:
+                out[f"database.{key}.{channel}.kind"] = kind
+
+    for doc in DOCUMENTS:
+        data = _read(write_path / f"{doc}.json")
+        if data is not None:
+            _flat(doc, data, out)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def where(name: str, values: dict[str, Any]) -> tuple[str, str, str] | None:
+    """Where a sensor channel's history lives: (table, column, sensor_id), or None."""
+    parts = name.split(".")
+    if len(parts) != 2:
+        return None
+    key, channel = parts
+    sid, stored = values.get(f"source.{key}.sensor_id"), values.get(f"database.{key}.{channel}")
+    if not sid or not stored:
+        return None
+    table, column = stored.split(".", 1)
+    return table, column, sid
+
+
+def resolve(name: str, values: dict[str, Any], surface: str | None = None) -> Any:
+    """A name's value on a surface: the most specific name wins (SPEC 3.4.2).
+    On surface "dashboard", atlas.temperature.color is display.dashboard.atlas.temperature.color
+    if that is set, then atlas.temperature.color."""
+    if surface:
+        parts = surface.split(".")
+        for n in range(len(parts), 0, -1):
+            here = f"display.{'.'.join(parts[:n])}.{name}"
+            if here in values:
+                return values[here]
+    return values.get(name)
+
+
+def valid(name: str) -> bool:
+    """Lower case, letters, digits and underscores in each segment (a number is a list's item)."""
+    return bool(name) and all(SEGMENT.match(s) or s.isdigit() for s in name.split("."))
