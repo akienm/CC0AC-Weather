@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.4, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.5, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -344,14 +344,28 @@ first. then we can think about nice editors."*). Until then, units and filelets 
 
 ### 3.9 Open
 
-**For Akien:**
-- **Can a name be used again** after its sensor is removed? (Proposed: never, while any
-  history under it is kept.)
-- **Does config.ini move into the namespace** (its settings become `station.*`, `source.*`,
-  `process.*` names, in files by root), or stay as it is with a map from its keys to names?
-- **Shipping `qjs`:** the station would carry a program someone else built (pinned to one
-  release, checked by its hash on install). That's new for the station; rtl_433 is
-  installed by the system, not shipped by us.
+**Settled by Akien, Dec 28:**
+- **A name is never used again,** once its sensor is removed: a new thing that would
+  get it gets the next number (`livingroom2`).
+- **config.ini moves into the namespace** (*"sounds like it would make understanding it
+  all simpler"*): its settings become `station.*`, `source.*`, `process.*` and
+  `display.*` names, in files by root. **The station moves an existing config.ini
+  across by itself on its first start of 1.8**, keeping the old file beside it, and
+  nothing the owner set changes meaning. Until then, nothing reads both.
+- **`qjs`: one yes, and no other choice.** *"the user can't be given yet another
+  decision to make. the most we could do is ask the user: This version requires qjs
+  (with link) to render the pages, is that ok?"*
+  - **We carry it:** the release brings the `qjs` build for the station's system,
+    pinned to one QuickJS-ng release and checked by its hash. (Installing it from them
+    was the other way; carrying it means no download that can fail or change under us.)
+  - **A new install asks once,** in the installer: *"This version uses qjs
+    ([QuickJS-ng](https://github.com/quickjs-ng/quickjs), a small JavaScript program) to
+    build its pages. OK?"*
+  - **An existing station updating to 1.8 asks once,** on the setup page's Updates
+    section, since automatic updates can't ask: 1.8 waits there with that question and
+    an **OK, update** button. It never installs itself without the yes.
+  - **A no** leaves the station on 1.7, still working. (Proposed: it keeps getting
+    security fixes on 1.7 for a while. **Open:** how long.)
 
 **To settle while building** (each a proposal, measured when built):
 - **Lists and repeats:** quakes, the hourly forecast and the 7 days are lists, not single
