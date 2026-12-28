@@ -1834,6 +1834,16 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.35** · Dec 27, 2026
+- **A rain gauge on its own** (AcuRite 00899) now counts toward the station's rain, and its card
+  shows the rain today and in the last hour instead of "0 °F" (#11, Daniel E. Weeks). With more
+  than one gauge, each is worked out on its own and the chart takes the most any of them caught.
+- **Rain bars follow the chart's step**: 5 minutes on Today, 15 on 24 hours, instead of an hour
+  at the finest (#11).
+- **Sparse lines draw**: readings that come less often than the chart's step (the internet's
+  weather, every 15 or 20 minutes, on Today's 5-minute steps) showed only as a dot under the
+  cursor. They're joined now; a real outage still leaves a gap (#12).
+
 **1.7.34** · Dec 27, 2026
 - **Sun angles for each solstice and equinox**, under the daylight curve on the Sun & moon card:
   where the sun rises on a compass, and how high it stands at noon. Plus where true south is on a

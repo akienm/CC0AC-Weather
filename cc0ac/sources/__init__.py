@@ -27,6 +27,11 @@ from typing import Any, Callable
 # what a source gives an outdoor sensor of a brand without names of its own here.
 OUTDOOR_TYPES = ("Atlas", "Iris", "5N1", "outdoor")
 
+# Rain gauges on their own (AcuRite 00899): outdoors, but with no temperature or wind,
+# so their rain counts with the outdoor sensors' and nothing else does. The hub calls
+# it rain899, rtl_433 Acurite-Rain899 (so Rain899 here).
+RAIN_TYPES = ("rain899", "Rain899")
+
 # Every field a reading can carry, in fixed units. A source converts to these;
 # a value it doesn't have is left out. These are also the database's columns.
 FIELDS = {

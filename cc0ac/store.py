@@ -15,7 +15,7 @@ from typing import Any
 
 from cc0ac import noaa, sanity
 from cc0ac.config import Query, SensorNames, display_order
-from cc0ac.sources import FIELDS, OUTDOOR_TYPES, Reading
+from cc0ac.sources import FIELDS, OUTDOOR_TYPES, RAIN_TYPES, Reading
 
 log = logging.getLogger("acurite")
 
@@ -158,6 +158,8 @@ def _history_bounds(q: Query, first: float, now: datetime) -> tuple[float, float
 
 # For SQL: the outdoor sensor types, as ('Atlas', 'Iris', '5N1').
 OUTDOOR = "(" + ", ".join(f"'{t}'" for t in OUTDOOR_TYPES) + ")"
+# The sensors whose rain counts: the outdoor ones and rain gauges on their own (RAIN_TYPES).
+GAUGES = "(" + ", ".join(f"'{t}'" for t in OUTDOOR_TYPES + RAIN_TYPES) + ")"
 
 
 def _local_days(con: sqlite3.Connection, lo: float | None = None, hi: float | None = None) -> list:
@@ -171,7 +173,7 @@ def _local_days(con: sqlite3.Connection, lo: float | None = None, hi: float | No
     if _has_table(con, "daily"):
         # Whole days only: the day `hi` falls in may be cut short, and comes from the readings.
         stored = con.execute(f"""SELECT day, max(rain_in) FROM daily
-            WHERE type IN {OUTDOOR} AND rain_in IS NOT NULL AND day >= ? AND day < ?
+            WHERE type IN {GAUGES} AND rain_in IS NOT NULL AND day >= ? AND day < ?
             GROUP BY day ORDER BY day""", [lo_day, hi_day]).fetchall()
         last = con.execute("SELECT max(day) FROM daily WHERE day < ?", [hi_day]).fetchone()[0]
         if last is not None and last >= lo_day:
@@ -183,7 +185,7 @@ def _local_days(con: sqlite3.Connection, lo: float | None = None, hi: float | No
     if hi is not None:
         where, args = where + " AND received_utc < ?", args + [epoch_to_iso(hi)]
     tail = con.execute(f"""SELECT date(received_utc, 'localtime') AS d, max(rain_day_in)
-        FROM readings WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL {where}
+        FROM readings WHERE type IN {GAUGES} AND rain_day_in IS NOT NULL {where}
         GROUP BY d ORDER BY d""", args).fetchall()
     seen = {d for d, _ in stored}
     return stored + [r for r in tail if r[0] not in seen]
@@ -209,8 +211,10 @@ def _rain_totals(con: sqlite3.Connection, now: datetime) -> dict:
 
 
 def _rain_buckets(con: sqlite3.Connection, lo: float, hi: float, step: int, off: int) -> dict:
-    """Rain per bucket: an hour at the finest, a day once buckets reach a day."""
-    step = max(step, 3600)
+    """Rain per bucket, at the chart's own step (5 minutes on Today; an hour at the finest
+    before 1.7.35): a day's worth from `daily` once buckets reach a day. With more than one
+    gauge, each is worked out on its own and a bucket gets the most any of them caught,
+    as a day's total does (_local_days): their running totals don't mix."""
     buckets: dict[int, float] = {}
     def key(epoch: float) -> int:
         return int((epoch + off) // step * step - off)
@@ -219,26 +223,33 @@ def _rain_buckets(con: sqlite3.Connection, lo: float, hi: float, step: int, off:
             day = datetime.strptime(d, "%Y-%m-%d").astimezone().timestamp()
             buckets[key(day)] = buckets.get(key(day), 0) + (rain or 0)
     else:
-        # The time as epoch seconds from SQLite: parsing each one in Python was most of a month's chart.
-        rows = con.execute(f"""SELECT CAST(strftime('%s', received_utc) AS INTEGER), rain_day_in FROM readings
-            WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL AND received_utc < ?
-              AND received_utc >= (SELECT coalesce(max(received_utc), '') FROM readings
-                                   WHERE type IN {OUTDOOR} AND rain_day_in IS NOT NULL AND received_utc < ?)
-            ORDER BY received_utc""", [epoch_to_iso(hi), epoch_to_iso(lo)]).fetchall()
-        prev = None
-        for stamp, total in rows:
-            if prev is not None:
-                # A fall to under half is the midnight reset: everything since is new
-                # rain. A smaller dip is the hub wobbling (0.32, 0.31, 0.32): not rain
-                # when it falls, and not rain again when it climbs back.
-                reset = total <= prev / 2
-                grew = total if reset else total - prev
-                t = stamp
-                if grew > 0 and t >= lo:
-                    buckets[key(t)] = buckets.get(key(t), 0) + grew
-                if total < prev and not reset:
-                    continue
-            prev = total
+        gauges = [r[0] for r in con.execute(f"""SELECT DISTINCT sensor_id FROM readings
+            WHERE type IN {GAUGES} AND rain_day_in IS NOT NULL AND received_utc >= ? AND received_utc < ?""",
+                                             [epoch_to_iso(lo), epoch_to_iso(hi)])]
+        for sid in gauges:
+            mine: dict[int, float] = {}
+            # The time as epoch seconds from SQLite: parsing each one in Python was most of a month's chart.
+            # From the gauge's last reading before the period, so its first rain counts from there.
+            rows = con.execute("""SELECT CAST(strftime('%s', received_utc) AS INTEGER), rain_day_in FROM readings
+                WHERE sensor_id = ? AND rain_day_in IS NOT NULL AND received_utc < ?
+                  AND received_utc >= (SELECT coalesce(max(received_utc), '') FROM readings
+                                       WHERE sensor_id = ? AND rain_day_in IS NOT NULL AND received_utc < ?)
+                ORDER BY received_utc""", [sid, epoch_to_iso(hi), sid, epoch_to_iso(lo)]).fetchall()
+            prev = None
+            for stamp, total in rows:
+                if prev is not None:
+                    # A fall to under half is the midnight reset: everything since is new
+                    # rain. A smaller dip is the hub wobbling (0.32, 0.31, 0.32): not rain
+                    # when it falls, and not rain again when it climbs back.
+                    reset = total <= prev / 2
+                    grew = total if reset else total - prev
+                    if grew > 0 and stamp >= lo:
+                        mine[key(stamp)] = mine.get(key(stamp), 0) + grew
+                    if total < prev and not reset:
+                        continue
+                prev = total
+            for b, v in mine.items():
+                buckets[b] = max(buckets.get(b, 0), v)
     ticks = list(range(key(lo), int(hi) + 1, step))
     return {"step": step, "t": ticks, "in": [round(buckets.get(b, 0), 2) for b in ticks]}
 
@@ -359,7 +370,7 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
         by_room: dict = {}
         for b, sid, kind, temp, hum in con.execute(f"""SELECT (slot + :off) / :step * :step - :off AS b,
                 sensor_id, max(type), {_avg("temp_f")}, {_avg("humidity_pct")}
-            FROM ({parts["sql"]}) WHERE type NOT IN {OUTDOOR} GROUP BY b, sensor_id""", {**span, **parts["args"]}):
+            FROM ({parts["sql"]}) WHERE type NOT IN {GAUGES} GROUP BY b, sensor_id""", {**span, **parts["args"]}):
             by_room.setdefault((sid, kind), []).append((b, temp, hum))
         rooms = []
         for (sid, kind), rows in by_room.items():

@@ -220,7 +220,30 @@ function card(title, el) {
   return c;
 }
 
+// A line whose readings come less often than the chart's step (the internet's weather, every
+// 15 or 20 minutes, on Today's 5-minute steps) has empty steps between every pair of them, and
+// uPlot breaks a line at each one: no line at all, only a dot under the cursor. So the usual
+// gap between its readings, and up to one missed reading more, is bridged (uPlot spans an
+// undefined, breaks at a null); a longer one is a real gap and still breaks the line (1.7.35).
+function bridgeSparse(values) {
+  const at = [];
+  values.forEach((v, i) => { if (v != null) at.push(i); });
+  if (at.length < 3) return values;
+  const gaps = at.slice(1).map((i, k) => i - at[k]).sort((a, b) => a - b);
+  const usual = gaps[Math.floor(gaps.length / 2)];
+  if (usual < 2) return values;          // a reading every step: nothing to bridge
+  const out = values.slice();
+  for (let k = 1; k < at.length; k++)
+    if (at[k] - at[k - 1] <= 2 * usual) for (let i = at[k - 1] + 1; i < at[k]; i++) out[i] = undefined;
+  return out;
+}
+
 function plot(title, opts, data, before) {
+  // Only a drawn line, not dots or bars (their own paths), and not a line that spans gaps already.
+  data = data.map((vals, i) => {
+    const s = opts.series[i];
+    return i && s && !s.paths && !s.spanGaps && Array.isArray(vals) ? bridgeSparse(vals) : vals;
+  });
   const c = card(title, before);
   const holder = document.createElement("div");
   c.appendChild(holder);
@@ -483,7 +506,8 @@ function draw(d) {
   totals.innerHTML = [["Today", tot.today], ["This week", tot.week], ["This month", tot.month],
                       ["This year", tot.year], [`Since ${since}`, tot.all]]
     .map(([k, v]) => `<div><span>${k}</span><b>${Units.text("rain", v)}</b></div>`).join("");
-  const per = { 3600: "hour", 86400: "day", 604800: "week" }[d.rain.step] || `${d.rain.step / 3600} hours`;
+  const per = { 300: "5 minutes", 900: "15 minutes", 1800: "30 minutes", 3600: "hour", 86400: "day", 604800: "week" }[d.rain.step]
+    || `${d.rain.step / 3600} hours`;
   const rainUnit = Units.label("rain");
   plot(`Rain, ${rainUnit === "in" ? "inches" : rainUnit} per ${per}`, {
     axes: axes(rainUnit),

@@ -13,9 +13,9 @@ class RainBuckets(unittest.TestCase):
     def rain(self, totals):
         """Bar heights for one-hour buckets, for [(minutes after 00:00Z, daily total)]."""
         con = sqlite3.connect(":memory:")
-        con.execute("CREATE TABLE readings (type TEXT, received_utc TEXT, rain_day_in REAL)")
+        con.execute("CREATE TABLE readings (sensor_id TEXT, type TEXT, received_utc TEXT, rain_day_in REAL)")
         for minute, total in totals:
-            con.execute("INSERT INTO readings VALUES ('Atlas', ?, ?)",
+            con.execute("INSERT INTO readings VALUES ('a1', 'Atlas', ?, ?)",
                         [f"2026-10-30T{minute // 60:02d}:{minute % 60:02d}:00Z", total])
         lo = store.iso_to_epoch("2026-10-30T00:00:00Z")
         out = store._rain_buckets(con, lo, lo + 86400, 3600, 0)

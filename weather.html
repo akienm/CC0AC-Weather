@@ -938,7 +938,7 @@ const dressOf = (s, data) => (data.sensor_cards || {})[String(s.sensor_id || '')
 // The card's name, as a link to its chart ([<sensor ID>] link =; outdoor cards
 // open the outdoor temperature, the rest the indoor one with their line picked out).
 function cardName(s, data, outdoor) {
-  const link = dressOf(s, data).link || (outdoor ? 'outdoor' : 'indoor');
+  const link = dressOf(s, data).link || (outdoor === 'rain' ? 'rain' : outdoor ? 'outdoor' : 'indoor');
   if (link === 'none' || !s.sensor_id) return `<span>${s.name}</span>`;
   const href = `charts.html?chart=${link}&sensor=${encodeURIComponent(s.sensor_id)}`;
   return `<a class="to-chart" href="${href}" title="Chart">${s.name}</a>`;
@@ -1044,8 +1044,20 @@ function rows(catalog, order, f, data) {
   return names.map(n => catalog[n](f, data)).join('');
 }
 
+// A rain gauge on its own (an AcuRite 00899): rain, and no temperature to show.
+const RAIN_ROWS = {
+  rain_rate: f => row('🌧️ Last hour', Units.text('rain', f.rain_hour_in)),
+};
+const rainOnly = f => f.temp_f == null && (f.rain_day_in != null || f.rain_hour_in != null);
+
 function sensorCard(s, data, sk) {
-  const f = s.fields, icon = cardIcon(dressOf(s, data).icon, sk);
+  const f = s.fields || {}, icon = cardIcon(dressOf(s, data).icon, sk);
+  if (rainOnly(f)) return `<div class="card">
+    <div class="name"><span>${cardName(s, data, 'rain')}</span>${ageSpan(s.updated)}</div>
+    <div class="big"><span class="icon">☔</span>${Units.text('rain', f.rain_day_in)}<small> today</small></div>
+    <div class="rows">${rows(RAIN_ROWS, [], f, data)}</div>
+    ${sensorFoot(s)}
+  </div>`;
   return `<div class="card">
     <div class="name"><span>${cardName(s, data, false)}</span>${ageSpan(s.updated)}</div>
     <div class="big">${icon ? `<span class="icon">${icon}</span>` : ''}${Units.num('temperature', f.temp_f)}°<small>${tempLetter()}</small></div>
