@@ -256,6 +256,8 @@
   free under the MIT License · <a href="https://github.com/akienm/CC0AC-Weather" target="_blank" rel="noopener">source and help</a> ·
   <a href="https://ko-fi.com/akien" target="_blank" rel="noopener">tip jar</a></div>
 <script src="units.js"></script>
+<script src="render.js"></script>
+<script src="display.js"></script>
 <script>
 // Status, config and the rest answer only on your own network; their links show only where they would open.
 // A copy published to another web server (publish.py) never asks: that server's /status is not ours.
@@ -1144,8 +1146,8 @@ function drawCurrent() {
   const fc = window.ACURITE_FORECAST || {}, mine = window.ACURITE_MEASURED || {};
   pane('p-outdoor', [data.written, JSON.stringify(fc.snow), mine.written, dayOf(), Units.key()].join('|'),
        sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
-  pane('p-rooms', data.written,
-       sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
+  pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+       drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
   const w = document.getElementById('written');
   w.innerHTML = `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
   document.getElementById('error').textContent = '';
@@ -1355,8 +1357,30 @@ function scheduleCurrent(seconds) {
   currentTimer = setTimeout(loadCurrent, Math.max(seconds, 5) * 1000);
 }
 
+// 1.8: a pane drawn from the display map (display.js) and the station's named values
+// (values.js), by the one renderer (render.js); null where those aren't here, and the
+// page's own drawing stands in.
+function drawUnit(root) {
+  const map = window.CC0AC_DISPLAY, values = window.CC0AC_VALUES;
+  if (!window.CC0AC || !map || !values || !(root in map.files || root in map.units)) return null;
+  const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
+                            values: {...values, 'station.stale_minutes': STALE_MINUTES}});
+  for (const e of out.errors) console.error('[display]', root, e);
+  return out.html;
+}
+
 function loadCurrent() {
-  loadScript('data', 'current.js', () => {
+  // The named values come with each new reading; without them the page draws as before.
+  loadScript('data', 'current.js', () => loadScript('values', 'values.js', afterCurrent, afterCurrent), () => {
+    document.getElementById('written').textContent = 'no readings received yet';
+    document.getElementById('error').textContent =
+      'current.js is missing. It appears beside this page once the hub has sent its first reading.';
+    scheduleCurrent(LATE_RETRY_SECONDS);
+  });
+}
+
+function afterCurrent() {
+  {
     const data = window.ACURITE_CURRENT;
     if (!data) return scheduleCurrent(LATE_RETRY_SECONDS);
     const written = new Date(data.written).getTime();
@@ -1370,12 +1394,7 @@ function loadCurrent() {
     const due = (written + hubEvery * 1000 - Date.now()) / 1000 + AFTER_DUE_SECONDS;
     scheduleCurrent(due > 0 ? due : LATE_RETRY_SECONDS);
     try { drawCurrent(); } catch (e) { console.error('drawing the readings failed', e); }
-  }, () => {
-    document.getElementById('written').textContent = 'no readings received yet';
-    document.getElementById('error').textContent =
-      'current.js is missing. It appears beside this page once the hub has sent its first reading.';
-    scheduleCurrent(LATE_RETRY_SECONDS);
-  });
+  }
 }
 
 // Missing forecast.js is fine: the forecast panes stay away.

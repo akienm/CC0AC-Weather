@@ -8,6 +8,12 @@
 //   {{include outdoor}}                 another unit or filelet, rendered here
 //   {{repeat quakes.felt quake_row}}    quake_row once per item; inside it, {{.mag}} is
 //                                       quakes.felt.N.mag and {{.#}} the item's number
+//   {{repeat sensors.indoor card}}      a list of names: inside it, {{.temperature}} is
+//                                       living_room.temperature and {{.}} is living_room
+//   {{=atlas.temperature|temp_color}}   a value for inside an attribute: escaped, untagged
+//   {{if .humidity}} … {{else}} … {{end}}
+//                                       shown only when it has a value; also `not`, `and`,
+//                                       `or`, and `= != > <` against a word or number
 //   {{@title}}                          the unit's own setting (title, icon, ...)
 //   {{@value}}                          the value its `value` names, in its `format`
 //   {{@children}}                       the units its `children` lists, in order
@@ -17,7 +23,8 @@
 // its kind's filelet, "kind:<kind>". A surface ("dashboard", "kiosk.bedroom") reads
 // display.<surface>.<name> before <name>: the most specific name wins (SPEC 3.4.2).
 //
-// qjs:     qjs --std render.js < {"files", "units", "values", "root", "surface"}  →  {"html", "used", "errors"}
+// qjs:     qjs --std render.js < {"files", "units", "values", "root", "surface", "now"}  →  {"html", "used", "errors"}
+//          now: the time to show ages against, in ms; the station's clock, the browser's
 // browser: CC0AC.render({...}) the same; CC0AC.format(value, format, values) for one value.
 
 (function (root) {
@@ -36,9 +43,11 @@
   var DEFAULT_UNITS = { temperature: "f", wind: "mph", pressure: "inhg", rain: "in", distance: "mi" };
   var MISSING = "—";
   var PLACES = { chart: 1, strip: 1, graphic: 1 };
+  var NAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
   var SECRET = /(^|\.)(password|passwords|token|tokens|secret|secrets|credential|credentials)(\.|$)/;
 
   function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function has(v) { return !(v === undefined || v === null || v === ""); }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -81,18 +90,119 @@
     }
   };
 
-  function format(v, fmt, values) {
-    if (v === undefined || v === null || v === "") return MISSING;
+  // Formats that write their own markup (escaping what they put in it), for the rules too
+  // big for a filelet: the "… ago" label the page keeps ticking, a sensor card's foot.
+  // Each is (value, arg, values, name, now) → HTML, and is given missing values too.
+  var HTML_FORMATS = {};
+
+  // ── The dashboard's rules (SPEC 3.1: rules are named and written in code) ──────────
+
+  // "… ago", as the page's ticker keeps it (weather.html tickAges); red past `stale` minutes.
+  function ago(mins) {
+    return mins < 1 ? "just now" : mins < 60 ? Math.round(mins) + " min ago"
+      : mins < 1440 ? Math.round(mins / 60) + " h ago" : Math.round(mins / 1440) + " d ago";
+  }
+  HTML_FORMATS.age = function (iso, prefix, values, name, now) {
+    if (!has(iso)) return "";
+    var stale = isNum(values["station.stale_minutes"]) ? values["station.stale_minutes"] : 10;
+    var mins = (now - new Date(iso).getTime()) / 60000;
+    return '<span class="' + (mins > stale ? "stale" : "ts") + '" data-age="' + esc(iso) + '" data-prefix="' +
+      esc(prefix || "") + '"\n    data-stale="' + stale + '">' + esc(prefix || "") + ago(mins) + "</span>";
+  };
+
+  // The National Weather Service's temperature map scale (weather.html TEMP_COLORS), blended.
+  var TEMP_COLORS = [
+    [-30, "#ffe6ff"], [-25, "#ffc9ff"], [-20, "#ff94ff"], [-15, "#ff5cff"], [-10, "#ff00ff"],
+    [-5, "#cc00ff"], [0, "#9900ff"], [5, "#5e00ff"], [10, "#0808ff"], [15, "#304fff"],
+    [20, "#3b86ff"], [25, "#33c2ff"], [30, "#08fffb"], [35, "#2bffc3"], [40, "#30ff87"],
+    [45, "#26ff4e"], [50, "#1aff00"], [55, "#6aff00"], [60, "#a1ff00"], [65, "#d4ff00"],
+    [70, "#fffb00"], [75, "#ffd900"], [80, "#ffbb00"], [85, "#ff9900"], [90, "#fa7d00"],
+    [95, "#d95e00"], [100, "#b84000"], [105, "#992400"], [140, "#800000"]
+  ];
+  FORMATS.temp_color = function (t) {
+    if (!isNum(t)) return "";
+    var rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+    var first = TEMP_COLORS[0], last = TEMP_COLORS[TEMP_COLORS.length - 1];
+    if (t <= first[0]) return first[1];
+    if (t >= last[0]) return last[1];
+    var i = 0;
+    while (TEMP_COLORS[i][0] < t) i++;
+    var a = rgb(TEMP_COLORS[i - 1][1]), b = rgb(TEMP_COLORS[i][1]), k = (t - TEMP_COLORS[i - 1][0]) / (TEMP_COLORS[i][0] - TEMP_COLORS[i - 1][0]);
+    return "rgb(" + a.map(function (x, j) { return Math.round(x + (b[j] - x) * k); }).join(",") + ")";
+  };
+  // The temperature's letter, "F" or "C", for beside a big number.
+  FORMATS.temp_letter = function (v, arg, values) { return converted("temperature", 0, values).label.slice(1); };
+
+  // A sensor's name, as the link to its chart: {{.|card_name:indoor}} on the sensor itself.
+  HTML_FORMATS.card_name = function (v, chart, values, key) {
+    var link = values[key + ".link"] || chart || "indoor", id = values[key + ".sensor_id"];
+    var name = esc(has(values[key + ".display_name"]) ? values[key + ".display_name"] : key);
+    if (link === "none" || !has(id)) return "<span>" + name + "</span>";
+    return '<a class="to-chart" href="charts.html?chart=' + esc(link) + "&amp;sensor=" + esc(encodeURIComponent(id)) +
+      '" title="Chart">' + name + "</a>";
+  };
+
+  // The line under a sensor's card (weather.html sensorFoot): what was held back, its
+  // channel, its battery, and how each receiver heard it this past hour.
+  var HELD = { temperature: "temperature", humidity: "humidity", pressure: "pressure", wind: "wind",
+    wind_average: "average wind", gust: "gust", wind_direction: "wind direction", gust_direction: "gust direction",
+    rain_hour: "rain this hour", rain_today: "rain today", uv: "UV", light: "light",
+    last_strike_distance: "strike distance" };
+  var RECEIVER_ORDER = ["radio", "hub", "console"];
+  HTML_FORMATS.foot = function (v, arg, values, key) {
+    var out = "", parts = [];
+    Object.keys(HELD).forEach(function (ch) {
+      var why = values[key + ".held." + ch + ".why"];
+      if (!has(why)) return;
+      out += '<div class="foot low" title="held back since ' + esc(new Date(values[key + ".held." + ch + ".since"]).toLocaleString()) +
+        '">⚠ ' + HELD[ch] + " not believed: " + esc(why) + "</div>";
+    });
+    if (has(values[key + ".channel"])) parts.push("ch " + esc(values[key + ".channel"]));
+    var battery = values[key + ".battery"];
+    if (has(battery)) {
+      parts.push(String(battery).toLowerCase() !== "normal" ? '<span class="low">🪫 battery ' + battery + "</span>" : "🔋 ok");
+    }
+    var kind = function (who) { return who.split(" ")[0]; }, rx = [];
+    for (var i = 0; i < (values[key + ".receivers.count"] || 0); i++) {
+      var r = {}, pre = key + ".receivers." + i + ".";
+      ["who", "heard", "expected", "percent", "snr_db", "window_s", "every_s"].forEach(function (f) { r[f] = values[pre + f]; });
+      if (RECEIVER_ORDER.indexOf(kind(r.who)) >= 0) rx.push(r);
+    }
+    rx.sort(function (a, b) {
+      return RECEIVER_ORDER.indexOf(kind(a.who)) - RECEIVER_ORDER.indexOf(kind(b.who)) || a.who.localeCompare(b.who);
+    });
+    var barsShown = false, signal = values[key + ".signal"];
+    rx.forEach(function (r) {
+      var text = has(r.percent) ? r.who + " " + r.percent + "%" : r.who + " " + r.heard;
+      if (kind(r.who) === "radio" && has(r.snr_db)) text += " · " + Number(r.snr_db).toFixed(0) + " dB";
+      if (kind(r.who) === "hub" && has(signal) && !barsShown) { text += " · " + signal + "/4"; barsShown = true; }
+      var span = !r.window_s || r.window_s === 3600 ? "hour"
+        : r.window_s % 3600 === 0 ? r.window_s / 3600 + " hours" : Math.round(r.window_s / 60) + " minutes";
+      var title = !has(r.expected) ? r.heard + " readings in the last " + span
+        : r.heard + " of " + r.expected + " readings in the last " + span + " (one every " + r.every_s + " s)";
+      var weak = has(r.percent) && r.percent < 90;
+      parts.push('<span title="' + title + '"' + (weak ? ' class="low"' : "") + ">📡 " + esc(text) + "</span>");
+    });
+    return out + (parts.length ? '<div class="foot">' + parts.join(" · ") + "</div>" : "");
+  };
+
+  function split(fmt) {
     var name = fmt || "text", arg = "";
     var colon = name.indexOf(":");
     if (colon >= 0) { arg = name.slice(colon + 1); name = name.slice(0, colon); }
-    var f = FORMATS[name];
-    return f ? f(v, arg, values) : String(v);
+    return { name: name, arg: arg };
+  }
+
+  function format(v, fmt, values) {
+    if (v === undefined || v === null || v === "") return MISSING;
+    var f = split(fmt), fn = FORMATS[f.name];
+    return fn ? fn(v, f.arg, values) : String(v);
   }
 
   function render(input) {
     var files = input.files || {}, units = input.units || {}, values = input.values || {};
     var surface = input.surface ? String(input.surface).split(".") : [];
+    var now = isNum(input.now) ? input.now : Date.now();
     var used = {}, errors = [];
 
     function lookup(name) {
@@ -111,7 +221,8 @@
     function tagged(name, fmt) {
       if (SECRET.test(name)) return fail("not shown: " + name + " is a secret");
       used[name] = true;
-      var v = lookup(name);
+      var v = lookup(name), f = split(fmt);
+      if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
       var shown = format(v, fmt, values);
       return '<span data-n="' + esc(name) + '"' + (fmt ? ' data-f="' + esc(fmt) + '"' : "") +
         (shown === MISSING ? ' class="missing"' : "") + ">" + esc(shown) + "</span>";
@@ -130,18 +241,95 @@
       return fill(text, { stack: ctx.stack.concat([name]), unit: unit || ctx.unit, prefix: ctx.prefix, index: ctx.index });
     }
 
-    function fill(text, ctx) {
-      return text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, function (_, token) {
+    // A filelet as a tree: text, {{tags}}, and {{if}} … {{else}} … {{end}} blocks.
+    function parse(text) {
+      var top = [], stack = [{ body: top }], re = /\{\{\s*([^{}]*?)\s*\}\}/g, m, last = 0;
+      function here() { return stack[stack.length - 1].body; }
+      while ((m = re.exec(text))) {
+        if (m.index > last) here().push(text.slice(last, m.index));
+        last = re.lastIndex;
+        var tag = m[1];
+        if (/^if\s/.test(tag)) {
+          var node = { cond: tag.slice(3).trim(), then: [], other: [] };
+          here().push(node);
+          stack.push({ node: node, body: node.then });
+        } else if (tag === "else" && stack.length > 1 && stack[stack.length - 1].body === stack[stack.length - 1].node.then) {
+          stack[stack.length - 1].body = stack[stack.length - 1].node.other;
+        } else if (tag === "end" && stack.length > 1) {
+          stack.pop();
+        } else {
+          here().push({ tag: tag });
+        }
+      }
+      if (last < text.length) here().push(text.slice(last));
+      if (stack.length > 1) here().push({ error: "an {{if " + stack[stack.length - 1].node.cond + "}} has no {{end}}" });
+      return top;
+    }
+
+    // A name as written in a filelet, to the full name: ".x" inside a repeat is the item's.
+    function full(name, ctx) {
+      if (name === ".") return ctx.prefix || null;
+      if (name.charAt(0) === ".") return ctx.prefix ? ctx.prefix + name : null;
+      return name;
+    }
+
+    // {{if}}'s test: terms joined by and/or, read left to right.
+    function test(cond, ctx) {
+      var words = cond.split(/\s+/), result = null, join = null, i = 0;
+      while (i < words.length) {
+        var negate = false;
+        if (words[i] === "not") { negate = true; i++; }
+        var name = full(words[i++] || "", ctx), v = name === null ? undefined : lookup(name), ok;
+        if (name !== null) used[name] = true;
+        if (/^(=|!=|>|<)$/.test(words[i] || "")) {
+          var op = words[i++], want = words[i++] || "";
+          var a = Number(v), b = Number(want), numeric = has(v) && want !== "" && isFinite(a) && isFinite(b);
+          if (op === ">") ok = numeric && a > b;
+          else if (op === "<") ok = numeric && a < b;
+          else {
+            var same = numeric ? a === b : has(v) && String(v).toLowerCase() === want.toLowerCase();
+            ok = op === "=" ? same : !same;
+          }
+        } else {
+          ok = has(v) && v !== false;
+        }
+        if (negate) ok = !ok;
+        result = join === null ? ok : join === "and" ? result && ok : result || ok;
+        join = words[i] === "and" || words[i] === "or" ? words[i++] : null;
+        if (join === null && i < words.length) return fail("can't read {{if " + cond + "}}") && false;
+      }
+      return !!result;
+    }
+
+    function fill(text, ctx) { return walk(parse(text), ctx); }
+
+    function walk(nodes, ctx) {
+      var out = "";
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (typeof n === "string") out += n;
+        else if (n.error) out += fail(n.error);
+        else if (n.cond !== undefined) out += walk(test(n.cond, ctx) ? n.then : n.other, ctx);
+        else out += tag(n.tag, ctx);
+      }
+      return out;
+    }
+
+    function tag(token, ctx) {
         var words = token.split(/\s+/);
         var word = words[0];
         if (word === "include" && words.length === 2) return draw(words[1], ctx);
         if (word === "repeat" && words.length === 3) {
-          var list = (ctx.prefix && words[1].charAt(0) === "." ? ctx.prefix + words[1] : words[1]);
+          var list = full(words[1], ctx);
+          if (list === null) return fail(words[1] + " is only for inside a repeat");
           var count = lookup(list + ".count");
           used[list + ".count"] = true;
           var out = "";
           for (var i = 0; i < (isNum(count) ? count : 0); i++) {
-            out += draw(words[2], { stack: ctx.stack, unit: ctx.unit, prefix: list + "." + i, index: i });
+            // An item that is itself a name (sensors.indoor.0 = "living_room") stands for that thing.
+            var item = lookup(list + "." + i);
+            var prefix = typeof item === "string" && NAME.test(item) ? item : list + "." + i;
+            out += draw(words[2], { stack: ctx.stack, unit: ctx.unit, prefix: prefix, index: i });
           }
           return out;
         }
@@ -149,17 +337,24 @@
           return '<div class="kind-' + word + '" data-kind="' + word + '" data-of="' + esc(words.slice(1).join(" ")) + '"></div>';
         }
         if (word.charAt(0) === "@") return setting(word.slice(1), ctx);
+        var raw = token.charAt(0) === "=";
+        if (raw) token = token.slice(1);
         var bar = token.indexOf("|");
-        var name = (bar >= 0 ? token.slice(0, bar) : token).trim();
+        var written = (bar >= 0 ? token.slice(0, bar) : token).trim();
         var fmt = bar >= 0 ? token.slice(bar + 1).trim() : "";
-        if (name === ".#") return String(ctx.index + 1);
-        if (name.charAt(0) === ".") {
-          if (!ctx.prefix) return fail(name + " is only for inside a repeat");
-          name = ctx.prefix + name;
+        if (written === ".#") return String(ctx.index + 1);
+        var name = full(written, ctx);
+        if (name === null) return fail(written + " is only for inside a repeat");
+        if (!NAME.test(name)) return fail("not a name: " + token);
+        if (raw) {
+          if (SECRET.test(name)) return fail("not shown: " + name + " is a secret");
+          used[name] = true;
+          var v = lookup(name), f = split(fmt);
+          if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
+          var shown = format(v, fmt, values);
+          return shown === MISSING ? "" : esc(shown);
         }
-        if (!/^[a-z0-9_]+(\.[a-z0-9_]+)*$/.test(name)) return fail("not a name: " + token);
         return tagged(name, fmt);
-      });
     }
 
     function setting(field, ctx) {
@@ -181,7 +376,7 @@
     return { html: html, used: Object.keys(used).sort(), errors: errors };
   }
 
-  var api = { render: render, format: format, escape: esc, KINDS: KINDS, FORMATS: Object.keys(FORMATS) };
+  var api = { render: render, format: format, escape: esc, KINDS: KINDS, FORMATS: FORMATS, HTML_FORMATS: HTML_FORMATS };
   root.CC0AC = api;
 
   // Run by qjs on the station: the input on stdin, the result on stdout.

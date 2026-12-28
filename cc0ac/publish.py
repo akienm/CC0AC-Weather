@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cc0ac import chart_cache, iolog, units, upkeep
+from cc0ac import chart_cache, display, iolog, units, upkeep
 from cc0ac.config import ROOT, database_path, layout, page_title, sensor_map, strike_limit
 
 log = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ FLOOR_S = 10
 # The charts' period buttons a published copy answers (charts.html's hashPeriod); not Range.
 CHART_PERIODS = ("today", "24h", "week", "month", "year", "all")
 DASHBOARD_DATA = ("current.js", "forecast.js", "climate.js", "air.js", "quakes.js", "alerts.js", "measured.js")
-ASSETS = ("theme.css", "units.js", "manifest.webmanifest", "icon-192.png", "icon-512.png")
+ASSETS = ("theme.css", "units.js", "render.js", "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
 
 def settings(cfg: configparser.ConfigParser) -> dict | None:
@@ -108,6 +108,10 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
             if (write_path / name).is_file():
                 _write(out / name, (write_path / name).read_bytes())
                 made.append(out / name)
+        # 1.8: the display map and the named values the page draws its panes from.
+        for name, data in (("display.js", display.display_js(own_dir)), ("values.js", display.values_js(write_path))):
+            _write(out / name, data)
+            made.append(out / name)
     if charts:
         html = _stamped(_page("charts.html", own_dir).read_text(encoding="utf-8"), mark).encode()
         _write(out / "charts.html", html)

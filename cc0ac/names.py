@@ -21,6 +21,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .sources import OUTDOOR_TYPES
+
 # The stored fields (sources/__init__.py FIELDS) as channel names, and the kind of
 # unit each is kept in (units.py KINDS), so a surface can show it in the owner's units.
 CHANNELS: dict[str, tuple[str, str | None]] = {
@@ -56,7 +58,7 @@ DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
 
 # The five roots (SPEC 3.4.0). A sensor's key may not be one of them, nor a document's name.
 ROOTS = ("source", "database", "process", "display", "station")
-RESERVED = set(ROOTS) | set(DOCUMENTS) | {"outlook", "sky", "advisories", "warnings"}
+RESERVED = set(ROOTS) | set(DOCUMENTS) | {"outlook", "sky", "advisories", "warnings", "sensors"}
 
 SEGMENT = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -153,9 +155,21 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     _flat("warnings", current.get("warnings") or [], out)
 
     cards = current.get("sensor_cards") or {}
+    lists: dict[str, list[str]] = {"all": [], "outdoor": [], "indoor": []}
     for sensor in current.get("sensors") or []:
         sid = str(sensor.get("sensor_id"))
         key = keys.key(sid, sensor.get("name") or sid)
+        # The sensors in display order ([sensor_order]), each list's items the sensors' names.
+        lists["all"].append(key)
+        lists["outdoor" if sensor.get("type") in OUTDOOR_TYPES else "indoor"].append(key)
+        out[f"{key}.sensor_id"] = sid
+        out[f"{key}.link"] = (cards.get(sid) or {}).get("link")
+        # How each receiver heard it this past hour, and what the station held back from it.
+        _flat(f"{key}.receivers", [{"who": who, **r} for who, r in (sensor.get("reception") or {}).items()], out)
+        for field, h in (sensor.get("suspect") or {}).items():
+            channel = CHANNELS.get(field, (field, None))[0]
+            out[f"{key}.held.{channel}.why"] = h.get("why")
+            out[f"{key}.held.{channel}.since"] = h.get("since")
         out[f"{key}.display_name"] = sensor.get("name")
         out[f"{key}.type"] = sensor.get("type")
         out[f"{key}.updated"] = sensor.get("updated")
@@ -169,6 +183,8 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
             if kind:
                 out[f"database.{key}.{channel}.kind"] = kind
 
+    for name, items in lists.items():
+        _flat(f"sensors.{name}", items, out)
     for doc in DOCUMENTS:
         data = _read(write_path / f"{doc}.json")
         if data is not None:

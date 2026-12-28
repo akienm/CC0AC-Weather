@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, chart_cache, diagnostics, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
     LAYOUT,
@@ -44,7 +44,7 @@ log = logging.getLogger("acurite")
 
 
 # manifest.webmanifest and its icons let a browser install the dashboard as a full-screen app.
-SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js",
+SHIPPED_PAGES = ("weather.html", "charts.html", "theme.css", "units.js", "render.js",
                  "manifest.webmanifest", "icon-192.png", "icon-512.png")
 
 PAGE_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "application/javascript",
@@ -65,7 +65,8 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
 # From outside your network (anything through the router's port forward) only the
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
-OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js",
+OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js", "/render.js",
+                 "/display.js", "/values.js",
                  "/current.js", "/forecast.js", "/climate.js", "/air.js", "/quakes.js", "/alerts.js", "/measured.js",
                  "/history.json",
                  "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
@@ -199,6 +200,13 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if path in ("/history.json", "/summaries.json"):
                 self._query(charts_data if path == "/history.json" else summaries,
                             dict(urllib.parse.parse_qsl(url.query)))
+                return
+            # 1.8: the display map and the values it draws (display.py).
+            if path == "/display.js":
+                self._send(display.display_js(own_dir), PAGE_TYPES[".js"])
+                return
+            if path == "/values.js":
+                self._send(display.values_js(write_path), PAGE_TYPES[".js"])
                 return
             if path in DATA_FILES:
                 target, ctype = write_path / path.lstrip("/"), DATA_FILES[path]
