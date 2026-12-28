@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.5, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.6, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -358,14 +358,16 @@ first. then we can think about nice editors."*). Until then, units and filelets 
   - **We carry it:** the release brings the `qjs` build for the station's system,
     pinned to one QuickJS-ng release and checked by its hash. (Installing it from them
     was the other way; carrying it means no download that can fail or change under us.)
-  - **A new install asks once,** in the installer: *"This version uses qjs
-    ([QuickJS-ng](https://github.com/quickjs-ng/quickjs), a small JavaScript program) to
-    build its pages. OK?"*
-  - **An existing station updating to 1.8 asks once,** on the setup page's Updates
-    section, since automatic updates can't ask: 1.8 waits there with that question and
-    an **OK, update** button. It never installs itself without the yes.
-  - **A no** leaves the station on 1.7, still working. (Proposed: it keeps getting
-    security fixes on 1.7 for a while. **Open:** how long.)
+  - **Asked in the README and in announcements, not in the station** (Akien, Dec 28:
+    *"we won't ask on the page, we'll ask in the readme :) and in any new reddit
+    announcements."*). The README's install section and the 1.8 changelog say, in that
+    sentence's words, that the station uses qjs to build its pages, with the link. The
+    installer and the setup page ask nothing; updating is the yes.
+  - **A no means no more updates.** Someone who doesn't want qjs turns automatic updates
+    off and stays on 1.7, which keeps working. *"each update has been either a bug fix or
+    a feature addition. we MIGHT do fixes if somebody reports one and doesn't want to
+    update to current, but we'll deal with that when somebody asks."* The README says how
+    to turn updates off.
 
 **To settle while building** (each a proposal, measured when built):
 - **Lists and repeats:** quakes, the hourly forecast and the 7 days are lists, not single
