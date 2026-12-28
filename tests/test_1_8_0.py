@@ -331,6 +331,92 @@ class AirPane(unittest.TestCase):
                           "🌿 Today fromJuniper moderate", "🌿 Tomorrow fromElm"])
 
 
+
+class QuakesPane(unittest.TestCase):
+    """Earthquakes: the week's list and map around the station, and the line at the top for one
+    likely felt today, drawn as weather.html's quakeCard and quakeLine draw them."""
+
+    NOW = 1798489200000     # 2026-12-28T20:20:00Z
+
+    @staticmethod
+    def quake(i, **kw):
+        q = {"id": f"us{i}", "mag": 3.04, "mi": 12.3, "bearing": 90, "dir": "E", "depth_km": 8.0,
+             "t": 1798489200 - 3600 * (i + 1), "place": "Dublin & <Pleasanton>", "url": f"https://usgs.test/?a=1&b={i}",
+             "mmi": 1.5}
+        q.update(kw)
+        return q
+
+    def draw(self, root, quakes, units=None):
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], quakes=quakes)
+        values = names.gather(folder)
+        if units:
+            values["station.units.distance"] = units
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": root,
+                              "surface": "dashboard", "values": values, "now": self.NOW})
+
+    def doc(self, week, felt=(), **kw):
+        d = {"source": "USGS", "miles": 100.0, "min_magnitude": 2.5, "felt_mmi": 2.5, "errors": {},
+             "updated": "2026-12-28T20:15:00+00:00", "week": list(week), "felt": list(felt)}
+        d.update(kw)
+        return d
+
+    def test_the_card(self):
+        week = [self.quake(0, mmi=2.6, depth_km=3.0, mi=150), self.quake(1, mag=4.96)]
+        out = self.draw("pane_quakes", self.doc(week))
+        self.assertEqual(out["errors"], [])
+        html = out["html"]
+        items = re.findall(r"<li>(.*?)</li>", html, re.S)
+        self.assertEqual(len(items), 2)
+        self.assertIn('<b>M3.0</b> · 150 mi E · 2 mi deep · <span title="Likely felt here">✋</span>', items[0])
+        self.assertIn('<b>M5.0</b> · 12 mi E · 5 mi deep<div', items[1])
+        self.assertIn('href="https://usgs.test/?a=1&amp;b=0"', items[0])
+        self.assertIn("Dublin &amp; &lt;Pleasanton&gt;", items[0])
+        self.assertIn('data-prefix="checked "\n    data-stale="Infinity">checked 5 min ago</span>', html)
+        self.assertIn("USGS · M2.5 and up within 100 mi ·", html)
+        # The map: the oldest drawn first, the station on top; a quake past the edge sits on it.
+        self.assertEqual(re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"\n      r', html),
+                         [("124.3", "112.0"), ("212.0", "112.0")])
+        self.assertIn('fill="#ffd27a"', html)
+        self.assertIn('fill="#ff9f43"', html)
+        self.assertIn("<title>M5.0 · Dublin &amp; &lt;Pleasanton&gt; · ", html)
+        self.assertIn('fill="var(--muted)">10 mi</text>', html)
+        # Exactly at the felt level is felt; 4.35 rounds up as the page rounds it (toFixed alone gives 4.3).
+        items = re.findall(r"<li>(.*?)</li>", self.draw("pane_quakes", self.doc([self.quake(0, mmi=2.5, mag=4.35)]))["html"], re.S)
+        self.assertIn("<b>M4.4</b>", items[0])
+        self.assertIn("✋", items[0])
+        # Exactly 12 is not cut.
+        self.assertNotIn("the newest", self.draw("pane_quakes", self.doc([self.quake(i) for i in range(12)]))["html"])
+
+    def test_the_newest_12_a_failed_check_and_km(self):
+        out = self.draw("pane_quakes", self.doc([self.quake(i) for i in range(15)], errors={"quakes": 'HTTP "503"'},
+                                                 miles=60, min_magnitude=3), units="km")
+        html = out["html"]
+        self.assertEqual(len(re.findall(r"<li>", html)), 12)
+        self.assertEqual(html.count('stroke-width="0.5"'), 15)
+        self.assertIn(" (the newest 12 of 15) ·", html)
+        self.assertIn('<span class="stale" title="HTTP &quot;503&quot;">last check failed</span>', html)
+        self.assertIn("M3 and up within 97 km", html)
+        self.assertIn("20 km E · 8 km deep", html)
+
+    def test_no_quakes_no_card(self):
+        self.assertEqual(self.draw("pane_quakes", self.doc([]))["html"].strip(), "")
+        self.assertEqual(self.draw("pane_quakes", {"errors": {}})["html"].strip(), "")
+
+    def test_the_line_names_the_one_most_felt(self):
+        self.assertEqual(self.draw("quake_line", self.doc([]))["html"], "")
+        felt = [self.quake(0, mmi=2.6), self.quake(1, mmi=4.1, mag=4.44, dir="SSE", t=1798489200 - 3 * 86400)]
+        html = self.draw("quake_line", self.doc([], felt))["html"]
+        self.assertTrue(html.startswith('<a href="https://usgs.test/?a=1&amp;b=1" target="_blank" rel="noopener">'
+                                        "🫨 Earthquake M4.4 · 12 mi SSE · 5 mi deep · 3 days ago"), html)
+        self.assertIn('<span class="ts">· and 1 more likely felt today</span>', html)
+        self.assertIn('<div class="ts">Dublin &amp; &lt;Pleasanton&gt; · likely felt here · from USGS</div></a>', html)
+        html = self.draw("quake_line", self.doc([], felt[:1]))["html"]
+        self.assertIn("· 1 h ago<div", html)
+        self.assertNotIn("more likely felt", html)
+
+
 if __name__ == "__main__":
     unittest.main()
 

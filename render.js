@@ -337,6 +337,65 @@
     return out;
   };
 
+  // ── Earthquakes (quakes.json, from USGS): a record of what happened, never a warning ──
+  FORMATS.quake_mag = function (m) { return isNum(m) ? "M" + (Math.round(m * 10) / 10).toFixed(1) : String(m); };
+  FORMATS.quake_depth = function (km, arg, values) { return isNum(km) ? measure("distance", {})(km / 1.609344, "", values) + " deep" : String(km); };
+  FORMATS.quake_when = function (t) {
+    return new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  };
+  // Shallow quakes bright, deep ones darker: depth is most of why one is felt or not.
+  function quakeColour(km) { return km < 5 ? "#ffd27a" : km < 10 ? "#ff9f43" : km < 20 ? "#e0603a" : "#a83a3a"; }
+  // ✋ beside a quake likely felt here: {{=.mmi|felt_here}}, against quakes.felt_mmi.
+  HTML_FORMATS.felt_here = function (mmi, arg, values) {
+    return isNum(mmi) && mmi >= values["quakes.felt_mmi"] ? ' · <span title="Likely felt here">✋</span>' : "";
+  };
+  // When USGS was last asked; red with the reason if the last ask failed. {{=quakes.updated|quake_checked}}
+  HTML_FORMATS.quake_checked = function (iso, arg, values, name, now) {
+    var err = values["quakes.errors.quakes"];
+    if (has(err)) return '<span class="stale" title="' + esc(err) + '">last check failed</span>';
+    if (!has(iso)) return "";
+    return '<span class="ts" data-age="' + esc(iso) + '" data-prefix="checked "\n    data-stale="Infinity">checked ' +
+      ago((now - new Date(iso).getTime()) / 60000) + "</span>";
+  };
+  // " (the newest 12 of 30)" when the list is cut. {{=quakes.week.count|newest_of:12}}
+  FORMATS.newest_of = function (n, arg) { return isNum(n) && n > Number(arg) ? " (the newest " + arg + " of " + n + ")" : ""; };
+  // The week's quakes around the station: rings at a tenth, half and all of the radius,
+  // a dot each (size by magnitude, colour by depth), the newest drawn last. {{=quakes.miles|quake_map}}
+  HTML_FORMATS.quake_map = function (miles, arg, values) {
+    var R = 100, size = 2 * R + 24, c = size / 2, far = miles || 100, dist = measure("distance", {});
+    var rings = [far / 10, far / 2, far].map(function (mi) {
+      return '<circle cx="' + c + '" cy="' + c + '" r="' + R * mi / far + '" fill="none"\n      stroke="var(--border)"/><text x="' +
+        (c + 3) + '" y="' + (c - R * mi / far + 11) + '" font-size="10" fill="var(--muted)">' + esc(dist(mi, "", values)) + "</text>";
+    }).join("");
+    var dots = "";
+    for (var i = (values["quakes.week.count"] || 0) - 1; i >= 0; i--) {
+      var e = function (k) { return values["quakes.week." + i + "." + k]; };
+      var d = R * Math.min(e("mi"), far) / far, a = e("bearing") * Math.PI / 180;
+      dots += '<circle cx="' + (c + d * Math.sin(a)).toFixed(1) + '" cy="' + (c - d * Math.cos(a)).toFixed(1) + '"\n      r="' +
+        Math.max(2, 2 + (e("mag") - 1.5) * 2.2).toFixed(1) + '" fill="' + quakeColour(e("depth_km")) +
+        '" fill-opacity="0.8"\n      stroke="#000" stroke-width="0.5"><title>' +
+        esc(FORMATS.quake_mag(e("mag")) + " · " + e("place") + " · " + FORMATS.quake_when(e("t"))) + "</title></circle>";
+    }
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + " " + size +
+      '" role="img" aria-label="Earthquakes around the station">\n    ' + rings +
+      '<text x="' + c + '" y="10" font-size="10" fill="var(--muted)" text-anchor="middle">N</text>\n    ' + dots +
+      '<circle cx="' + c + '" cy="' + c + '" r="3" fill="var(--accent)"><title>The station</title></circle></svg>';
+  };
+  // The line at the top: the quake today most likely felt here, and how many more. {{=quakes.felt|quake_line}}
+  HTML_FORMATS.quake_line = function (v, arg, values, name, now) {
+    var n = values["quakes.felt.count"] || 0, top = -1;
+    var f = function (i, k) { return values["quakes.felt." + i + "." + k]; };
+    for (var i = 0; i < n; i++) if (top < 0 || f(i, "mmi") > f(top, "mmi")) top = i;
+    if (top < 0) return "";
+    var m = Math.max(0, Math.round((now / 1000 - f(top, "t")) / 60));
+    var ago = m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
+    var more = n > 1 ? ' <span class="ts">· and ' + (n - 1) + " more likely felt today</span>" : "";
+    return '<a href="' + esc(f(top, "url")) + '" target="_blank" rel="noopener">🫨 Earthquake ' + FORMATS.quake_mag(f(top, "mag")) +
+      " · " + measure("distance", {})(f(top, "mi"), "", values) + " " + esc(f(top, "dir")) + " · " +
+      FORMATS.quake_depth(f(top, "depth_km"), "", values) + " · " + ago + more +
+      '<div class="ts">' + esc(f(top, "place")) + " · likely felt here · from USGS</div></a>";
+  };
+
   // The hourly strip's 24 h / 48 h button, for the page's own showHours.
   HTML_FORMATS.hours_toggle = function (hours) {
     return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +

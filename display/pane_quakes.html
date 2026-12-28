@@ -1,0 +1,7 @@
+{{if quakes.week.count > 0}}<div class="card outdoor">
+    <div class="name"><span>🫨 Earthquakes this week</span>{{=quakes.updated|quake_checked}}</div>
+    <div class="quakes">{{=quakes.miles|quake_map}}<ol>{{repeat quakes.week quake_item limit=12}}</ol></div>
+    <div class="ts" style="margin-top:8px">USGS · M{{=quakes.min_magnitude}} and up within {{=quakes.miles|distance}}{{=quakes.week.count|newest_of:12}} ·
+      dots by magnitude, colour by depth (pale is shallow) · ✋ likely felt here · a record of what happened, not a warning</div>
+    <div class="ts overtime" style="margin-top:4px">📈 over time: <a style="color:var(--accent)" href="charts.html?chart=quakes#month">30 days</a> · <a style="color:var(--accent)" href="charts.html?chart=quakes#year">this year</a> · <a style="color:var(--accent)" href="charts.html?chart=quakes#all">all time</a></div>
+  </div>{{end}}

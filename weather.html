@@ -1295,9 +1295,11 @@ function quakeCard(q) {
 
 function drawQuakes() {
   const q = window.ACURITE_QUAKES;
-  const line = quakeLine(q), box = document.getElementById('quake-line');
+  const line = drawUnit('quake_line') ?? quakeLine(q), box = document.getElementById('quake-line');
   if (box.innerHTML !== line) box.innerHTML = line;
-  pane('p-quakes', JSON.stringify(q || null) + Math.floor(Date.now() / 60000) + Units.key(), quakeCard(q));
+  pane('p-quakes', [JSON.stringify(q || null), Math.floor(Date.now() / 60000), Units.key(),
+                    (window.CC0AC_VALUES || {})['station.written']].join('|'),
+       drawUnit('pane_quakes') ?? quakeCard(q));
 }
 // Missing quakes.js is fine: [quakes] is off, and the line and the card stay empty.
 const loadQuakes = () => loadScript('quakes', 'quakes.js', drawQuakes);
