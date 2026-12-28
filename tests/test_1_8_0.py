@@ -137,6 +137,111 @@ class Renderer(unittest.TestCase):
         self.assertEqual(hashlib.sha256(render.QJS.read_bytes()).hexdigest(), render.QJS_SHA256)
 
 
+
+class ClimatePane(unittest.TestCase):
+    """Records & normals: the station's own sensor's records against NOAA's normals, drawn as
+    weather.html's climateCard draws them (screenshots and markup compared: the step-3 commit)."""
+
+    @staticmethod
+    def sensor(**kw):
+        rec = lambda v, d: {"value": v, "day": d}
+        s = {"id": "00000505", "name": "Atlas", "high": 50.4, "low": 22.8, "month_rain": 1.43,
+             "year_rain": 19.84, "year_rain_since": None, "year_rain_normal": 16.9, "since": "2021-03-22",
+             "records": {
+                 "month": {"hottest": rec(65.3, "2026-12-20"), "coldest": rec(8.9, "2026-12-24")},
+                 "year": {"hottest": rec(102.0, "2026-06-23"), "coldest": rec(8.9, "2026-12-24")},
+                 "all": {"hottest": rec(105.0, "2022-06-08"), "coldest": rec(8.0, "2025-01-21"),
+                         "highest_gust": rec(246.0, "2022-04-22"), "wettest_day": rec(2.5, "2021-11-01"),
+                         "highest_pressure": rec(30.71, "2026-10-16"), "lowest_pressure": rec(29.63, "2024-01-07")}},
+             "heating": {"month": 716.3, "season": 1448.15, "season_from": "2026-07-01"},
+             "cooling": {"month": 0.0, "season": 0, "season_from": "2026-01-01"},
+             "et0": {"today": 0.05, "month": 1.53}}
+        s.update(kw)
+        return s
+
+    NORMAL = {"high": 53.7, "low": 30.9, "rain_mtd": 1.13, "source": "NOAA 1991-2020 normals",
+              "station": "FORT BAYARD, NM US", "miles": 6.9}
+
+    @staticmethod
+    def draw(sensors, normal=NORMAL, units=None):
+        folder = Path(tempfile.mkdtemp())
+        doc = {"today": "2026-12-28", "sensors": sensors}
+        if normal is not None:
+            doc["normal"] = normal
+        station(folder, [ATLAS], climate=doc)
+        values = names.gather(folder)
+        for k, v in (units or {}).items():
+            values["station.units." + k] = v
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_climate",
+                              "surface": "dashboard", "values": values})
+
+    def rows(self, html):
+        return [re.sub(r"<[^>]+>", "", r).strip() for r in re.findall(r'<div class="row">(.*?)</div>', html)]
+
+    def test_the_card(self):
+        out = self.draw([self.sensor()])
+        self.assertEqual(out["errors"], [])
+        rows = self.rows(out["html"])
+        self.assertIn("📊 Records &amp; normals · Atlas", out["html"])
+        self.assertIn("🔺 High today50.4° · normal 54° (-3)", rows)
+        self.assertIn('<span class="below">(-3)</span>', out["html"])
+        self.assertIn("☔ Rain this month1.43 · normal 1.13 in (+0.30)", rows)
+        self.assertIn("☔ Rain this year19.84 · normal 16.90 in (+2.94)", rows)
+        self.assertIn("♨️ Heating degree days716 this month", rows)
+        self.assertTrue(any(r.startswith("♨️ Heating season1448 since ") for r in rows), rows)
+        self.assertFalse(any("Cooling" in r for r in rows), "a season with none yet is left off")
+        self.assertIn("💧 ET0 today0.05 in", rows)
+        self.assertIn("⏲️ Pressure range29.63 – 30.71 inHg", rows)
+        self.assertTrue(any(r.startswith("🌬️ Highest gust246 mph") for r in rows), rows)
+        # Dates: the station writes them its own way (qjs: 03/22/2021), the page the viewer's (SPEC 3.5, step 4).
+        self.assertRegex(out["html"], r"records since (Mar 22, 2021|03/22/2021) · NOAA 1991-2020 normals, FORT BAYARD, NM US \(6\.9 mi\)")
+
+    def test_the_hottest_and_coldest_leave_out_a_repeat(self):
+        rows = self.rows(self.draw([self.sensor()])["html"])
+        hot = [r for r in rows if r.startswith(("🔥", "🧊"))]
+        self.assertEqual([r.split("°")[0] for r in hot],
+                         ["🔥 Hottest this month65.3", "🔥 Hottest this year102.0", "🔥 Hottest ever105.0",
+                          "🧊 Coldest this month8.9", "🧊 Coldest ever8.0"])   # this year's coldest is this month's
+        # The same cold on another day is another record.
+        s = self.sensor()
+        s["records"]["year"]["coldest"] = {"value": 8.9, "day": "2026-01-14"}
+        rows = self.rows(self.draw([s])["html"])
+        self.assertEqual(len([r for r in rows if r.startswith("🧊")]), 3, rows)
+
+    def test_the_station_own_sensor_over_internet_weather(self):
+        net = self.sensor(id="open-meteo", name="Internet", high=99)
+        out = self.draw([net, self.sensor()])
+        self.assertIn("· Atlas", out["html"])
+        self.assertNotIn("Internet", out["html"])
+        out = self.draw([self.sensor(id="nws-KSVC", name="NWS"), self.sensor()])
+        self.assertIn("· Atlas", out["html"])
+        # Only internet weather: it is shown.
+        out = self.draw([self.sensor(id="nws-KSVC", name="NWS <KSVC>")])
+        self.assertIn("· NWS &lt;KSVC&gt;", out["html"])
+        self.assertEqual(self.draw([])["html"].strip(), "")
+
+    def test_no_normals_and_a_young_station(self):
+        s = self.sensor(year_rain_normal=None, year_rain_since="2026-03-04")
+        del s["since"], s["records"]["all"]["highest_gust"], s["et0"]["today"]
+        out = self.draw([s], normal=None)
+        rows = self.rows(out["html"])
+        self.assertIn("🔺 High today50.4°", rows)
+        self.assertIn("☔ Rain this month1.43 in", rows)          # no normal: the unit comes with it
+        self.assertTrue(any(r.startswith("☔ Rain this year since ") and r.endswith("19.84 in") for r in rows), rows)
+        self.assertFalse(any("gust" in r or "ET0 today" in r for r in rows), rows)
+        self.assertIn("records since —</div>", out["html"])
+
+    def test_metric(self):
+        out = self.draw([self.sensor()], units={"temperature": "c", "rain": "mm", "pressure": "hpa", "distance": "km", "wind": "kmh"})
+        rows = self.rows(out["html"])
+        self.assertIn("🔺 High today10.2° · normal 12° (-2)", rows)
+        self.assertIn("☔ Rain this month36.3 · normal 28.7 mm (+7.6)", rows)
+        self.assertIn("♨️ Heating degree days398 this month", rows)
+        self.assertIn("⏲️ Pressure range1003.4 – 1040.0 hPa", rows)
+        self.assertIn("(11.1 km)", out["html"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

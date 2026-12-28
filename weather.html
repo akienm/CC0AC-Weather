@@ -1027,7 +1027,8 @@ function climateCard(cl) {
 
 function drawClimate() {
   const cl = window.ACURITE_CLIMATE;
-  pane('p-climate', JSON.stringify(cl || null) + Units.key(), climateCard(cl));
+  pane('p-climate', [JSON.stringify(cl || null), Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+       drawUnit('pane_climate') ?? climateCard(cl));
 }
 
 // ── Air quality: air.js (window.ACURITE_AIR), from air.py ────────────────────

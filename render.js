@@ -217,6 +217,66 @@
     return "";
   };
 
+  // ── Records and normals (climate.json) ──
+  // A temperature is followed by ° alone; anything else by its unit.
+  function after(kind, values) { return kind === "temperature" ? "°" : " " + converted(kind, 0, values).label.trim(); }
+  function shortDay(d, year) {
+    var o = { month: "short", day: "numeric" };
+    if (year) o.year = "numeric";
+    return new Date(d + "T12:00").toLocaleDateString([], o);
+  }
+  FORMATS.short_day = function (d) { return shortDay(d, true); };
+  FORMATS.month_day = function (d) { return shortDay(d, false); };
+  // Degree days: a difference, whole degrees; none yet reads 0.
+  FORMATS.degree_days = function (v, arg, values) {
+    return converted("temperature", isNum(v) ? v : 0, values, true).n.toFixed(0);
+  };
+  // "50° · normal 54° (−3)": {{=.high|vs_normal:temperature:climate.normal.high:0}}. A normal
+  // written ".x" is the value's neighbour. Its unit is shown when there is no normal to carry it.
+  HTML_FORMATS.vs_normal = function (v, arg, values, name) {
+    var a = String(arg).split(":"), kind = a[0], nname = a[1] || "";
+    if (nname.charAt(0) === ".") nname = name.slice(0, name.lastIndexOf(".")) + nname;
+    var normal = values[nname];
+    var shown = isNum(v) ? converted(kind, v, values).n.toFixed(converted(kind, v, values).places) : MISSING;
+    var out = esc(shown) + (kind === "temperature" || !isNum(normal) ? esc(after(kind, values)) : "");
+    if (!isNum(normal)) return out;
+    var x = converted(kind, isNum(v) ? v : 0, values), n = converted(kind, normal, values);
+    var places = a.length > 2 && a[2] !== "" ? Number(a[2]) : x.places, d = x.n - n.n;
+    var cls = Math.abs(d) < 0.5 * Math.pow(10, -places) ? "" : d > 0 ? "above" : "below";
+    return out + " · normal " + n.n.toFixed(places) + esc(after(kind, values)) + ' <span class="' + cls + '">(' +
+      (d >= 0 ? "+" : "") + d.toFixed(places) + ")</span>";
+  };
+  // A record: "105.0° Jun 8, 2022". {{=.records.all.hottest|record:temperature:1}}
+  function recordText(prefix, kind, places, values) {
+    var v = values[prefix + ".value"];
+    if (!isNum(v)) return MISSING;
+    var c = converted(kind, v, values);
+    return esc(c.n.toFixed(places === undefined ? c.places : places) + after(kind, values)) +
+      ' <span class="ts">' + esc(shortDay(values[prefix + ".day"], true)) + "</span>";
+  }
+  HTML_FORMATS.record = function (v, arg, values, name) {
+    var a = String(arg).split(":");
+    return recordText(name, a[0], a.length > 1 ? Number(a[1]) : undefined, values);
+  };
+  // Hottest and coldest this month, this year and ever; a longer period's record that is the
+  // same day as a shorter one's is left out (a young station has one). {{=.records|extremes}}
+  HTML_FORMATS.extremes = function (v, arg, values, name) {
+    var out = "";
+    [["hottest", "🔥", "Hottest"], ["coldest", "🧊", "Coldest"]].forEach(function (k) {
+      var shown = null;
+      [["month", "this month"], ["year", "this year"], ["all", "ever"]].forEach(function (p) {
+        var at = name + "." + p[0] + "." + k[0];
+        if (!has(values[at + ".day"]) && !has(values[at + ".value"])) return;
+        if (shown && values[at + ".day"] === values[shown + ".day"] && values[at + ".value"] === values[shown + ".value"]) return;
+        var text = recordText(at, "temperature", 1, values);
+        if (text.indexOf(MISSING) < 0)
+          out += '<div class="row"><span>' + k[1] + " " + k[2] + " " + p[1] + "</span><span>" + text + "</span></div>";
+        shown = at;
+      });
+    });
+    return out;
+  };
+
   // The hourly strip's 24 h / 48 h button, for the page's own showHours.
   HTML_FORMATS.hours_toggle = function (hours) {
     return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +
@@ -490,6 +550,15 @@
     if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["station.latitude"]) && isNum(values["station.longitude"]))
       values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["station.latitude"],
                                                           longitude: values["station.longitude"] }, now), values);
+
+    // Records & normals: the station's own sensor, internet weather only when there is none.
+    if (isNum(values["climate.sensors.count"]) && !has(values["climate.picked.count"])) {
+      var pick = null;
+      for (var c = 0; c < values["climate.sensors.count"] && pick === null; c++)
+        if (!/^(open-meteo|nws-)/.test(String(values["climate.sensors." + c + ".id"]))) pick = c;
+      if (pick === null && values["climate.sensors.count"] > 0) pick = 0;
+      if (pick !== null) values = Object.assign({}, values, { "climate.picked.count": 1, "climate.picked.0": "climate.sensors." + pick });
+    }
 
     function lookup(name) {
       for (var n = surface.length; n > 0; n--) {

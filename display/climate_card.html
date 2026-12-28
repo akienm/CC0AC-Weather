@@ -1,0 +1,18 @@
+<div class="card outdoor">
+    <div class="name"><span>📊 Records &amp; normals · {{=.name}}</span></div>
+    <div class="rows">
+      {{if .high}}<div class="row"><span>🔺 High today</span><span>{{=.high|vs_normal:temperature:climate.normal.high:0}}</span></div>{{end}}
+      {{if .low}}<div class="row"><span>🔻 Low today</span><span>{{=.low|vs_normal:temperature:climate.normal.low:0}}</span></div>{{end}}
+      {{if .month_rain}}<div class="row"><span>☔ Rain this month</span><span>{{=.month_rain|vs_normal:rain:climate.normal.rain_mtd}}</span></div>{{end}}
+      {{if .year_rain}}<div class="row"><span>☔ Rain this year{{if .year_rain_since}} <span class="ts">since {{=.year_rain_since|month_day}}</span>{{end}}</span><span>{{=.year_rain|vs_normal:rain:.year_rain_normal}}</span></div>{{end}}
+      {{if .heating.season > 0 or .heating.season < 0}}<div class="row"><span>♨️ Heating degree days</span><span>{{=.heating.month|degree_days}} <span class="ts">this month</span></span></div><div class="row"><span>♨️ Heating season</span><span>{{=.heating.season|degree_days}} <span class="ts">since {{=.heating.season_from|month_day}}</span></span></div>{{end}}
+      {{if .cooling.season > 0 or .cooling.season < 0}}<div class="row"><span>❄️ Cooling degree days</span><span>{{=.cooling.month|degree_days}} <span class="ts">this month</span></span></div><div class="row"><span>❄️ Cooling season</span><span>{{=.cooling.season|degree_days}} <span class="ts">since {{=.cooling.season_from|month_day}}</span></span></div>{{end}}
+      {{if .et0.today}}<div class="row"><span>💧 <span title="Evapotranspiration: the water a well-watered lawn gives up">ET0</span> today</span><span>{{.et0.today|rain}}</span></div>{{end}}
+      {{if .et0.month}}<div class="row"><span>💧 <span title="Evapotranspiration: the water a well-watered lawn gives up">ET0</span> this month</span><span>{{.et0.month|rain}}</span></div>{{end}}
+      {{=.records|extremes}}
+      {{if .records.all.highest_gust.value}}<div class="row"><span>🌬️ Highest gust</span><span>{{=.records.all.highest_gust|record:wind}}</span></div>{{end}}
+      {{if .records.all.wettest_day.value}}<div class="row"><span>🌧️ Wettest day</span><span>{{=.records.all.wettest_day|record:rain}}</span></div>{{end}}
+      {{if .records.all.lowest_pressure.value}}<div class="row"><span>⏲️ Pressure range</span><span>{{=.records.all.lowest_pressure.value|number:pressure}} – {{=.records.all.highest_pressure.value|pressure}}</span></div>{{end}}
+    </div>
+    <div class="ts" style="margin-top:8px">records since {{if .since}}{{=.since|short_day}}{{else}}—{{end}}{{if climate.normal.source}} · {{=climate.normal.source}}{{if climate.normal.station}}, {{=climate.normal.station}} ({{=climate.normal.miles|distance:1}}){{end}}{{end}}</div>
+  </div>
