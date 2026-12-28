@@ -242,6 +242,95 @@ class ClimatePane(unittest.TestCase):
         self.assertIn("(11.1 km)", out["html"])
 
 
+
+class AirPane(unittest.TestCase):
+    """Air quality: Open-Meteo's AQI and pollutants, the days' highest, and the pollen forecast,
+    drawn as weather.html's airCard draws them (screenshots and markup compared: the step-3 commit)."""
+
+    NOW = 1798489200000     # 2026-12-28T20:20:00Z
+
+    @staticmethod
+    def air(**kw):
+        band = lambda n, c: {"name": n, "colour": c}
+        a = {"source": "Open-Meteo (CAMS model)", "errors": {}, "aqi": 29, "band": band("Good", "#00e400"),
+             "main_pollutant": "Ozone", "uv_index": 3.74, "pollen": [],
+             "pollutants": {"pm2_5": {"value": 4.64, "unit": "μg/m³"}, "ozone": {"value": 99.0, "unit": "μg/m³"}},
+             "days": [{"day": "2026-12-28", "max_aqi": 44, "band": band("Good", "#00e400")},
+                      {"day": "2026-12-31", "max_aqi": 151.6, "band": band("Unhealthy", "#ff0000")}],
+             "updated": "2026-12-28T19:37:27+00:00"}
+        a.update(kw)
+        return a
+
+    def draw(self, air):
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], air=air)
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_air",
+                              "surface": "dashboard", "values": names.gather(folder), "now": self.NOW})
+
+    def rows(self, html):
+        return [re.sub(r"<[^>]+>", "", r).strip() for r in re.findall(r'<div class="row">(.*?)</div>', html, re.S)]
+
+    def test_the_card(self):
+        out = self.draw(self.air())
+        self.assertEqual(out["errors"], [])
+        rows = self.rows(out["html"])
+        self.assertEqual(rows[:3], ["US AQI● 29 Good", "Mostly fromOzone", "📈 Highest today● 44 Good"])
+        # A weekday: the page writes the viewer's ("Thursday"), qjs its own (12/31/2026): step 4.
+        self.assertRegex(rows[3], r"^📈 Highest (\w+day|12/31/2026)● 152 Unhealthy$")
+        self.assertIn('<span style="color:#ff0000">●</span> 152', out["html"])
+        self.assertIn("PM2.54.6 µg/m³", rows)
+        self.assertIn("Ozone99 µg/m³", rows)
+        self.assertIn("☀️ UV index3.7", rows)
+        self.assertFalse(any(r.startswith("PM10") for r in rows))
+        self.assertIn("issued 43 min ago", out["html"])
+        self.assertIn("Open-Meteo (CAMS model) · an estimate for this spot, not a monitor</div>", out["html"])
+        self.assertIn("charts.html?chart=pollen#year", out["html"])
+
+    def test_no_reading_yet_no_card_and_a_failed_fetch(self):
+        self.assertEqual(self.draw({"source": "x", "errors": {"air": "boom"}})["html"].strip(), "")
+        out = self.draw(self.air(errors={"air": 'timed out "<x>"'}, aqi=None, main_pollutant=None, uv_index=None))
+        self.assertIn('title="timed out &quot;&lt;x&gt;&quot;"', out["html"])
+        self.assertIn("· last fetch failed", out["html"])
+        rows = self.rows(out["html"])
+        self.assertFalse(any(r.startswith(("US AQI", "Mostly", "☀️")) for r in rows), rows)
+        # UV without an AQI still shows; a day with no reading has no "highest" row.
+        days = [{"day": "2026-12-28", "max_aqi": None}, {"day": "2026-12-29", "max_aqi": 40}]
+        rows = self.rows(self.draw(self.air(aqi=None, uv_index=0, days=days))["html"])
+        self.assertIn("☀️ UV index0", rows)
+        peaks = [r for r in rows if r.startswith("📈")]
+        self.assertEqual(len(peaks), 1, rows)
+        self.assertTrue(peaks[0].endswith("● 40"), rows)
+
+    def test_pollen_from_the_air_service(self):
+        rows = self.rows(self.draw(self.air(pollen=[{"name": "Grass & weeds", "value": 12.6, "unit": "grains/m³"}]))["html"])
+        self.assertIn("🌼 Grass &amp; weeds pollen13 grains/m³", rows)
+
+    def test_the_pollen_forecast(self):
+        day = lambda d, i, types, lv=None: {"day": d, "index": i, "level": lv, "types": [{"name": n} for n in types]}
+        low = {"name": "Low-medium", "colour": "#c8d22d"}
+        fc = {"source": "pollen.com", "scale": 12, "updated": "2026-12-28T18:20:00+00:00",
+              "days": [day("2026-12-27", 9, ["Old"], low), day("2026-12-28", 4.44, ["Juniper"], low),
+                       day("2026-12-29", 4.6, ["Juniper"], low)]}
+        fc["days"][1]["types"][0]["level"] = {"name": "High"}       # only Google's scale names it
+        out = self.draw(self.air(pollen_forecast=fc))
+        rows = self.rows(out["html"])
+        # Yesterday is gone; the plants once, as the days agree.
+        self.assertEqual([r for r in rows if r.startswith(("🌼", "🌿"))],
+                         ["🌼 Pollen today● 4.4 of 12 Low-medium", "🌼 Pollen tomorrow● 4.6 of 12 Low-medium",
+                          "🌿 Pollen fromJuniper"])
+        self.assertIn("· pollen: pollen.com</div>", out["html"])
+        # Google's scale of 5 names each plant's level; days that differ each name theirs.
+        fc = {"source": "Google Pollen", "scale": 5, "updated": "2026-12-28T18:20:00+00:00",
+              "days": [{"day": "2026-12-28", "index": 2, "types": [{"name": "Juniper", "level": {"name": "Moderate"}}]},
+                       {"day": "2026-12-29", "index": None, "types": [{"name": "Elm"}]}]}
+        out = self.draw(self.air(pollen_forecast=fc, errors={"pollen": "down"}))
+        rows = self.rows(out["html"])
+        self.assertEqual([r for r in rows if r.startswith(("🌼", "🌿"))],
+                         ["🌼 Pollen today● 2 of 5issued 2 h ago · last fetch failed",   # main has no space either
+                          "🌿 Today fromJuniper moderate", "🌿 Tomorrow fromElm"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

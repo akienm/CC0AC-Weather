@@ -159,8 +159,9 @@
     return has(from) ? '<span class="arrow" style="transform: rotate(' + CARDINALS.indexOf(String(from)) * 22.5 + 'deg)">↓</span>' : "";
   };
   // "issued 2 h ago", and "· last fetch failed" when the last fetch of that part failed.
+  // {{=forecast.hourly.updated|issued:forecast}}; a part written with dots names its error in full.
   HTML_FORMATS.issued = function (iso, part, values, name, now) {
-    var err = values["forecast.errors." + part];
+    var err = values[part.indexOf(".") >= 0 ? part : "forecast.errors." + part];
     if (!has(iso) && !has(err)) return "";
     var issued = has(iso) ? '<span class="' + (has(err) && (now - new Date(iso).getTime()) / 60000 > 0 ? "stale" : "ts") +
       '" data-age="' + esc(iso) + '" data-prefix="issued "\n    data-stale="' + (has(err) ? 0 : "Infinity") + '">issued ' +
@@ -273,6 +274,65 @@
           out += '<div class="row"><span>' + k[1] + " " + k[2] + " " + p[1] + "</span><span>" + text + "</span></div>";
         shown = at;
       });
+    });
+    return out;
+  };
+
+  // ── Air quality (air.json, from Open-Meteo; pollen from Google or pollen.com) ──
+  // The EPA band's colour as a dot, the band's name beside the number: {{=air.aqi|aqi}} reads
+  // the value's neighbour .band.
+  HTML_FORMATS.aqi = function (v, arg, values, name) {
+    if (!isNum(v)) return MISSING;
+    var band = name.slice(0, name.lastIndexOf(".") + 1) + "band";
+    return '<span style="color:' + esc(values[band + ".colour"] || "inherit") + '">●</span> ' + Math.round(v) +
+      (has(values[band + ".name"]) ? ' <span class="ts">' + esc(values[band + ".name"]) + "</span>" : "");
+  };
+  FORMATS.ug = function (v) { return isNum(v) ? Math.round(v * 10) / 10 + " µg/m³" : String(v); };
+  FORMATS.tenths = function (v) { return isNum(v) ? String(Math.round(v * 10) / 10) : String(v); };
+  FORMATS.whole = function (v) { return isNum(v) ? String(Math.round(v)) : String(v); };
+  // The first day of a list is "today"; the rest by name. {{=.day|today_or_weekday:air.days.0.day}}
+  FORMATS.today_or_weekday = function (d, arg, values) {
+    return d === values[arg] ? "today" : new Date(d + "T12:00").toLocaleDateString([], { weekday: "long" });
+  };
+  // The pollen forecast: a row a day with its index and level, then the plants behind it (once,
+  // when the days agree). {{=air.pollen_forecast|pollen_rows}}
+  HTML_FORMATS.pollen_rows = function (v, arg, values, name, now) {
+    var f = function (k) { return values[name + "." + k]; };
+    if (!isNum(f("days.count"))) return "";
+    var local = function (n) {
+      var d = new Date(now + n * 86400000);
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    };
+    var when = function (d) {
+      return d === local(0) ? "today" : d === local(1) ? "tomorrow"
+        : new Date(d + "T12:00").toLocaleDateString([], { weekday: "long" });
+    };
+    var failed = has(values["air.errors.pollen"]) ? HTML_FORMATS.issued(f("updated"), "air.errors.pollen", values, name, now) : "";
+    var days = [];
+    for (var i = 0; i < f("days.count"); i++) if (f("days." + i + ".day") >= local(0)) days.push("days." + i);
+    var plants = function (d) {
+      var out = [];
+      for (var j = 0; j < (f(d + ".types.count") || 0); j++) {
+        var lv = f(d + ".types." + j + ".level.name");
+        out.push(esc(f(d + ".types." + j + ".name")) + (has(lv) && f("scale") === 5 ? " " + esc(String(lv).toLowerCase()) : ""));
+      }
+      return out.join(", ");
+    };
+    var level = function (d) {
+      if (!isNum(f(d + ".index"))) return MISSING;
+      var lv = f(d + ".level.name");
+      return '<span style="color:' + esc(f(d + ".level.colour") || "inherit") + '">●</span> ' +
+        Math.round(f(d + ".index") * 10) / 10 + " of " + f("scale") + (has(lv) ? ' <span class="ts">' + esc(lv) + "</span>" : "");
+    };
+    var row = function (label, value) {
+      return value.indexOf(MISSING) >= 0 ? "" : '<div class="row"><span>' + label + "</span><span>" + value + "</span></div>";
+    };
+    var same = days.every(function (d) { return plants(d) === plants(days[0]); }), out = "";
+    days.forEach(function (d, i) { out += row("🌼 Pollen " + when(f(d + ".day")), level(d) + (i === 0 ? failed : "")); });
+    days.forEach(function (d, i) {
+      if (!plants(d) || (i !== 0 && same)) return;
+      var w = when(f(d + ".day"));
+      out += row(same ? "🌿 Pollen from" : "🌿 " + w.charAt(0).toUpperCase() + w.slice(1) + " from", plants(d));
     });
     return out;
   };

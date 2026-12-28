@@ -925,6 +925,7 @@ function drawCurrent() {
   // Records and quakes show °F and miles too: if they came before the station's units,
   // they redraw now (a pane whose key didn't change keeps what it shows).
   drawClimate();
+  if (window.ACURITE_AIR) drawAir();
   if (window.ACURITE_QUAKES) drawQuakes();
 }
 
@@ -1085,7 +1086,8 @@ function airCard(a) {
 
 function drawAir() {
   const a = window.ACURITE_AIR;
-  pane('p-air', JSON.stringify(a || null), airCard(a));
+  pane('p-air', [JSON.stringify(a || null), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+       drawUnit('pane_air') ?? airCard(a));
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────────
