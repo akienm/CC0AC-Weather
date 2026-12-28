@@ -417,6 +417,90 @@ class QuakesPane(unittest.TestCase):
         self.assertNotIn("more likely felt", html)
 
 
+
+class TopOfThePage(unittest.TestCase):
+    """Above the panes: when the station last heard, its system advisories, its own alerts, and
+    the weather service's, drawn as weather.html's renderWarnings, renderStationAlerts and
+    renderAlerts draw them."""
+
+    NOW = 1798489200000     # 2026-12-28T20:20:00Z
+    T = 1798489200
+
+    def draw(self, root, current=None, extra=None, **docs):
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], **docs)
+        if current:
+            doc = json.loads((folder / "current.json").read_text())
+            doc.update(current)
+            (folder / "current.json").write_text(json.dumps(doc))
+        values = names.gather(folder)
+        values.update(extra or {})
+        mp = display.load()
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": root,
+                             "surface": "dashboard", "values": values, "now": self.NOW})
+        self.assertEqual(out["errors"], [])
+        return out["html"]
+
+    def test_system_advisories_fold_into_one_line(self):
+        self.assertEqual(self.draw("top_system_advisories", {"advisories": []}), "")
+        one = self.draw("top_system_advisories", {"advisories": [{"what": "Porch battery low", "short": "Battery & co",
+                                                                  "fix": "", "since": self.T - 600}]})
+        self.assertTrue(one.startswith('<details class="warning"><summary>🛠️ System advisory: Battery &amp; co</summary>'), one)
+        self.assertRegex(one, r'<div class="item">Porch battery low <span class="when">since \S+ PM</span></div></details>$')
+        two = self.draw("top_system_advisories", {"advisories": [{"what": "Disk <sda>", "short": "Disk", "fix": "Replace it"},
+                                                                  {"what": "Backup", "short": "Backup", "fix": ""}]},
+                        extra={"page.open": True})
+        self.assertTrue(two.startswith('<details class="warning" open><summary>🛠️ System advisories (Disk, Backup)</summary>'), two)
+        self.assertIn('<div class="item">Disk &lt;sda&gt;<div class="fix">👉 Replace it</div></div>', two)
+
+    def test_the_stations_own_alerts_less_the_cancelled(self):
+        alerts = {"alerts": [{"id": "x1", "kind": "lightning", "since": self.T - 120, "title": "lightning nearby",
+                              "message": "Strike <3 mi>"},
+                             {"id": "x2", "kind": "freeze", "title": "pipes", "message": "Cold"},
+                             {"kind": "other", "title": "no id", "message": "m"}]}
+        html = self.draw("top_station_alerts", alerts=alerts)
+        self.assertEqual(html.count('<div class="alert'), 3)
+        self.assertTrue(html.startswith('<div class="alert severe"><button class="cancel" title="Cancel this alert" '
+                                        'aria-label="Cancel this alert" data-id="x1">✕</button><span class="when" title="'), html)
+        self.assertIn("<b>🔔 Lightning nearby</b><div class=\"text\">Strike &lt;3 mi&gt;</div>", html)
+        self.assertIn('<div class="alert"><b>🔔 No id</b>', html)
+        html = self.draw("top_station_alerts", alerts=alerts, extra={"page.cancelled": ["x1", "x2"]})
+        self.assertEqual(html.count('<div class="alert'), 1)
+        self.assertNotIn("Lightning", html)
+
+    def test_weather_alerts_one_opens_to_its_text(self):
+        self.assertEqual(self.draw("top_weather_alerts", forecast={"alerts": []}), "")
+        fc = {"alerts": [{"event": "Winter Storm Warning", "severity": "Severe", "onset": "2026-12-27T22:00:00-07:00",
+                          "ends": None, "headline": "Snow & ice", "description": "Lots", "instruction": None}]}
+        html = self.draw("top_weather_alerts", forecast=fc)
+        self.assertTrue(html.startswith('<details class="alert severe"><summary>⚠️ Winter Storm Warning · from '), html)
+        self.assertTrue(html.endswith('<div class="text">Snow &amp; ice\n\nLots</div></details>'), html)
+
+    def test_weather_alerts_fold_worst_first(self):
+        fc = {"alerts": [
+            {"event": "Wind Advisory", "severity": "Moderate", "onset": "2026-12-28T10:00:00-07:00", "ends": "2026-12-29T05:00:00-07:00",
+             "headline": "w1"},
+            {"event": "Cold Weather Advisory", "severity": "Severe", "onset": "2026-12-29T22:00:00-07:00",
+             "ends": "2026-12-30T09:00:00-07:00", "headline": "c"},
+            {"event": "Wind Advisory", "severity": "Moderate", "onset": "2026-12-30T10:00:00-07:00", "ends": "2026-12-30T18:00:00-07:00",
+             "headline": "w2"}]}
+        html = self.draw("top_weather_alerts", forecast=fc, extra={"page.open": True})
+        self.assertRegex(html, r'^<details class="alert group severe" open><summary>⚠️ Weather advisories '
+                               r'\(Cold Weather, Wind ×2\) · until .+</summary><details class="alert severe">')
+        self.assertLess(html.index(">c</div>"), html.index(">w1</div>"))
+        self.assertLess(html.index(">w1</div>"), html.index(">w2</div>"))
+        # Kinds that differ are "Weather alerts"; a group with an open end runs "from" its first start.
+        fc = {"alerts": [{"event": "Flood Watch", "severity": "Moderate", "ends": "2026-12-29T05:00:00-07:00"},
+                         {"event": "Red Flag Warning", "severity": "Moderate", "onset": "2026-12-27T05:00:00-07:00"}]}
+        html = self.draw("top_weather_alerts", forecast=fc)
+        self.assertTrue(html.startswith('<details class="alert group"><summary>⚠️ Weather alerts (Flood Watch, Red Flag Warning) · from '), html)
+
+    def test_the_updated_line(self):
+        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"station.stale_minutes": 10})
+        self.assertTrue(html.startswith('<span class="ts" data-age="2026-12-28T20:17:38Z" data-prefix="updated "\n    '
+                                        'data-stale="10">updated 2 min ago</span> · '), html)
+
+
 if __name__ == "__main__":
     unittest.main()
 

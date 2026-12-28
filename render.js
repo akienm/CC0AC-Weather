@@ -396,6 +396,99 @@
       '<div class="ts">' + esc(f(top, "place")) + " · likely felt here · from USGS</div></a>";
   };
 
+  // ── The top of the dashboard: advisories, the station's alerts, when it last heard ──
+  // When something began or ends, short: "3:42 PM" today, "Tue 3:42 PM" another day, with the
+  // date too past a week. A station time (seconds) or an NWS one (ISO text).
+  function when(t, sameDayAs, now) {
+    if (t === null || t === undefined || t === "") return "";
+    var d = new Date(typeof t === "number" ? t * 1000 : t);
+    if (isNaN(d)) return "";
+    var clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(":00", "");
+    var ref = sameDayAs ? new Date(typeof sameDayAs === "number" ? sameDayAs * 1000 : sameDayAs) : new Date(now);
+    if (d.toDateString() === ref.toDateString()) return clock;
+    if (Math.abs(d - now) > 6 * 86400000) return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + clock;
+    return d.toLocaleDateString([], { weekday: "short" }) + " " + clock;
+  }
+  // "Wed 12 AM – 8 AM": an NWS alert's span; the end leaves out its day when it is the start's.
+  function span(onset, ends, now) {
+    if (!ends) return onset ? "from " + when(onset, null, now) : "";
+    if (!onset || new Date(onset) <= new Date(now)) return "until " + when(ends, null, now);
+    return when(onset, null, now) + " – " + when(ends, onset, now);
+  }
+  function list(values, prefix, fields) {
+    var out = [];
+    for (var i = 0; i < (values[prefix + ".count"] || 0); i++) {
+      var o = {};
+      fields.forEach(function (f) { var v = values[prefix + "." + i + "." + f]; if (has(v)) o[f] = v; });
+      out.push(o);
+    }
+    return out;
+  }
+  // What needs looking after (upkeep.py), folded into one line that opens to each with what to
+  // do. (A station old enough to send only warnings sends no values, and its page draws them.)
+  // Open stays open: page.open.
+  HTML_FORMATS.system_advisories = function (v, arg, values, name, now) {
+    var items = list(values, "advisories", ["what", "short", "fix", "since"]);
+    if (!items.length) return "";
+    var title = items.length === 1 ? "System advisory: " + esc(items[0].short)
+      : "System advisories (" + items.map(function (a) { return esc(a.short); }).join(", ") + ")";
+    return '<details class="warning"' + (values["page.open"] ? " open" : "") + "><summary>🛠️ " + title + "</summary>" +
+      items.map(function (a) {
+        return '<div class="item">' + esc(a.what) + (a.since ? ' <span class="when">since ' + esc(when(a.since, null, now)) + "</span>" : "") +
+          (a.fix ? '<div class="fix">👉 ' + esc(a.fix) + "</div>" : "") + "</div>";
+      }).join("") + "</details>";
+  };
+  // The National Weather Service's alerts here: one opens to its text; two or more fold into one
+  // line naming them, "⚠️ Weather advisories (Wind, Cold Weather ×2)". The worst come first.
+  HTML_FORMATS.weather_alerts = function (v, arg, values, name, now) {
+    var severe = function (a) { return a.severity === "Extreme" || a.severity === "Severe"; };
+    var items = list(values, "forecast.alerts", ["event", "severity", "onset", "ends", "headline", "description", "instruction"]);
+    items = items.map(function (a, i) { return [a, i]; })
+      .sort(function (x, y) { return (severe(y[0]) - severe(x[0])) || (x[1] - y[1]); }).map(function (x) { return x[0]; });
+    var one = function (a) {
+      var s = span(a.onset, a.ends, now);
+      return '<details class="alert' + (severe(a) ? " severe" : "") + '"><summary>⚠️ ' + esc(a.event) + (s ? " · " + esc(s) : "") +
+        '</summary>\n      <div class="text">' + esc([a.headline, a.description, a.instruction].filter(Boolean).join("\n\n")) + "</div></details>";
+    };
+    if (items.length < 2) return items.map(one).join("");
+    var last = function (e) { return (e || "").split(" ").pop(); };
+    var same = items.every(function (a) { return last(a.event) === last(items[0].event); }) ? last(items[0].event) : "";
+    var names = [];
+    items.forEach(function (a) {
+      var nm = same ? a.event.slice(0, -same.length).trim() || a.event : a.event;
+      var seen = names.filter(function (n) { return n.name === nm; })[0];
+      if (seen) seen.n++; else names.push({ name: nm, n: 1 });
+    });
+    var plural = { advisory: "advisories", warning: "warnings", watch: "watches", statement: "statements" }[same.toLowerCase()];
+    var kind = plural ? "Weather " + plural : "Weather alerts";
+    var ms = function (x) { return x ? new Date(x).getTime() : NaN; };
+    var starts = items.map(function (a) { return ms(a.onset); }).filter(function (x) { return !isNaN(x); });
+    var ends = items.map(function (a) { return ms(a.ends); }).filter(function (x) { return !isNaN(x); });
+    var whole = span(starts.length ? new Date(Math.min.apply(null, starts)).toISOString() : null,
+                     ends.length === items.length ? new Date(Math.max.apply(null, ends)).toISOString() : null, now);
+    return '<details class="alert group' + (items.some(severe) ? " severe" : "") + '"' + (values["page.open"] ? " open" : "") + ">" +
+      "<summary>⚠️ " + kind + " (" + names.map(function (x) { return esc(x.name) + (x.n > 1 ? " ×" + x.n : ""); }).join(", ") + ")" +
+      (whole ? " · " + esc(whole) : "") + "</summary>" + items.map(one).join("") + "</details>";
+  };
+  // The station's own alerts aimed at the dashboard (alerts.json), less those this browser
+  // cancelled (page.cancelled, a list of ids).
+  HTML_FORMATS.station_alerts = function (v, arg, values, name, now) {
+    var gone = values["page.cancelled"] || [];
+    return list(values, "alerts.alerts", ["id", "kind", "since", "title", "message"]).filter(function (a) {
+      return gone.indexOf(a.id) < 0;
+    }).map(function (a) {
+      return '<div class="alert' + (a.kind === "lightning" || a.kind === "nws" ? " severe" : "") + '">' +
+        (a.id ? '<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="' + esc(a.id) + '">✕</button>' : "") +
+        (a.since ? '<span class="when" title="' + esc(new Date(a.since * 1000).toLocaleString()) + '">' + esc(when(a.since, null, now)) + "</span>" : "") +
+        "<b>🔔 " + esc(a.title.charAt(0).toUpperCase() + a.title.slice(1)) + "</b>" +
+        '<div class="text">' + esc(a.message) + "</div></div>";
+    }).join("");
+  };
+  // "updated 2 min ago · 12/28/2026, 1:17:38 PM" {{=station.written|updated_line}}
+  HTML_FORMATS.updated_line = function (iso, arg, values, name, now) {
+    return HTML_FORMATS.age(iso, "updated ", values, name, now) + " · " + new Date(iso).toLocaleString();
+  };
+
   // The hourly strip's 24 h / 48 h button, for the page's own showHours.
   HTML_FORMATS.hours_toggle = function (hours) {
     return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +

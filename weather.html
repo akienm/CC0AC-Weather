@@ -475,6 +475,8 @@ function renderWarnings(data) {
   const box = document.getElementById('warnings');
   const list = (data && data.advisories) || ((data && data.warnings) || []).map(w => ({ what: w, short: w, fix: '' }));
   const open = !!box.querySelector('details[open]');
+  const unit = drawUnit('top_system_advisories', {'page.open': open});
+  if (unit !== null) { box.innerHTML = unit; return; }
   if (!list.length) { box.innerHTML = ''; return; }
   const title = list.length === 1 ? `System advisory: ${esc(list[0].short)}`
     : `System advisories (${list.map(a => esc(a.short)).join(', ')})`;
@@ -494,10 +496,10 @@ const cancelled = () => { try { return JSON.parse(localStorage.getItem(CANCELLED
 function renderStationAlerts() {
   const gone = cancelled();
   const list = ((window.ACURITE_ALERTS && window.ACURITE_ALERTS.alerts) || []).filter(a => !gone.includes(a.id));
-  const key = JSON.stringify(list);
+  const key = JSON.stringify(list) + (window.CC0AC_VALUES || {})['station.written'];
   if (drawn.station === key) return;
   drawn.station = key;
-  document.getElementById('station-alerts').innerHTML = list.map(a =>
+  document.getElementById('station-alerts').innerHTML = drawUnit('top_station_alerts', {'page.cancelled': gone}) ?? list.map(a =>
     `<div class="alert${a.kind === 'lightning' || a.kind === 'nws' ? ' severe' : ''}">`
     + (a.id ? `<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="${esc(a.id)}">✕</button>` : '')
     + (a.since ? `<span class="when" title="${esc(new Date(a.since * 1000).toLocaleString())}">${esc(when(a.since))}</span>` : '')
@@ -523,6 +525,8 @@ const isSevere = a => a.severity === 'Extreme' || a.severity === 'Severe';
 function renderAlerts(fc) {
   const box = document.getElementById('alerts');
   const list = [...((fc && fc.alerts) || [])].sort((a, b) => isSevere(b) - isSevere(a));
+  const unit = drawUnit('top_weather_alerts', {'page.open': !!box.querySelector('details.group[open]')});
+  if (unit !== null) { box.innerHTML = unit; return; }
   const one = a => {
     const s = span(a.onset, a.ends);
     return `<details class="alert${isSevere(a) ? ' severe' : ''}"><summary>⚠️ ${esc(a.event)}${s ? ` · ${esc(s)}` : ''}</summary>
@@ -919,7 +923,7 @@ function drawCurrent() {
   pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
        drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
   const w = document.getElementById('written');
-  w.innerHTML = `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
+  w.innerHTML = drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
   document.getElementById('error').textContent = '';
   drawForecast();
   // Records and quakes show °F and miles too: if they came before the station's units,
@@ -927,6 +931,7 @@ function drawCurrent() {
   drawClimate();
   if (window.ACURITE_AIR) drawAir();
   if (window.ACURITE_QUAKES) drawQuakes();
+  renderStationAlerts();
 }
 
 function drawForecast() {
@@ -937,16 +942,17 @@ function drawForecast() {
   // Hours that have passed drop off the strip, so the first hour shown is in its key.
   const now = Date.now();
   const first = fc.hourly && fc.hourly.periods.find(h => new Date(h.start).getTime() + 3600000 > now);
-  pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key()].join('|'),
+  const vw = (window.CC0AC_VALUES || {})['station.written'];
+  pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key(), vw].join('|'),
        drawUnit('pane_hourly') ?? hourlyCard(fc, moonEmoji));
-  pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key()].join('|'),
+  pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key(), vw].join('|'),
        drawUnit('pane_daily') ?? dailyCard(fc, moonEmoji));
   // Sun & moon move slowly; a ten-minute bucket redraws it often enough.
-  if (data) pane('p-sky', [JSON.stringify(fc.observation), err.observation, Math.floor(now / 600000), Units.key(), data.sun_moon_icon].join('|'),
+  if (data) pane('p-sky', [JSON.stringify(fc.observation), err.observation, Math.floor(now / 600000), Units.key(), data.sun_moon_icon, vw].join('|'),
                  drawUnit('pane_sky') ?? skyCard(data.station, sk, data.sun_moon_icon));
-  const alerts = JSON.stringify(fc.alerts || []);
+  const alerts = JSON.stringify(fc.alerts || []) + vw;
   if (drawn.alerts !== alerts) { drawn.alerts = alerts; renderAlerts(fc); }
-  const warnings = JSON.stringify([(data && data.warnings) || [], (data && data.advisories) || []]);
+  const warnings = JSON.stringify([(data && data.warnings) || [], (data && data.advisories) || []]) + vw;
   if (drawn.warnings !== warnings) { drawn.warnings = warnings; renderWarnings(data); }
 }
 
@@ -1137,12 +1143,12 @@ function scheduleCurrent(seconds) {
 // 1.8: a pane drawn from the display map (display.js) and the station's named values
 // (values.js), by the one renderer (render.js); null where those aren't here, and the
 // page's own drawing stands in.
-function drawUnit(root) {
+function drawUnit(root, extra) {
   const map = window.CC0AC_DISPLAY, values = window.CC0AC_VALUES;
   if (!window.CC0AC || !map || !values || !(root in map.files || root in map.units)) return null;
   // The sun and the moon: render.js works them out from the station's place (sky.js).
   const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
-                            values: {...values, 'station.stale_minutes': STALE_MINUTES, 'page.hours': showHours}});
+                            values: {...values, 'station.stale_minutes': STALE_MINUTES, 'page.hours': showHours, ...extra}});
   for (const e of out.errors) console.error('[display]', root, e);
   return out.html;
 }
