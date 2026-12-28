@@ -829,13 +829,36 @@ right three times in four for the next 12 hours, and it is often less right
 than a real forecast. It appears once there are 3 hours of pressure readings,
 and south of the equator it reverses the wind and the seasons.
 
+### Choosing what the dashboard shows
+
+The setup page's **What the dashboard shows** lists the dashboard's panes:
+tick the ones to show and put them in order with the arrows. Your own sensors
+can come first, above the forecast. Warnings and advisories always stay at
+the top. Below that, tick the lines the **Outdoor temperature** chart draws:
+Dew point off, for example, leaves the temperature more room. A line left off
+still shows in the chart's legend, struck through; click its name there to
+see it until the page reloads. Any line on any chart can be hidden that way.
+
+In config.ini it is the `[layout]` section:
+
+```ini
+[layout]
+dashboard = rooms, outdoor, hourly, daily, sky, climate, air, quakes
+outdoor_chart = temp, low, high, feels_like, sensors
+```
+
+Unset, the dashboard and the chart show everything, in the usual order. This
+is the first step of a bigger plan, every surface (kiosk, widget, Kindle)
+laid out the same way: [SPEC.md](SPEC.md).
+
 ### Putting the dashboard in another page
 
 `weather.html?embed` is the dashboard without the button pane and the charts
 link, made to sit in an `<iframe>` on another page: a home page, a Home
 Assistant dashboard (its Webpage card), a family wiki. Add `&panes=` to show
-only some cards, from `outdoor`, `hourly`, `daily`, `sky`, `rooms` and
-`climate`:
+only some cards, in the order listed, from `outdoor`, `hourly`, `daily`, `sky`,
+`rooms`, `climate`, `air` and `quakes`. It overrides the station's own
+[dashboard layout](#choosing-what-the-dashboard-shows) for that one page:
 
 ```html
 <iframe src="http://THIS_BOX:12345/weather.html?embed&panes=outdoor,climate"
@@ -1860,6 +1883,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.7.39** · Dec 28, 2026
+- **Choose what the dashboard shows, and in what order:** the setup page's new
+  **What the dashboard shows** (`[layout] dashboard` in config.ini) puts your own
+  sensors above the forecast, for example, or leaves a pane off. From Daniel's
+  [#11](https://github.com/akienm/CC0AC-Weather/issues/11).
+- **The Outdoor temperature chart's lines:** tick which it draws (`[layout] outdoor_chart`);
+  Dew point off leaves the temperature more room. A line left off still shows in the legend,
+  struck through, and clicking its name there shows it until the page reloads. [#11](https://github.com/akienm/CC0AC-Weather/issues/11).
+- `?panes=` on the dashboard's address now also sets the order, and knows `air` and `quakes`.
+- [SPEC.md](SPEC.md): the plan this is the first step of, every surface (kiosk, widget,
+  Kindle, the Travel Kit) laid out from one map.
 
 **1.7.38** · Dec 28, 2026
 - **A sensor that hangs outside \***: tick **Outdoor** beside it on the setup page

@@ -69,6 +69,7 @@ from cc0ac.config import (
     apply_timezone,
     button_list,
     card_rows,
+    layout,
     database_path,
     load_config,
     page_title,
@@ -263,6 +264,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             "units": units.chosen(cfg),
             "outdoor_rows": card_rows(cfg, "outdoor_rows"),
             "sensor_rows": card_rows(cfg, "sensor_rows"),
+            "layout": layout(cfg),
             "sensor_cards": sensor_config.cards(cfg), "sun_moon_icon": sensor_config.sun_moon_icon(cfg)}
     db_path = database_path(cfg)
     recorder = Recorder(strike_limit(cfg), reception_window_s(cfg), receiver_names(cfg))

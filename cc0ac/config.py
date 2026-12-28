@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict
 
 from cc0ac import private, sensor_config, wizard
+from cc0ac.layout import LAYOUT, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
 

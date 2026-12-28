@@ -1132,6 +1132,7 @@ function drawCurrent() {
   const data = window.ACURITE_CURRENT;
   if (!data) return;
   showLowerPane(data.lower_buttons);
+  applyLayout(data.layout && data.layout.dashboard);
   if (data.version) document.getElementById('version').textContent = data.version;
   if (data.title) {
     document.getElementById('title').textContent = data.title;
@@ -1312,14 +1313,27 @@ function drawAir() {
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
-// weather.html?embed: for an iframe on another page. ?panes=outdoor,daily shows
-// only those panes (outdoor, hourly, daily, sky, rooms, climate, air).
+// weather.html?embed: for an iframe on another page.
 const QUERY = new URLSearchParams(location.search);
 if (QUERY.has('embed')) document.documentElement.classList.add('embed');
-if (QUERY.get('panes')) {
-  const keep = QUERY.get('panes').split(',').map(p => 'p-' + p.trim());
-  for (const p of document.querySelectorAll('#grid .pane')) if (!keep.includes(p.id)) p.style.display = 'none';
+
+// Which panes show, in what order: [layout] dashboard in config.ini (SPEC.md section 2),
+// or ?panes=outdoor,daily on this page's address, which wins (a kiosk or an embed of
+// its own). The panes: outdoor, hourly, daily, sky, rooms, climate, air, quakes. Listed
+// shows, in that order; the rest are hidden. A name not known here is skipped.
+let laidOut = null;
+function applyLayout(names) {
+  const want = QUERY.get('panes') ? QUERY.get('panes').split(',').map(p => p.trim().toLowerCase()) : names;
+  if (!want || !want.length || laidOut === want.join(',')) return;
+  laidOut = want.join(',');
+  const grid = document.getElementById('grid');
+  for (const p of grid.querySelectorAll(':scope > .pane')) p.style.display = 'none';
+  for (const n of want) {
+    const p = document.getElementById('p-' + n);
+    if (p && p.parentNode === grid) { grid.appendChild(p); p.style.display = ''; }
+  }
 }
+applyLayout(null);
 
 function loadScript(id, src, onload, onerror) {
   const old = document.getElementById(id);

@@ -62,6 +62,15 @@ write_path = ~/AcuRite
 ; 1 = 5678
 ; 2 = 1234
 
+[layout]
+; What the dashboard shows and in what order (the setup page sets it too). Listed
+; shows, in that order; left out is hidden. Unset is everything, in this order:
+;   outdoor, hourly, daily, sky, rooms, climate, air, quakes
+; dashboard = rooms, outdoor, hourly, daily, sky
+; The Outdoor temperature chart's lines; unset is all of them:
+;   temp, low, high, dew_point, feels_like, sensors (the ones marked outdoor = yes)
+; outdoor_chart = temp, low, high, feels_like, sensors
+
 [outdoor_rows]
 ; The order of the rows on the outdoor (Atlas, 5-in-1) card: number = row.
 ; Rows not listed follow in this usual order:

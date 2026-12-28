@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import place, sensor_config
+from cc0ac.layout import LAYOUT, layout
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -388,6 +389,9 @@ def apply_setup(text: str, answers: dict) -> str:
     buttons = answers.get("buttons")
     if buttons is not None:
         text = set_values(text, "buttons", button_values(text, buttons))
+    laid = answers.get("layout")
+    if laid is not None:
+        text = layout_values(text, laid)
     alerts = answers.get("alerts")
     if alerts is not None:
         kept: dict[str, str | None] = {k: _typed(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
@@ -403,6 +407,33 @@ def apply_setup(text: str, answers: dict) -> str:
         keep = {"enabled": "true" if on else "false"}
         text = set_values(text, "alerts", keep)
     return text
+
+
+def layout_values(text: str, laid: dict) -> str:
+    """[layout] (SPEC.md section 2) from the setup page: {"dashboard": [...], "outdoor_chart": [...]},
+    each the names shown, in order. A list that is the usual one is removed, not written,
+    so a station left as it came picks up any pane a later version adds."""
+    if not isinstance(laid, dict):
+        raise ValueError("layout should be an object")
+    values: dict[str, str | None] = {}
+    for key, names in LAYOUT.items():
+        if key not in laid:
+            continue
+        picked = laid[key]
+        if not isinstance(picked, list) or not all(isinstance(n, str) for n in picked):
+            raise ValueError(f"layout {key} should be a list of names")
+        picked = [n.strip().lower() for n in picked]
+        unknown = [n for n in picked if n not in names]
+        if unknown:
+            raise ValueError(f"layout {key}: no such name {unknown[0]!r} (one of {', '.join(names)})")
+        if not picked:
+            raise ValueError(f"layout {key}: show at least one")
+        if len(set(picked)) != len(picked):
+            raise ValueError(f"layout {key}: a name is listed twice")
+        values[key] = None if tuple(picked) == names else ", ".join(picked)
+    if not values or (all(v is None for v in values.values()) and not re.search(r"(?m)^\[layout\]", text)):
+        return text
+    return set_values(text, "layout", values)
 
 
 def button_values(text: str, buttons: list) -> dict[str, str | None]:
@@ -502,6 +533,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
         "sensor_outdoor": sorted(sensor_config.outdoor(cfg)),
+        "layout": layout(cfg),
         "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),

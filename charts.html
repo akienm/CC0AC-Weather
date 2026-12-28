@@ -516,17 +516,24 @@ function draw(d) {
 
   // Sensors marked outdoor = yes in config.ini (a Tower outside): their own lines, beside the station's (#11).
   const outside = d.outside || [], outsideColor = i => COLORS[(i + 3) % COLORS.length];
+  // [layout] outdoor_chart in config.ini (SPEC.md section 2): a line left out starts hidden,
+  // struck through in the legend; clicking its name there shows it until the page reloads.
+  const lines = (d.layout && d.layout.outdoor_chart) || ["temp", "low", "high", "dew_point", "feels_like", "sensors"];
+  const on = name => ({ show: lines.includes(name) });
   const temps = [o.temp_f, o.temp_min, o.temp_max, o.dew_point_f, o.feels_like_f, ...outside.map(r => r.temp_f)]
     .map(v => as("temperature", v));
+  const shownTemps = temps.filter((v, i) => lines.includes(["temp", "low", "high", "dew_point", "feels_like"][i] || "sensors"));
   plot(`Outdoor temperature ${deg}`, ...withHeld({
     axes: axes(deg),
-    series: [{}, line("Temp", COLORS[0]), line("Low", C.band, { width: 1 }), line("High", C.band, { width: 1 }),
-             line("Dew point", COLORS[2]), line("Feels like", COLORS[1], { dash: [4, 4] }),
-             ...outside.map((r, i) => line(r.name, outsideColor(i)))],
-    bands: [{ series: [3, 2], fill: C["band-fill"] }],
+    series: [{}, line("Temp", COLORS[0], on("temp")), line("Low", C.band, { width: 1, ...on("low") }),
+             line("High", C.band, { width: 1, ...on("high") }),
+             line("Dew point", COLORS[2], on("dew_point")), line("Feels like", COLORS[1], { dash: [4, 4], ...on("feels_like") }),
+             ...outside.map((r, i) => line(r.name, outsideColor(i), on("sensors")))],
+    bands: lines.includes("low") && lines.includes("high") ? [{ series: [3, 2], fill: C["band-fill"] }] : [],
     scales: { x: { time: true } },
-  }, [t, ...temps], [["Temp", as("temperature", h.temp_f), COLORS[0], temps],
-                    ...outside.map((r, i) => [r.name, as("temperature", (r.held || {}).temp_f), outsideColor(i), temps])]))
+  }, [t, ...temps], [...(lines.includes("temp") ? [["Temp", as("temperature", h.temp_f), COLORS[0], shownTemps]] : []),
+                    ...(lines.includes("sensors") ? outside.map((r, i) =>
+                      [r.name, as("temperature", (r.held || {}).temp_f), outsideColor(i), shownTemps]) : [])]))
     .dataset.chart = "outdoor";
 
   const winds = [as("wind", o.wind_mph), as("wind", o.wind_gust_mph)];

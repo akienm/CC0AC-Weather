@@ -55,7 +55,7 @@ for sensors. The map adds the element and surface halves.
 - **A name the map doesn't know is skipped and logged,** never an error page: a layout
   written for a newer station still shows on an older one.
 
-## 2. Step 1: the dashboard's order and the charts' lines (1.7.39)
+## 2. Step 1: the dashboard's order and the charts' lines (built in 1.7.39)
 
 Daniel's two asks, and the first, simplest form of the map.
 

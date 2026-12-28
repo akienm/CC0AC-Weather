@@ -21,12 +21,14 @@ from typing import Any
 from cc0ac import alert_rules, alerts, chart_cache, diagnostics, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
     CONFIG_MAX_BYTES,
+    LAYOUT,
     DEFAULT_TITLE,
     ROOT,
     Query,
     SensorNames,
     check_config,
     database_path,
+    layout,
     load_config,
     page_title,
     restart_soon,
@@ -111,6 +113,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
     page_dir = ROOT
     # The charts read the [units] choice from /history.json.
     shown_in = units.chosen(cfg) if cfg is not None else units.SYSTEMS["us"]
+    # ...and the [layout] choice of lines (SPEC.md section 2).
+    laid_out = layout(cfg) if cfg is not None else {k: list(v) for k, v in LAYOUT.items()}
 
     def read_data(name: str) -> dict | None:
         try:
@@ -590,7 +594,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self.send_error(404, "No database yet")
                 return
             try:
-                data = {"title": title, "units": shown_in, **answer(db_path, sensors or {}, q)}
+                data = {"title": title, "units": shown_in, "layout": laid_out, **answer(db_path, sensors or {}, q)}
             except ValueError as e:
                 self.send_error(400, str(e))
                 return
