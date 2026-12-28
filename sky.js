@@ -10,6 +10,9 @@
   // keeps (station.zone, names.py); with none, this runtime's own zone stands in.
   let OFFSETS = null;           // [[from ms, minutes east of UTC], ...], oldest first
   function zone(list) { OFFSETS = Array.isArray(list) && list.length ? list : null; }
+  // 12- or 24-hour times: [units] clock, sent as station.units.clock.
+  let H24 = false;
+  function hours24(on) { H24 = !!on; }
   function offset(ms) {
     if (!OFFSETS) return -new Date(ms).getTimezoneOffset();
     let m = OFFSETS[0][1];
@@ -33,7 +36,7 @@
   const twelve = h => (h % 12 || 12);
   const half = h => h < 12 ? 'AM' : 'PM';
   const TIME = {
-    zone, offset, at,
+    zone, hours24, offset, at,
     wall: t => wall(ms(t)),
     // 2026-12-28
     day: t => { const w = wall(ms(t)); return w.getUTCFullYear() + '-' + pad(w.getUTCMonth() + 1) + '-' + pad(w.getUTCDate()); },
@@ -46,10 +49,14 @@
     },
     year: t => wall(ms(t)).getUTCFullYear(),
     hours: t => wall(ms(t)).getUTCHours(),
-    // 8 PM
-    hour: t => { const h = wall(ms(t)).getUTCHours(); return twelve(h) + ' ' + half(h); },
-    // 1:07 PM
-    clock: t => { const w = wall(ms(t)); return twelve(w.getUTCHours()) + ':' + pad(w.getUTCMinutes()) + ' ' + half(w.getUTCHours()); },
+    // 8 PM, or 20:00
+    hour: t => { const h = wall(ms(t)).getUTCHours(); return H24 ? pad(h) + ':00' : twelve(h) + ' ' + half(h); },
+    // 1:07 PM, or 13:07; brief: 1 PM for 1:00 PM (a 24-hour time keeps its :00)
+    clock: (t, brief) => {
+      const w = wall(ms(t)), h = w.getUTCHours(), m = w.getUTCMinutes();
+      if (H24) return pad(h) + ':' + pad(m);
+      return twelve(h) + (brief && !m ? '' : ':' + pad(m)) + ' ' + half(h);
+    },
     // Mon, or Monday; a YYYY-MM-DD day reads as itself.
     weekday: (t, long) => { const n = DAYS[asWall(t).getUTCDay()]; return long ? n : n.slice(0, 3); },
     // Dec 28, or Dec 28, 2026
@@ -58,7 +65,7 @@
     full: t => {
       const w = wall(ms(t)), h = w.getUTCHours();
       return (w.getUTCMonth() + 1) + '/' + w.getUTCDate() + '/' + w.getUTCFullYear() + ', ' +
-        twelve(h) + ':' + pad(w.getUTCMinutes()) + ':' + pad(w.getUTCSeconds()) + ' ' + half(h);
+        (H24 ? pad(h) : twelve(h)) + ':' + pad(w.getUTCMinutes()) + ':' + pad(w.getUTCSeconds()) + (H24 ? '' : ' ' + half(h));
     },
     // 11/6/26, 7:45 AM
     short: t => {

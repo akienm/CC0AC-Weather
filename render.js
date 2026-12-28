@@ -399,7 +399,7 @@
     if (t === null || t === undefined || t === "") return "";
     var d = new Date(typeof t === "number" ? t * 1000 : t);
     if (isNaN(d)) return "";
-    var clock = T().clock(d).replace(":00", "");
+    var clock = T().clock(d, true);
     var ref = sameDayAs ? new Date(typeof sameDayAs === "number" ? sameDayAs * 1000 : sameDayAs) : new Date(now);
     if (T().day(d) === T().day(ref)) return clock;
     if (Math.abs(d - now) > 6 * 86400000) return T().monthDay(d) + " " + clock;
@@ -754,7 +754,7 @@
     var offsets = [];
     for (var z = 0; z < (values["station.zone.count"] || 0); z++)
       offsets.push([values["station.zone." + z + ".from"], values["station.zone." + z + ".offset"]]);
-    if (T()) T().zone(offsets);
+    if (T()) { T().zone(offsets); T().hours24(values["station.units.clock"] === "24"); }
     // The sun and the moon at the station, worked out here (sky.js) unless the values carry them.
     if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["station.latitude"]) && isNum(values["station.longitude"]))
       values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["station.latitude"],

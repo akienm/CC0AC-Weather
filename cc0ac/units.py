@@ -30,10 +30,12 @@ KINDS: dict[str, dict[str, tuple[float, float, str, int]]] = {
     "distance": {"mi": (1, 0, " mi", 0), "km": (1.609344, 0, " km", 0)},
 }
 SYSTEMS: dict[str, dict[str, str]] = {
-    "us": {"temperature": "f", "wind": "mph", "pressure": "inhg", "rain": "in", "distance": "mi"},
-    "metric": {"temperature": "c", "wind": "kmh", "pressure": "hpa", "rain": "mm", "distance": "km"},
-    "uk": {"temperature": "c", "wind": "mph", "pressure": "hpa", "rain": "mm", "distance": "mi"},
+    "us": {"temperature": "f", "wind": "mph", "pressure": "inhg", "rain": "in", "distance": "mi", "clock": "12"},
+    "metric": {"temperature": "c", "wind": "kmh", "pressure": "hpa", "rain": "mm", "distance": "km", "clock": "24"},
+    "uk": {"temperature": "c", "wind": "mph", "pressure": "hpa", "rain": "mm", "distance": "mi", "clock": "24"},
 }
+# Not a unit, but chosen beside them: how the pages write the time of day.
+CLOCKS = ("12", "24")
 
 
 def chosen(cfg: configparser.ConfigParser) -> dict[str, str]:
@@ -49,6 +51,11 @@ def chosen(cfg: configparser.ConfigParser) -> dict[str, str]:
             log.warning("[units] %s = %s isn't one of %s; left as %s", kind, want, ", ".join(choices), out[kind])
         elif want:
             out[kind] = want
+    want = cfg.get("units", "clock", fallback="").strip().lower().removesuffix("h")
+    if want and want not in CLOCKS:
+        log.warning("[units] clock = %s isn't 12 or 24; left as %s", want, out["clock"])
+    elif want:
+        out["clock"] = want
     return out
 
 

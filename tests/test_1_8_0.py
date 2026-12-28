@@ -1072,3 +1072,33 @@ class StationClock(unittest.TestCase):
                              "surface": "dashboard", "values": values, "now": self.NOW})
         self.assertEqual(out["errors"], [])
         self.assertIn("12/29/2026, 7:17:38 AM", out["html"])
+
+    def test_a_24_hour_clock(self):
+        denver = self.zone("America/Denver")
+        self.assertEqual(self.js(denver, f"""(CC0AC_TIME.hours24(true), [CC0AC_TIME.hour({self.NOW}), CC0AC_TIME.clock({self.NOW}),
+            CC0AC_TIME.clock(Date.UTC(2026,11,28,20,0), true), CC0AC_TIME.hour(Date.UTC(2026,11,29,7)),
+            CC0AC_TIME.full({self.NOW}), CC0AC_TIME.short({self.NOW})])"""),
+            ["13:00", "13:20", "13:00", "00:00", "12/28/2026, 13:20:00", "12/28/26, 13:20"])
+        self.assertEqual(self.js(denver, "[CC0AC_TIME.clock(Date.UTC(2026,11,28,20,0), true), CC0AC_TIME.clock(Date.UTC(2026,11,28,20,0))]"),
+                         ["1 PM", "1:00 PM"])
+
+    def test_the_setting(self):
+        import configparser
+        from cc0ac import units as u
+        def clock(text):
+            cfg = configparser.ConfigParser(); cfg.read_string("[units]\n" + text)
+            return u.chosen(cfg)["clock"]
+        self.assertEqual([clock(""), clock("system = metric"), clock("system = uk"), clock("clock = 24"),
+                          clock("clock = 24h"), clock("system = metric\nclock = 12"), clock("clock = 25")],
+                         ["12", "24", "24", "24", "24", "12", "12"])
+
+    def test_a_page_on_a_24_hour_clock(self):
+        self.zone("America/Denver")
+        folder = station(Path(tempfile.mkdtemp()), [ATLAS])
+        doc = json.loads((folder / "current.json").read_text())
+        doc.update(written="2026-12-28T20:17:38Z", units={"temperature": "f", "clock": "24"})
+        (folder / "current.json").write_text(json.dumps(doc))
+        mp = display.load()
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
+                             "surface": "dashboard", "values": names.gather(folder), "now": self.NOW})
+        self.assertIn("12/28/2026, 13:17:38<", out["html"] + "<")

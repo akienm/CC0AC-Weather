@@ -97,6 +97,7 @@ icon = moon
 ;   pressure = inhg | hpa | mmhg
 ;   rain = in | mm
 ;   distance = mi | km      (heights follow it: feet or metres)
+;   clock = 12 | 24         (times of day: 1:20 PM or 13:20; us 12, metric and uk 24)
 ; Settings that name their unit (frost_f, lightning_mi under alerts) stay in it.
 system = us
 
