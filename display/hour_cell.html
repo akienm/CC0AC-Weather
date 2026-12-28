@@ -1,0 +1,7 @@
+<div class="hour" title="{{=.sky}}">
+      <div class="ts">{{if .# = 1}}{{=.start|hour}}{{else}}{{=.start|hour_label}}{{end}}</div>
+      <div class="e">{{=.sky|sky_emoji}}</div>
+      <div class="t">{{if .temp_f}}{{=.temp_f|number:temperature:0}}{{else}}—{{end}}°</div>
+      <div>{{if .pop > 9}}<span class="pop">💧{{=.pop}}%</span>{{else}}&nbsp;{{end}}</div>
+      <div class="ts">{{if .wind_mph}}{{=.wind_from|arrow_from}} {{=.wind_mph|number:wind}}{{end}}</div>
+    </div>

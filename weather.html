@@ -1168,7 +1168,7 @@ function drawForecast() {
   const now = Date.now();
   const first = fc.hourly && fc.hourly.periods.find(h => new Date(h.start).getTime() + 3600000 > now);
   pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key()].join('|'),
-       hourlyCard(fc, moonEmoji));
+       drawUnit('pane_hourly') ?? hourlyCard(fc, moonEmoji));
   pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key()].join('|'),
        dailyCard(fc, moonEmoji));
   // Sun & moon move slowly; a ten-minute bucket redraws it often enough.
@@ -1372,7 +1372,7 @@ function drawUnit(root) {
   const sk = sky((window.ACURITE_CURRENT || {}).station);
   const here = sk ? {'sky.sun_up': sk.up, 'sky.moon.emoji': sk.moon.emoji} : {};
   const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
-                            values: {...values, ...here, 'station.stale_minutes': STALE_MINUTES}});
+                            values: {...values, ...here, 'station.stale_minutes': STALE_MINUTES, 'page.hours': showHours}});
   for (const e of out.errors) console.error('[display]', root, e);
   return out.html;
 }

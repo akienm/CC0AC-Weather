@@ -347,3 +347,78 @@ class OutdoorPane(unittest.TestCase):
         self.assertEqual(html.count("📏 New snow"), 1)
         self.assertEqual(html.count("Measured something?"), 1)
         self.assertLess(html.index("📏 New snow"), html.index(">Back</a>"))
+
+
+class HourlyPane(unittest.TestCase):
+    """The shipped hourly strip, rendered by qjs: the markup weather.html's hourlyCard draws
+    (screenshots compared pixel for pixel, day and night, 24 h and 48 h: the step-3 commit)."""
+
+    NOW = 1798489200000   # 2026-12-28T20:20:00Z, 1:20 PM at -07:00
+
+    @classmethod
+    def draw(cls, hours=24, error=None, now=None):
+        folder = Path(tempfile.mkdtemp())
+        periods = []
+        for i in range(48):   # from 11 AM local: 11 AM and noon have passed, 1 PM is under way
+            start = 1798480800 + i * 3600
+            periods.append({"start": __import__("datetime").datetime.fromtimestamp(start, __import__("datetime").timezone.utc)
+                            .isoformat().replace("+00:00", "Z"),
+                            "day": i < 7, "temp_f": 50 - i * 0.6, "sky": ["Sunny", "Chance Rain Showers then Snow", "Clear"][i % 3],
+                            "pop": [0, 45, None][i % 3], "wind_mph": [12, None, 0][i % 3], "wind_from": "SE"})
+        fc = {"hourly": {"updated": "2026-12-28T18:00:00Z", "periods": periods}, "errors": {}}
+        if error:
+            fc["errors"]["forecast"] = error
+        station(folder, [ATLAS], forecast=fc)
+        values = names.gather(folder)
+        values.update({"sky.moon.emoji": "🌖", "page.hours": hours})
+        mp = display.load()
+        return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_hourly",
+                              "surface": "dashboard", "values": values, "now": now or cls.NOW})
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = cls.draw()
+        cls.html = cls.out["html"]
+
+    def test_no_errors_and_the_hours_still_to_come(self):
+        self.assertEqual(self.out["errors"], [])
+        self.assertEqual(self.html.count('<div class="hour"'), 24)
+        self.assertEqual(self.draw(hours=48)["html"].count('<div class="hour"'), 46)   # 2 have passed
+
+    def test_the_button_says_what_it_switches_to(self):
+        self.assertIn('onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">48 h</button>', self.html)
+        self.assertIn(">24 h</button>", self.draw(hours=48)["html"])
+
+    def test_a_cell(self):
+        first = self.html[self.html.index('<div class="hour"'):]
+        first = first[:first.index("</div>\n    </div>") + 6]
+        self.assertIn('title="Clear"', first)          # the hour under way (1 PM) is first
+        self.assertIn('<div class="e">☀️</div>', first)   # clear by day: the sun
+        self.assertIn('<div class="t">49°</div>', first)
+        self.assertIn("<div>&nbsp;</div>", first)        # no chance given: no drop
+        self.assertIn('rotate(135deg)">↓</span> 0</div>', first)   # calm is a wind
+
+    def test_rain_night_and_a_missing_wind(self):
+        self.assertIn('<span class="pop">💧45%</span>', self.html)
+        self.assertIn('<div class="e">🌖</div>', self.html)      # clear at night: the moon
+        self.assertIn('<div class="e">🌦️</div>', self.html)      # a chance of rain by day
+        self.assertIn('<div class="ts"></div>', self.html)       # no wind given
+        self.assertIn('rotate(135deg)">↓</span> 12</div>', self.html)
+        self.assertIn("<div>&nbsp;</div>", self.html)    # 0%: no drop either
+
+    def test_midnight_is_the_new_days_name_but_never_first(self):
+        self.assertEqual(self.html.count('<span class="day">'), 1)
+        # At 12:20 AM the strip starts at midnight: that one is written as an hour.
+        import time
+        midnight = next(s for s in range(1798480800, 1798480800 + 48 * 3600, 3600)
+                        if time.localtime(s).tm_hour == 0)
+        html = self.draw(hours=48, now=(midnight + 1200) * 1000)["html"]
+        first = html[html.index('<div class="hour"'):]
+        self.assertNotIn('class="day"', first[:first.index("</div>")])
+        self.assertEqual(html.count('<span class="day">'), 1)   # the next midnight, 24 h on
+
+    def test_a_failed_fetch_is_said(self):
+        html = self.draw(error='timed out "x"')["html"]
+        self.assertIn('<span class="stale" title="timed out &quot;x&quot;"><span class="stale" data-age="2026-12-28T18:00:00Z"', html)
+        self.assertIn("· last fetch failed</span>", html)
+        self.assertIn('data-stale="Infinity">issued 2 h ago</span>', self.html)

@@ -107,8 +107,9 @@
       var c = converted(arg || "rain", v, values);
       return String(Number(c.n.toFixed(c.places))) + c.label;
     },
-    number: function (v, arg, values) {               // number:temperature, the number only
-      return measure(arg || "temperature", { bare: true })(v, "", values);
+    number: function (v, arg, values) {               // number:temperature, the number only;
+      var a = String(arg || "temperature").split(":");  // number:temperature:0, to the degree
+      return measure(a[0], { bare: true })(v, a.length > 1 ? a[1] : "", values);
     }
   };
 
@@ -124,6 +125,54 @@
     return mins < 1 ? "just now" : mins < 60 ? Math.round(mins) + " min ago"
       : mins < 1440 ? Math.round(mins / 60) + " h ago" : Math.round(mins / 1440) + " d ago";
   }
+  // ── The forecast (forecast.json, from the National Weather Service) ──
+  // The short forecast → one emoji; the first matching rule wins, "X then Y" read by its
+  // first half. {{=.sky|sky_emoji}}: day or night from the item's own .day.
+  function skyEmoji(text, day, moonEmoji) {
+    var t = String(text || "").split(" then ")[0].toLowerCase();
+    if (/thunder/.test(t)) return "⛈️";
+    if (/snow|flurr|blizzard|sleet|freezing|ice/.test(t)) return "🌨️";
+    if (/rain|shower|drizzle/.test(t)) return /chance/.test(t) && day ? "🌦️" : "🌧️";
+    if (/fog|haze|smoke|dust/.test(t)) return "🌫️";
+    if (/overcast|^cloudy|mostly cloudy/.test(t)) return day && /mostly/.test(t) ? "🌥️" : "☁️";
+    if (/partly/.test(t)) return day ? "⛅" : "☁️";
+    if (/mostly (sunny|clear)/.test(t)) return day ? "🌤️" : (moonEmoji || "🌙");
+    if (/sunny|clear|fair/.test(t)) return day ? "☀️" : (moonEmoji || "🌙");
+    if (/wind|breezy|blustery/.test(t)) return "💨";
+    return day ? "🌤️" : "☁️";
+  }
+  var CARDINALS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  FORMATS.sky_emoji = function (text, arg, values, name) {
+    return skyEmoji(text, name ? values[name.replace(/sky$/, "day")] : false, values["sky.moon.emoji"]);
+  };
+  // "8 PM", in the viewer's way of writing hours.
+  FORMATS.hour = function (iso) { return new Date(iso).toLocaleTimeString([], { hour: "numeric" }); };
+  // An hour's label in a strip: midnight is the new day's name.
+  HTML_FORMATS.hour_label = function (iso) {
+    if (!has(iso)) return "";
+    var d = new Date(iso);
+    return d.getHours() === 0 ? '<span class="day">' + esc(d.toLocaleDateString([], { weekday: "short" })) + "</span>"
+      : esc(FORMATS.hour(iso));
+  };
+  // A wind's direction ("SE") as an arrow pointing the way it blows.
+  HTML_FORMATS.arrow_from = function (from) {
+    return has(from) ? '<span class="arrow" style="transform: rotate(' + CARDINALS.indexOf(String(from)) * 22.5 + 'deg)">↓</span>' : "";
+  };
+  // "issued 2 h ago", and "· last fetch failed" when the last fetch of that part failed.
+  HTML_FORMATS.issued = function (iso, part, values, name, now) {
+    var err = values["forecast.errors." + part];
+    if (!has(iso) && !has(err)) return "";
+    var issued = has(iso) ? '<span class="' + (has(err) && (now - new Date(iso).getTime()) / 60000 > 0 ? "stale" : "ts") +
+      '" data-age="' + esc(iso) + '" data-prefix="issued "\n    data-stale="' + (has(err) ? 0 : "Infinity") + '">issued ' +
+      ago((now - new Date(iso).getTime()) / 60000) + "</span>" : "";
+    return has(err) ? '<span class="stale" title="' + esc(err) + '">' + issued + " · last fetch failed</span>" : issued;
+  };
+  // The hourly strip's 24 h / 48 h button, for the page's own showHours.
+  HTML_FORMATS.hours_toggle = function (hours) {
+    return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +
+      (hours === 48 ? "24 h" : "48 h") + "</button>";
+  };
+
   HTML_FORMATS.age = function (iso, prefix, values, name, now) {
     if (!has(iso)) return "";
     var stale = isNum(values["station.stale_minutes"]) ? values["station.stale_minutes"] : 10;
@@ -407,7 +456,8 @@
         var word = words[i++] || "";
         // @value: the name the unit's `value` setting gives, read the same way as any other.
         if (word === "@value") word = ctx.unit && ctx.unit.value ? ctx.unit.value : "";
-        var name = word ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
+        var name = word && word !== ".#" ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
+        if (word === ".#") v = ctx.index === undefined ? undefined : ctx.index + 1;
         if (name !== null) used[name] = true;
         if (/^(=|!=|>|<)$/.test(words[i] || "")) {
           var op = words[i++], want = words[i++] || "";
@@ -447,17 +497,34 @@
         var words = token.split(/\s+/);
         var word = words[0];
         if (word === "include" && words.length === 2) return draw(words[1], ctx);
-        if (word === "repeat" && words.length === 3) {
+        if (word === "repeat" && words.length >= 3) {
           var list = full(words[1], ctx);
           if (list === null) return fail(words[1] + " is only for inside a repeat");
           var count = lookup(list + ".count");
           used[list + ".count"] = true;
-          var out = "";
-          for (var i = 0; i < (isNum(count) ? count : 0); i++) {
+          // upcoming=start+3600: leave out the items whose start is more than 3600 s past.
+          // limit=page.hours (a name) or limit=24: at most that many.
+          var upcoming = null, limit = Infinity;
+          for (var w = 3; w < words.length; w++) {
+            var m = /^upcoming=([a-z0-9_]+)\+(\d+)$/.exec(words[w]), l = /^limit=(\S+)$/.exec(words[w]);
+            if (m) upcoming = { field: m[1], ms: Number(m[2]) * 1000 };
+            else if (l) {
+              limit = /^\d+$/.test(l[1]) ? Number(l[1]) : lookup(l[1]);
+              if (!/^\d+$/.test(l[1])) used[l[1]] = true;
+              if (!isNum(limit)) limit = Infinity;
+            } else return fail("can't read {{" + token + "}}");
+          }
+          var out = "", shown = 0;
+          for (var i = 0; i < (isNum(count) ? count : 0) && shown < limit; i++) {
             // An item that is itself a name (sensors.indoor.0 = "living_room") stands for that thing.
             var item = lookup(list + "." + i);
             var prefix = typeof item === "string" && NAME.test(item) ? item : list + "." + i;
-            out += draw(words[2], { stack: ctx.stack, unit: ctx.unit, prefix: prefix, index: i });
+            if (upcoming) {
+              used[prefix + "." + upcoming.field] = true;
+              if (new Date(lookup(prefix + "." + upcoming.field)).getTime() + upcoming.ms <= now) continue;
+            }
+            // {{.#}} counts the items shown: the first one shown is 1.
+            out += draw(words[2], { stack: ctx.stack, unit: ctx.unit, prefix: prefix, index: shown++ });
           }
           return out;
         }
