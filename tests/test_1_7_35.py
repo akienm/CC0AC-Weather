@@ -9,7 +9,6 @@
     so it draws (uPlot breaks a line at every empty step otherwise); a real outage still breaks it.
 python3 -m unittest tests/test_1_7_35.py"""
 
-import re
 import sqlite3
 import sys
 import unittest

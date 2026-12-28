@@ -395,8 +395,21 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
                     into.setdefault(name, [None] * len(t))[i] = round(v, 2)
         for room in rooms:
             room["held"] = held_rooms.get(room["id"], {})
+        out = dict(zip(out_names, column(outdoor, len(out_names))))
+        # An AcuRite Access hub has its own barometer and sends the pressure with every sensor's
+        # reading, a room's or a rain gauge's as well (1.7.35, #11): a station with no outdoor
+        # sensor had a hub measuring pressure and an empty pressure chart. Where no outdoor
+        # sensor gave one, the bucket gets the others'.
+        others = dict(con.execute(f"""SELECT (slot + :off) / :step * :step - :off AS b, {_avg("pressure_inhg")}
+            FROM ({parts["sql"]}) WHERE type NOT IN {OUTDOOR} GROUP BY b HAVING sum(n_pressure_inhg) > 0""",
+                                   {**span, **parts["args"]}).fetchall())
+        if others:
+            mine = out["pressure_inhg"]
+            for i, b in enumerate(t):
+                if mine[i] is None and others.get(b) is not None:
+                    mine[i] = round(others[b], 2)
         return {"period": period, "from": lo, "to": hi, "step": step, "t": t,
-                "outdoor": dict(zip(out_names, column(outdoor, len(out_names)))),
+                "outdoor": out,
                 "held": held_out,
                 "rooms": rooms,
                 "rain": _rain_buckets(con, lo, hi, step, off),

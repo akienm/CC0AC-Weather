@@ -1834,6 +1834,11 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.36** · Dec 27, 2026
+- **An Access hub's pressure reaches the pressure chart** on a station with no outdoor sensor
+  (#11). The hub has its own barometer and sends the pressure with every sensor's reading, a
+  room's or a rain gauge's too; the chart only took it from outdoor sensors.
+
 **1.7.35** · Dec 27, 2026
 - **A rain gauge on its own** (AcuRite 00899) now counts toward the station's rain, and its card
   shows the rain today and in the last hour instead of "0 °F" (#11, Daniel E. Weeks). With more
