@@ -189,19 +189,6 @@ def where(name: str, values: dict[str, Any]) -> tuple[str, str, str] | None:
     return table, column, sid
 
 
-def resolve(name: str, values: dict[str, Any], surface: str | None = None) -> Any:
-    """A name's value on a surface: the most specific name wins (SPEC 3.4.2).
-    On surface "dashboard", atlas.temperature.color is display.dashboard.atlas.temperature.color
-    if that is set, then atlas.temperature.color."""
-    if surface:
-        parts = surface.split(".")
-        for n in range(len(parts), 0, -1):
-            here = f"display.{'.'.join(parts[:n])}.{name}"
-            if here in values:
-                return values[here]
-    return values.get(name)
-
-
 def valid(name: str) -> bool:
     """Lower case, letters, digits and underscores in each segment (a number is a list's item)."""
     return bool(name) and all(SEGMENT.match(s) or s.isdigit() for s in name.split("."))

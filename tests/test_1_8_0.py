@@ -5,7 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cc0ac import names
+import shutil
+import subprocess
+
+from cc0ac import names, render, units
 
 
 def station(folder: Path, sensors: list[dict], **docs) -> Path:
@@ -89,17 +92,47 @@ class Gather(unittest.TestCase):
         self.assertEqual(names.gather(Path(tempfile.mkdtemp())).get("atlas.temperature"), None)
 
 
-class Resolve(unittest.TestCase):
-    V = {"atlas.temperature.color": "white", "display.dashboard.atlas.temperature.color": "orange",
-         "display.kiosk.atlas.temperature.color": "grey"}
+class Renderer(unittest.TestCase):
+    """render.js run by the qjs we carry. The cases are the renderer's contract: the browser
+    runs the same file and gave the same HTML for every one (headless Chrome, Dec 28)."""
 
-    def test_the_most_specific_name_wins(self):
-        self.assertEqual(names.resolve("atlas.temperature.color", self.V, "dashboard"), "orange")
-        self.assertEqual(names.resolve("atlas.temperature.color", self.V, "charts"), "white")
-        self.assertEqual(names.resolve("atlas.temperature.color", self.V), "white")
+    def test_every_case(self):
+        cases = json.loads((Path(__file__).parent / "render_cases.json").read_text())
+        self.assertGreaterEqual(len(cases), 20)
+        for case in cases:
+            with self.subTest(case["case"]):
+                out = render.render(case["input"])
+                self.assertEqual(out["html"], case["html"])
+                self.assertEqual(out["errors"], case["errors"])
 
-    def test_a_surface_falls_back_through_its_parents(self):
-        self.assertEqual(names.resolve("atlas.temperature.color", self.V, "kiosk.bedroom"), "grey")
+    def test_the_used_names_are_listed_so_the_station_can_gather_them(self):
+        out = render.render({"files": {"p": "{{a.b}} {{include q}}", "q": "{{c.d|degrees}}"}, "root": "p"})
+        self.assertEqual(out["used"], ["a.b", "c.d"])
+
+    def test_units_are_the_same_table_as_the_station_uses(self):
+        run = subprocess.run(render.command() + ["--std", "-I", str(render.RENDER_JS), "-e",
+                                                 "print(JSON.stringify(CC0AC.KINDS))"],
+                             input='{"root": "x"}', capture_output=True, text=True, encoding="utf-8")
+        js = json.loads(run.stdout.strip().splitlines()[-1])
+        for kind, choices in units.KINDS.items():
+            for choice, (factor, offset, label, places) in choices.items():
+                f, o, lab, pl = js[kind][choice]
+                self.assertAlmostEqual(f, factor, places=9, msg=f"{kind} {choice}")
+                self.assertAlmostEqual(o, offset, places=9, msg=f"{kind} {choice}")
+                self.assertEqual((lab, pl), (label, places), f"{kind} {choice}")
+        self.assertEqual(set(js), set(units.KINDS))
+
+    def test_a_changed_qjs_is_refused(self):
+        bad = Path(tempfile.mkdtemp()) / "qjs.com"
+        shutil.copy(render.QJS, bad)
+        with open(bad, "ab") as f:
+            f.write(b"\0")
+        with self.assertRaisesRegex(render.RenderError, "isn't the qjs"):
+            render.render({"files": {"p": "x"}, "root": "p"}, qjs=bad)
+
+    def test_the_carried_qjs_is_the_pinned_release(self):
+        import hashlib
+        self.assertEqual(hashlib.sha256(render.QJS.read_bytes()).hexdigest(), render.QJS_SHA256)
 
 
 if __name__ == "__main__":

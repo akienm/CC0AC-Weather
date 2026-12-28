@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.6, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.7, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -281,7 +281,15 @@ layout can come later if it measures better.
   8 panes × 12 lines, 96 values, start to finish including starting `qjs`: **2.7 ms**
   median on Akien's laptop, **5.9 ms** on akientiny. Fast enough to render on every
   request, let alone once a minute.
-- **Not yet tried:** `qjs` on Windows and Mac, and the one-file build.
+- **The one-file build is what we carry** (`vendor/qjs/qjs.com`, 3.9 MB, pinned by its
+  SHA-256). Linux won't start it directly; the station starts it through `sh`, and
+  Windows runs it as it is. Its first run unpacks a small loader into the home folder of
+  whoever runs it (`~/.ape-1.10`). **Measured Dec 28, started through `sh`:** 6.2 ms a
+  page on Akien's laptop, **12.5 ms on akientiny**. The renderer's 21 example cases give
+  the same HTML under qjs and in Chrome.
+- **Not yet tried:** Windows, Mac, and Raspberry Pi. The one-file build covers 64-bit
+  Intel and ARM; **a 32-bit Pi isn't covered** and would need QuickJS-ng's armv7 build
+  beside it (open until someone has one).
 - **Rejected:** a headless browser (Chrome 100+ MB, Lightpanda 75–96 MB, no Windows);
   a JS engine through pip (QuickJS's Python wheels stop at 3.12; mini-racer is 15–22 MB
   and has no 32-bit Pi); keeping a Python renderer beside a JavaScript one (two that

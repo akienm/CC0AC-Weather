@@ -1,0 +1,640 @@
+[
+ {
+  "case": "a value is tagged with its name",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"atlas.temperature\">49.94</span>",
+  "errors": []
+ },
+ {
+  "case": "a format shows it",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature|degrees}} {{atlas.temperature|temperature}} {{atlas.temperature|temperature:0}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"atlas.temperature\" data-f=\"degrees\">49.9°</span> <span data-n=\"atlas.temperature\" data-f=\"temperature\">49.9°F</span> <span data-n=\"atlas.temperature\" data-f=\"temperature:0\">50°F</span>",
+  "errors": []
+ },
+ {
+  "case": "the owner's units",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature|temperature}} {{atlas.wind|wind}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "c",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4,
+    "station.units.wind": "kmh"
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"atlas.temperature\" data-f=\"temperature\">10.0°C</span> <span data-n=\"atlas.wind\" data-f=\"wind\">20 km/h</span>",
+  "errors": []
+ },
+ {
+  "case": "a change has its sign",
+  "input": {
+   "files": {
+    "p": "{{outlook.pressure_change_3h|pressure_change}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"outlook.pressure_change_3h\" data-f=\"pressure_change\">-0.07 inHg</span>",
+  "errors": []
+ },
+ {
+  "case": "a value is escaped",
+  "input": {
+   "files": {
+    "p": "{{porch.display_name}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"porch.display_name\">&lt;b&gt;Porch&lt;/b&gt; &amp; co</span>",
+  "errors": []
+ },
+ {
+  "case": "a missing value is a dash, still tagged",
+  "input": {
+   "files": {
+    "p": "{{atlas.nothing|degrees}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span data-n=\"atlas.nothing\" data-f=\"degrees\" class=\"missing\">—</span>",
+  "errors": []
+ },
+ {
+  "case": "an include",
+  "input": {
+   "files": {
+    "p": "<div>{{include q}}</div>",
+    "q": "{{atlas.display_name}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<div><span data-n=\"atlas.display_name\">Atlas</span></div>",
+  "errors": []
+ },
+ {
+  "case": "an include loop is reported, not followed",
+  "input": {
+   "files": {
+    "p": "{{include q}}",
+    "q": "{{include p}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span class=\"render-error\">include loop: p → q → p</span>",
+  "errors": [
+   "include loop: p → q → p"
+  ]
+ },
+ {
+  "case": "a missing include is reported",
+  "input": {
+   "files": {
+    "p": "{{include nowhere}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span class=\"render-error\">no unit or filelet named nowhere</span>",
+  "errors": [
+   "no unit or filelet named nowhere"
+  ]
+ },
+ {
+  "case": "a unit drawn by its kind's filelet",
+  "input": {
+   "files": {
+    "p": "{{include outdoor_temp}}",
+    "kind:reading": "<i>{{@icon}}</i> {{@title}}: {{@value}}"
+   },
+   "units": {
+    "outdoor_temp": {
+     "kind": "reading",
+     "icon": "🌡",
+     "title": "Outside",
+     "value": "atlas.temperature",
+     "format": "degrees"
+    }
+   },
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<i>🌡</i> Outside: <span data-n=\"atlas.temperature\" data-f=\"degrees\">49.9°</span>",
+  "errors": []
+ },
+ {
+  "case": "a unit's own filelet wins over its kind's",
+  "input": {
+   "files": {
+    "p": "{{include outdoor_temp}}",
+    "outdoor_temp": "[{{@value}}]",
+    "kind:reading": "never"
+   },
+   "units": {
+    "outdoor_temp": {
+     "kind": "reading",
+     "value": "atlas.temperature",
+     "format": "degrees"
+    }
+   },
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "[<span data-n=\"atlas.temperature\" data-f=\"degrees\">49.9°</span>]",
+  "errors": []
+ },
+ {
+  "case": "a group draws its children in order",
+  "input": {
+   "files": {
+    "kind:group": "<section>{{@children}}</section>",
+    "kind:text": "<p>{{@title}}</p>"
+   },
+   "units": {
+    "p": {
+     "kind": "group",
+     "children": "b, a"
+    },
+    "a": {
+     "kind": "text",
+     "title": "A"
+    },
+    "b": {
+     "kind": "text",
+     "title": "B"
+    }
+   },
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<section><p>B</p><p>A</p></section>",
+  "errors": []
+ },
+ {
+  "case": "a repeat, with item names and numbers",
+  "input": {
+   "files": {
+    "p": "<ol>{{repeat quakes.felt quake}}</ol>",
+    "quake": "<li>{{.#}}. M{{.mag}} {{.place}}</li>"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<ol><li>1. M<span data-n=\"quakes.felt.0.mag\">3.1</span> <span data-n=\"quakes.felt.0.place\">Dublin</span></li><li>2. M<span data-n=\"quakes.felt.1.mag\">2.6</span> <span data-n=\"quakes.felt.1.place\">San Ramon</span></li></ol>",
+  "errors": []
+ },
+ {
+  "case": "a repeat over an empty list draws nothing",
+  "input": {
+   "files": {
+    "p": "[{{repeat quakes.week quake}}]",
+    "quake": "x"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "[]",
+  "errors": []
+ },
+ {
+  "case": "the most specific name wins",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature.color}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p",
+   "surface": "dashboard"
+  },
+  "html": "<span data-n=\"atlas.temperature.color\">orange</span>",
+  "errors": []
+ },
+ {
+  "case": "a surface falls back through its parents",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature.color}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p",
+   "surface": "kiosk.bedroom"
+  },
+  "html": "<span data-n=\"atlas.temperature.color\">grey</span>",
+  "errors": []
+ },
+ {
+  "case": "with no override, the name itself",
+  "input": {
+   "files": {
+    "p": "{{atlas.temperature.color}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p",
+   "surface": "charts"
+  },
+  "html": "<span data-n=\"atlas.temperature.color\">white</span>",
+  "errors": []
+ },
+ {
+  "case": "a secret is never shown",
+  "input": {
+   "files": {
+    "p": "{{station.duckdns.token}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4,
+    "station.duckdns.token": "abc123"
+   },
+   "root": "p"
+  },
+  "html": "<span class=\"render-error\">not shown: station.duckdns.token is a secret</span>",
+  "errors": [
+   "not shown: station.duckdns.token is a secret"
+  ]
+ },
+ {
+  "case": "a place for a piece the page draws",
+  "input": {
+   "files": {
+    "p": "{{chart outdoor}}{{strip hourly}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<div class=\"kind-chart\" data-kind=\"chart\" data-of=\"outdoor\"></div><div class=\"kind-strip\" data-kind=\"strip\" data-of=\"hourly\"></div>",
+  "errors": []
+ },
+ {
+  "case": "a name relative to an item outside a repeat is an error",
+  "input": {
+   "files": {
+    "p": "{{.mag}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span class=\"render-error\">.mag is only for inside a repeat</span>",
+  "errors": [
+   ".mag is only for inside a repeat"
+  ]
+ },
+ {
+  "case": "something that isn't a name is an error",
+  "input": {
+   "files": {
+    "p": "{{Atlas Temp}}"
+   },
+   "units": {},
+   "values": {
+    "atlas.temperature": 49.94,
+    "atlas.display_name": "Atlas",
+    "station.units.temperature": "f",
+    "porch.display_name": "<b>Porch</b> & co",
+    "quakes.felt.count": 2,
+    "quakes.felt.0.mag": 3.1,
+    "quakes.felt.0.place": "Dublin",
+    "quakes.felt.1.mag": 2.6,
+    "quakes.felt.1.place": "San Ramon",
+    "atlas.temperature.color": "white",
+    "display.dashboard.atlas.temperature.color": "orange",
+    "display.kiosk.atlas.temperature.color": "grey",
+    "outlook.pressure_change_3h": -0.07,
+    "atlas.wind": 12.4
+   },
+   "root": "p"
+  },
+  "html": "<span class=\"render-error\">not a name: Atlas Temp</span>",
+  "errors": [
+   "not a name: Atlas Temp"
+  ]
+ }
+]
