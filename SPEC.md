@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.2, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.3, December 28, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -94,11 +94,14 @@ outdoor_chart = temp, low, high, feels_like, sensors
 logged; the Dew point line gone and the scale following what's left; the setup page
 writes and reads both keys; unset is today's layout.
 
-## 3. Step 2: units, filelets and channels
+## 3. Step 2 (1.8): units, filelets and the namespace
 
 Agreed with Akien, Dec 28: *"that looks beautiful! perfect! and so completely reusable
 for everything we might build."* What's below is the design; the details marked
 **open** get settled as it's built.
+
+**This is 1.8.** Every page the station serves is built this way, not just the
+dashboard: setup, status and the charts too.
 
 ### 3.1 Units
 
@@ -111,13 +114,12 @@ is a unit too, just a small one. Each unit is a section saying **what** it is:
 kind = reading
 icon = live:sky
 title = Atlas
-table = readings
-id = atlas.temp
+value = atlas.temperature
 format = localtemp
 color = by_temp
 ```
 
-- `table` and `id` say where the value comes from: the **channel** it reads (3.4).
+- `value` says where the value comes from: a **name** in the namespace (3.4).
 - `format` says how it's written (`localtemp` is the owner's units, one decimal).
 - `color` and the like are rules, named and written in code (`by_temp` is today's
   temperature colours), never expressions in the file.
@@ -169,24 +171,76 @@ dashboard is one of these:
 **Interactive kinds stay code.** A chart or the hourly strip needs its JavaScript, so
 a filelet places one (`{{chart outdoor}}`, `{{strip hourly}}`) but doesn't rewrite it.
 
-### 3.4 Channels: where values come from
+### 3.4 The namespace: the names are the channels
 
-Intake becomes **sources** writing **channels**, and channels are the names units read.
-A unit says `id = atlas.temp`; it doesn't know or care what produced it.
+**Everything has one dotted name, and the same name is used everywhere:** in the
+settings, in the database, by the decoder, and in filelets. Akien, Dec 28: *"the
+nomenclature BECOMES the channel(s)."*
 
-A source is a type, its settings, and the channels it writes. Three types:
+```
+atlas                          the device
+atlas.name                     its name, "atlas": fixed for ever (3.4.1)
+atlas.display_name = Atlas     what surfaces show, when it differs from the name
+atlas.radio.id = 1234          a setting only the radio decoder reads
+atlas.temperature              a channel: changes, has history, in the database
+atlas.temperature.unit = F     a setting about the channel
+atlas.emojicon = ☀️             display settings, with their own leaves:
+atlas.emojicon.size              size, colour, ...
+atlas.wind.normal, atlas.wind.gusts
+dashboard.atlas.temperature    how the dashboard shows it: size, colour, format
+station.owner.name             the owner's own details are names too
+```
+
+**Two kinds of name:**
+- **channels** change and keep history: the database's part;
+- **settings** are fixed and live in files.
+
+The addressing is the same for both.
+
+#### 3.4.1 A name is for ever
+
+**Once a thing is named, the name cannot change. Period** (Akien, Dec 28). It is what its
+history, its settings and every filelet that mentions it are keyed by. A thing may also
+have a **`display_name`**, which surfaces show in place of the name; that one can
+change any time. A thing with no `display_name` shows its name.
+
+- **A new sensor** is named when it's first found (from its kind, e.g. `tower`, `tower2`),
+  and the setup page asks for its display name.
+- **Today's sensors**, when 1.8 is installed: each gets a name made once from its
+  current title (`Living Room` becomes `livingroom`), and its title becomes its
+  `display_name`, so nothing on the page changes.
+
+#### 3.4.2 Overrides: the most specific name wins
+
+A filelet in the dashboard that asks for `atlas.temperature.color` gets the first of
+`dashboard.atlas.temperature.color`, `atlas.temperature.color`, and the default for
+temperatures. Defaults sit high in the tree, and each surface says only how it differs:
+the bedroom kiosk can set `kiosk.bedroom.atlas.temperature.size` and leave the rest.
+
+#### 3.4.3 Sources write channels
+
+A source is a type, its settings, and the names it writes. Three types:
 
 | Type | Runs | Examples |
 |---|---|---|
-| **fetched** | on a schedule: a URL, how often, a **parser**, its channels | USGS quakes (`parser = usgs`), NWS forecast, Open-Meteo air |
+| **fetched** | on a schedule: a URL, how often, a **parser**, the names it writes | USGS quakes (`parser = usgs`), NWS forecast, Open-Meteo air |
 | **triggered** | when something arrives | the radio; the hub's posts; a webhook |
 | **programmed** | computed from the clock and place, or from other channels | sun and moon, solstices; dew point, feels like, rain today |
 
-A parser is code, chosen by name; everything else about a source is settings.
+A parser is code, chosen by name; everything else about a source is settings. **The
+decoder declares what it fills:** rtl_433's `temperature_F` from the sensor whose
+`radio.id` is 1234 goes to `atlas.temperature`. The radio's details live under `atlas`
+too, and nothing else reads them.
 
-**The payoff:** a phone is just another set of sources writing the same channels (its
-barometer writes `pressure`, its GPS writes `location`), and the same units draw it.
-That is the Travel Kit's display layer, for free.
+**The payoff:** a phone is just another set of sources writing the same kind of names
+(its barometer writes `phone.pressure`, its GPS `phone.location`), and the same units
+draw it. That is the Travel Kit's display layer, for free.
+
+#### 3.4.4 The database doesn't change on day one
+
+A small mapping layer says `atlas.temperature` is the `temp_f` column of `readings` for
+sensor 1234. The summary tables and their speed stay as they are; a different storage
+layout can come later if it measures better.
 
 ### 3.5 Rendering
 
@@ -217,10 +271,11 @@ screenshot.** Only then does anything new get added.
 
 ### 3.8 Open
 
-- **Where the owner's own details go** (in Akien's words: "what's your name, your
-  position, what do you monitor, emojicons to use, what children you have"): as `text`
-  units, or as fixed-value channels any unit can read.
-- **The setup page's editor** for units, or files only at first.
+- ~~Where the owner's own details go~~ **settled (3.4):** they're names
+  (`station.owner.name`, `station.position`), and any filelet can use them.
+- **The setup page is forms bound to names:** a field for `atlas.display_name` shows it
+  and writes it back on save. Settled; what's open is whether units and filelets get an
+  editor there too, or are files only at first.
 - **Live updates:** today the dashboard refreshes its numbers without reloading. A
   rendered page would fetch its newly rendered panes once a minute and swap them in;
   to be measured against today's for flicker and for the kiosk.
