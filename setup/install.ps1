@@ -73,7 +73,7 @@ Write-Host "Python: $python"
 # again as this user. A task only switched off is switched back on.
 # (Through cmd: Windows PowerShell stops this script at a native command's error text.)
 cmd /c "schtasks /Query /TN CC0AC-Weather >nul 2>&1"
-if ((Test-Path (Join-Path $Root "state.json")) -and $LASTEXITCODE -eq 0) {
+if ($LASTEXITCODE -eq 0) {
     cmd /c "schtasks /Change /TN CC0AC-Weather /ENABLE >nul 2>&1"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "`n== The old start-up task"

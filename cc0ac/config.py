@@ -22,6 +22,7 @@ class SensorNames(Dict[str, str]):
     """sensor id → its name, in display order. ``hidden``: the sensors the pages leave
     out (sensor_config.hidden: disposition hide, record_only or ignore)."""
     hidden: frozenset = frozenset()
+    outdoor: frozenset = frozenset()    # sensor_config.outdoor: drawn with the outdoor readings
 
 Query = Dict[str, str]         # a request's ?name=value pairs
 
@@ -88,6 +89,7 @@ def sensor_map(cfg: configparser.ConfigParser) -> SensorNames:
     the order they come in the file, then the older [sensors] (sensor_config.py)."""
     names = SensorNames(sensor_config.titles(cfg))
     names.hidden = sensor_config.hidden(cfg)
+    names.outdoor = sensor_config.outdoor(cfg)
     return names
 
 

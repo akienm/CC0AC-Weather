@@ -7,6 +7,7 @@ sensor_config.py — each sensor's own section in config.ini, named by its ID.
     link = indoor
     calibration = temp_f -1.5
     disposition = all
+    outdoor = no
 
 disposition says what the sensor's readings are used for, each step doing less:
 
@@ -139,6 +140,17 @@ def disposition(cfg: configparser.ConfigParser, sensor_id: str) -> str:
 def hidden(cfg: configparser.ConfigParser) -> frozenset[str]:
     """The sensors the pages leave out: every disposition but all."""
     return frozenset(dispositions(cfg))
+
+
+def outdoor(cfg: configparser.ConfigParser) -> frozenset[str]:
+    """The sensors marked outdoor = yes: an ordinary sensor (a Tower, a room sensor) that hangs
+    outside. Its temperature and humidity go on the Outdoor temperature and Humidity charts as
+    its own line, beside the station's outdoor reading, and not on the Indoor chart (#11)."""
+    out = set()
+    for section in cfg.sections():
+        if is_sensor(section) and cfg.get(section, "outdoor", fallback="").strip().lower() in ("yes", "true", "on", "1"):
+            out.add(section.strip().lower())
+    return frozenset(out)
 
 
 def title(cfg: configparser.ConfigParser, sensor_id: str) -> str:

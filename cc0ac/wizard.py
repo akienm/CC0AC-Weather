@@ -243,10 +243,12 @@ def order_sections(text: str, names: list[str]) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None = None) -> str:
+def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None = None,
+                  outdoor: set[str] | None = None) -> str:
     """Each sensor its own section with its title and, unless it is all, its disposition
-    (uses, {ID: disposition}), in this order; a sensor's section not among them removed;
-    the older [sensors] and [sensor_order] emptied (their comments kept)."""
+    (uses, {ID: disposition}), and outdoor = yes for those in outdoor (None: left as they are),
+    in this order; a sensor's section not among them removed; the older [sensors] and
+    [sensor_order] emptied (their comments kept)."""
     uses = {sid.strip().lower(): u for sid, u in (uses or {}).items()}
     lines = text.splitlines()
     spans = _section_spans(lines)
@@ -257,9 +259,11 @@ def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None 
     text = "\n".join(lines) + "\n"
     spelled = {n.strip().lower(): n for n in _section_spans(text.splitlines())}
     for sid, name in names.items():
-        text = set_values(text, spelled.get(sid, sid),
-                          {"title": name, "disposition": None if uses.get(sid, "all") == "all" else uses[sid],
-                           "enabled": None})
+        values = {"title": name, "disposition": None if uses.get(sid, "all") == "all" else uses[sid],
+                  "enabled": None}
+        if outdoor is not None:
+            values["outdoor"] = "yes" if sid in outdoor else None
+        text = set_values(text, spelled.get(sid, sid), values)
     text = order_sections(text, [spelled.get(sid, sid) for sid in names])
     spans = _section_spans(text.splitlines())
     for older in ("sensors", "sensor_order"):
@@ -271,7 +275,7 @@ def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None 
 def apply_setup(text: str, answers: dict) -> str:
     """config.ini with the setup page's answers written in.
 
-    answers: {"sensors": [{"id", "name"}, ...] in display order,
+    answers: {"sensors": [{"id", "name", "disposition", "outdoor": bool}, ...] in display order,
               "station": {"name", "latitude", "longitude", "elevation_ft", "timezone",
                           "postal_code", "address_lookup"},
               "forecast": bool, "online": bool, "hub": bool, "alerts": {"ntfy_topic", "email_to", ...},
@@ -291,7 +295,10 @@ def apply_setup(text: str, answers: dict) -> str:
         if use not in sensor_config.DISPOSITIONS:
             raise ValueError(f"not a disposition: {use!r} (one of {', '.join(sensor_config.DISPOSITIONS)})")
         uses[str(s["id"]).strip().lower()] = use
-    text = write_sensors(text, names, uses)
+    # "outdoor" on any row means the page sent the column; an older page's answers leave it alone.
+    outdoor = ({str(s["id"]).strip().lower() for s in sensors if s.get("outdoor")}
+               if any("outdoor" in s for s in sensors) else None)
+    text = write_sensors(text, names, uses, outdoor)
     station = answers.get("station") or {}
     values = {"name": _typed(station.get("name")) or None}
     for key, lo, hi in (("latitude", -90, 90), ("longitude", -180, 180), ("elevation_ft", -1500, 30000)):
@@ -494,6 +501,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensors": sensor_config.titles(cfg),
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
+        "sensor_outdoor": sorted(sensor_config.outdoor(cfg)),
         "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),

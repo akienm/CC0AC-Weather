@@ -514,14 +514,20 @@ function draw(d) {
   const as = (kind, values) => (values || []).map(v => Units.value(kind, v));
   const deg = Units.label("temperature");
 
-  const temps = [o.temp_f, o.temp_min, o.temp_max, o.dew_point_f, o.feels_like_f].map(v => as("temperature", v));
+  // Sensors marked outdoor = yes in config.ini (a Tower outside): their own lines, beside the station's (#11).
+  const outside = d.outside || [], outsideColor = i => COLORS[(i + 3) % COLORS.length];
+  const temps = [o.temp_f, o.temp_min, o.temp_max, o.dew_point_f, o.feels_like_f, ...outside.map(r => r.temp_f)]
+    .map(v => as("temperature", v));
   plot(`Outdoor temperature ${deg}`, ...withHeld({
     axes: axes(deg),
     series: [{}, line("Temp", COLORS[0]), line("Low", C.band, { width: 1 }), line("High", C.band, { width: 1 }),
-             line("Dew point", COLORS[2]), line("Feels like", COLORS[1], { dash: [4, 4] })],
+             line("Dew point", COLORS[2]), line("Feels like", COLORS[1], { dash: [4, 4] }),
+             ...outside.map((r, i) => line(r.name, outsideColor(i)))],
     bands: [{ series: [3, 2], fill: C["band-fill"] }],
     scales: { x: { time: true } },
-  }, [t, ...temps], [["Temp", as("temperature", h.temp_f), COLORS[0], temps]])).dataset.chart = "outdoor";
+  }, [t, ...temps], [["Temp", as("temperature", h.temp_f), COLORS[0], temps],
+                    ...outside.map((r, i) => [r.name, as("temperature", (r.held || {}).temp_f), outsideColor(i), temps])]))
+    .dataset.chart = "outdoor";
 
   const winds = [as("wind", o.wind_mph), as("wind", o.wind_gust_mph)];
   plot("Wind", ...withHeld({
@@ -594,12 +600,14 @@ function draw(d) {
     series: [{}, ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
   }, [t, ...roomTemps], rooms.map((r, i) => [r.name, as("temperature", (r.held || {}).temp_f), roomColor(i), roomTemps]))).dataset.chart = "indoor";
 
-  const hums = [o.humidity_pct, ...rooms.map(r => r.humidity_pct)];
+  const hums = [o.humidity_pct, ...outside.map(r => r.humidity_pct), ...rooms.map(r => r.humidity_pct)];
   plot("Humidity %", ...withHeld({
     axes: axes("%"),
     series: [{}, line("Outdoor", C.outdoor, { width: 1, dash: [4, 4] }),
+             ...outside.map((r, i) => line(r.name, outsideColor(i), { width: 1, dash: [4, 4] })),
              ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
   }, [t, ...hums], [["Outdoor", h.humidity_pct, C.outdoor, hums],
+                    ...outside.map((r, i) => [r.name, (r.held || {}).humidity_pct, outsideColor(i), hums]),
                     ...rooms.map((r, i) => [r.name, (r.held || {}).humidity_pct, roomColor(i), hums])])).dataset.chart = "humidity";
   scrollToChart();
 }

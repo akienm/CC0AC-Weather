@@ -54,7 +54,8 @@ def _key(db: Path, names: Any, period: str, beyond: Any) -> tuple:
     lightning cut-off and the sensors' names and which are hidden."""
     shown = json.dumps(sorted((str(k), str(v)) for k, v in dict(names or {}).items()))
     hidden = tuple(sorted(getattr(names, "hidden", ()) or ()))
-    return (str(db), period, beyond, shown, hidden)
+    outdoor = tuple(sorted(getattr(names, "outdoor", ()) or ()))
+    return (str(db), period, beyond, shown, hidden, outdoor)
 
 
 def _count(period: str, made_s: float | None = None) -> None:

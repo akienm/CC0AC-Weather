@@ -156,6 +156,14 @@ def _history_bounds(q: Query, first: float, now: datetime) -> tuple[float, float
     return midnight.timestamp(), now.timestamp(), "today"
 
 
+def rain_step(period: str, lo: float, hi: float, step: int) -> int:
+    """The rain bars' width: 5 minutes on Today, 15 on 24 hours, an hour on anything longer,
+    or the chart's own step where that is wider (#11: 5-minute bars on a 24-hour chart were too
+    thin to read). Each is a multiple of the ones before, so a bar never straddles two."""
+    want = 300 if period == "today" else 900 if hi - lo <= 86400 + 60 else 3600
+    return max(step, want)
+
+
 # For SQL: the outdoor sensor types, as ('Atlas', 'Iris', '5N1').
 OUTDOOR = "(" + ", ".join(f"'{t}'" for t in OUTDOOR_TYPES) + ")"
 # The sensors whose rain counts: the outdoor ones and rain gauges on their own (RAIN_TYPES).
@@ -378,6 +386,9 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
             temp, hum = column(rows, 2)
             rooms.append({"id": sid, "name": sensors.get(sid, f"{kind} {sid}"), "temp_f": temp, "humidity_pct": hum})
         rooms.sort(key=lambda r: display_order(sensors, r["id"], r["name"]))
+        marked = getattr(sensors, "outdoor", ()) or ()
+        outside = [r for r in rooms if str(r["id"]).lower() in marked]
+        rooms = [r for r in rooms if str(r["id"]).lower() not in marked]
         # What sanity.py held back, bucket by bucket, for the charts to show faded.
         held_out: dict = {}
         held_rooms: dict = {}
@@ -394,7 +405,7 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
                 v = (suspect.get(name) or {}).get("value")
                 if i is not None and isinstance(v, (int, float)):
                     into.setdefault(name, [None] * len(t))[i] = round(v, 2)
-        for room in rooms:
+        for room in rooms + outside:
             room["held"] = held_rooms.get(room["id"], {})
         out = dict(zip(out_names, column(outdoor, len(out_names))))
         # An AcuRite Access hub has its own barometer and sends the pressure with every sensor's
@@ -413,7 +424,8 @@ def history(db_path: Path, sensors: SensorNames, q: Query, ignore_beyond_mi: flo
                 "outdoor": out,
                 "held": held_out,
                 "rooms": rooms,
-                "rain": _rain_buckets(con, lo, hi, step, off),
+                "outside": outside,
+                "rain": _rain_buckets(con, lo, hi, rain_step(period, lo, hi, step), off),
                 "strikes": {**strikes(con, lo, hi, ignore_beyond_mi), "ignore_beyond_mi": ignore_beyond_mi},
                 "rain_totals": _rain_totals(con, now),
                 "air": _air_buckets(con, span, index, len(t)),

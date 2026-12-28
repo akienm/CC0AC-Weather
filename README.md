@@ -1861,6 +1861,21 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.7.38** · Dec 28, 2026
+- **A sensor that hangs outside \***: tick **Outdoor** beside it on the setup page
+  (`outdoor = yes` in its section) and a Tower on the porch gets its own line on the
+  Outdoor temperature and Humidity charts, beside the station's outdoor reading,
+  and leaves the Indoor chart. From Daniel's
+  [#11](https://github.com/akienm/CC0AC-Weather/issues/11).
+- **Wider rain bars:** 5 minutes on Today, 15 on 24 hours, an hour on a week and
+  longer (1.7.35 made them the chart's step, so 24 hours had 5-minute bars too thin
+  to read). [#11](https://github.com/akienm/CC0AC-Weather/issues/11).
+- **Windows: a start-up task left from before is replaced on a fresh install \***.
+  With the station's folder deleted, the installer skipped the check and stopped
+  at "Access is denied" when an older task had been made from an administrator
+  window; now it offers to replace it whatever is in the folder. From Marian's
+  [#9](https://github.com/akienm/CC0AC-Weather/issues/9).
+
 **1.7.37** · Dec 27, 2026
 - **Earthquakes near the station,** from USGS, as a record and never a warning: a line at
   the top of the dashboard when one was likely felt here, a card with a map and list for the
