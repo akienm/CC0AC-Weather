@@ -1,8 +1,73 @@
 // Sun and moon at the station (1.8): one file, run in two places, like render.js. The
 // dashboard loads it, and the station's qjs includes it (qjs -I sky.js) so the page it
 // builds says the same. Plain arithmetic on the station's latitude and longitude, and
-// the clock's own time zone for "today".
+// the station's clock (below) for "today".
 (function (root) {
+  // ── The station's clock (1.8). Every date and time a page shows is written here: in the
+  // station's own time zone, one fixed way, never by the browser's or qjs's locale, so the
+  // page reads the same wherever it is built or viewed (Akien 2026-12-28: "send our date
+  // and time along and not use the system's"). The station sends its zone as the offsets it
+  // keeps (station.zone, names.py); with none, this runtime's own zone stands in.
+  let OFFSETS = null;           // [[from ms, minutes east of UTC], ...], oldest first
+  function zone(list) { OFFSETS = Array.isArray(list) && list.length ? list : null; }
+  function offset(ms) {
+    if (!OFFSETS) return -new Date(ms).getTimezoneOffset();
+    let m = OFFSETS[0][1];
+    for (const [from, mins] of OFFSETS) { if (ms >= from) m = mins; else break; }
+    return m;
+  }
+  // The station's wall clock at ms: a Date whose UTC fields read the local time.
+  const wall = ms => new Date(ms + offset(ms) * 60000);
+  // The moment a wall time names (month from 0; days past the month's end roll on).
+  function at(y, mo, d, h = 0, mi = 0) {
+    const guess = Date.UTC(y, mo, d, h, mi);
+    return guess - offset(guess - offset(guess) * 60000) * 60000;
+  }
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = n => String(n).padStart(2, '0');
+  const ms = t => t instanceof Date ? t.getTime() : typeof t === 'number' ? t : new Date(t).getTime();
+  // A day written YYYY-MM-DD names itself: noon UTC keeps it whole in every zone.
+  const named = d => new Date(d + 'T12:00:00Z');
+  const asWall = t => typeof t === 'string' && /^\d{4}-\d\d-\d\d$/.test(t) ? named(t) : wall(ms(t));
+  const twelve = h => (h % 12 || 12);
+  const half = h => h < 12 ? 'AM' : 'PM';
+  const TIME = {
+    zone, offset, at,
+    wall: t => wall(ms(t)),
+    // 2026-12-28
+    day: t => { const w = wall(ms(t)); return w.getUTCFullYear() + '-' + pad(w.getUTCMonth() + 1) + '-' + pad(w.getUTCDate()); },
+    // The station's midnight that begins t's day.
+    midnight: t => { const w = wall(ms(t)); return at(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()); },
+    // Days from a's station date to b's.
+    daysBetween: (a, b) => {
+      const d = x => { const w = asWall(x); return Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()); };
+      return Math.round((d(b) - d(a)) / 86400000);
+    },
+    year: t => wall(ms(t)).getUTCFullYear(),
+    hours: t => wall(ms(t)).getUTCHours(),
+    // 8 PM
+    hour: t => { const h = wall(ms(t)).getUTCHours(); return twelve(h) + ' ' + half(h); },
+    // 1:07 PM
+    clock: t => { const w = wall(ms(t)); return twelve(w.getUTCHours()) + ':' + pad(w.getUTCMinutes()) + ' ' + half(w.getUTCHours()); },
+    // Mon, or Monday; a YYYY-MM-DD day reads as itself.
+    weekday: (t, long) => { const n = DAYS[asWall(t).getUTCDay()]; return long ? n : n.slice(0, 3); },
+    // Dec 28, or Dec 28, 2026
+    monthDay: (t, year) => { const w = asWall(t); return MONTHS[w.getUTCMonth()] + ' ' + w.getUTCDate() + (year ? ', ' + w.getUTCFullYear() : ''); },
+    // 12/28/2026, 1:17:38 PM
+    full: t => {
+      const w = wall(ms(t)), h = w.getUTCHours();
+      return (w.getUTCMonth() + 1) + '/' + w.getUTCDate() + '/' + w.getUTCFullYear() + ', ' +
+        twelve(h) + ':' + pad(w.getUTCMinutes()) + ':' + pad(w.getUTCSeconds()) + ' ' + half(h);
+    },
+    // 11/6/26, 7:45 AM
+    short: t => {
+      const w = wall(ms(t));
+      return (w.getUTCMonth() + 1) + '/' + w.getUTCDate() + '/' + pad(w.getUTCFullYear() % 100) + ', ' + TIME.clock(t);
+    },
+  };
+  root.CC0AC_TIME = TIME;
+
   // ── Sun and moon, computed from the station's position: no outside service.
   // Sunrise equation (as in NOAA's simplified solar calculator), good to a minute or
   // two; the moon is its mean phase, good to about half a day.
@@ -10,7 +75,7 @@
   const sin = d => Math.sin(d * RAD), cos = d => Math.cos(d * RAD);
 
   function sunTimes(day, lat, lon) {
-    const noon = new Date(day); noon.setHours(12, 0, 0, 0);
+    const wd = wall(ms(day)), noon = new Date(at(wd.getUTCFullYear(), wd.getUTCMonth(), wd.getUTCDate(), 12));
     const n = Math.round(noon.getTime() / 86400000 + 2440587.5 - 2451545.0);
     const j = n - lon / 360;
     const m = (357.5291 + 0.98560028 * j) % 360;
@@ -143,16 +208,16 @@
     return { sun, up, moon: moon(now) };
   }
 
-// A clock time in the viewer's own way (weather.html clock).
-const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// A clock time on the station's clock (weather.html clock).
+const clock = d => TIME.clock(d);
 
 // For each solstice and equinox: where the sun rises on a compass, and how high it
 // stands at noon (Akien 2026-12-27, from Earthships: "degrees off magnetic north for
 // sunrise, and degrees of angle for the deepest angle at noon"). A flat horizon.
 function sunAngles(station, events, names, now) {
   const { latitude: lat, longitude: lon } = station;
-  const start = new Date(now.getFullYear(), 0, 1), end = new Date(now.getFullYear() + 1, 0, 1);
-  const year = now.getFullYear() + (now - start) / (end - start);
+  const y = TIME.year(now), start = at(y, 0, 1), end = at(y + 1, 0, 1);
+  const year = y + (now - start) / (end - start);
   const decl = declination(lat, lon, (Number(station.elevation_ft) || 0) * 0.0003048, year);
   const bearing = b => Math.round(((b - (decl ?? 0)) % 360 + 360) % 360);
   const rows = events.map((d, i) => {
@@ -181,16 +246,16 @@ const hm = mins => `${Math.floor(mins / 60)} h ${Math.round(mins % 60)} min`;
 // solstices and equinoxes marked, a dot for today, and what comes next.
 function yearOfDaylight(station, now) {
   const { latitude: lat, longitude: lon } = station;
-  const year = now.getFullYear(), first = new Date(year, 0, 1, 12);
-  const days = Math.round((new Date(year + 1, 0, 1) - new Date(year, 0, 1)) / 86400000);
-  const at = i => new Date(year, 0, 1 + i, 12);
-  const mins = Array.from({ length: days }, (_, i) => daylightMinutes(at(i), lat, lon));
+  const year = TIME.year(now);
+  const days = Math.round((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000);
+  const noonOf = i => new Date(at(year, 0, 1 + i, 12));
+  const mins = Array.from({ length: days }, (_, i) => daylightMinutes(noonOf(i), lat, lon));
   const lo = Math.min(...mins), hi = Math.max(...mins);
   // Near the equator the year barely changes; keep at least two hours of scale so
   // a flat year looks flat.
   const mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 60) * 1.15;
   const X = i => (i + 0.5) / days * 100, Y = m => (mid + half - m) / (2 * half) * 100;
-  const dayOf = d => (new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(year, 0, 1)) / 86400000;
+  const dayOf = d => TIME.daysBetween(`${year}-01-01`, d);
   const line = mins.map((m, i) => `${X(i).toFixed(2)},${Y(m).toFixed(2)}`).join(' ');
 
   // Within 10° of the equator the seasons barely turn: name the month, claim no longest day.
@@ -203,7 +268,7 @@ function yearOfDaylight(station, now) {
     ? ['', 'the shortest day', '', 'the longest day']
     : ['', 'the longest day', '', 'the shortest day'];
   const these = seasons(year);
-  const short = d => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const short = d => TIME.monthDay(d);
   const ticks = these.map(d => `<line x1="${X(dayOf(d))}" x2="${X(dayOf(d))}" y1="0" y2="100"
       stroke="var(--muted)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />`).join('');
   const marks = these.map(d => `<span style="left:${X(dayOf(d))}%">${short(d)}</span>`).join('');
@@ -211,10 +276,10 @@ function yearOfDaylight(station, now) {
   const today = dayOf(now), todayMins = daylightMinutes(now, lat, lon);
   const yesterday = daylightMinutes(new Date(now.getTime() - 86400000), lat, lon);
   const change = Math.round((todayMins - yesterday) * 60);
-  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  const sameDay = (a, b) => TIME.day(a) === TIME.day(b);
   const events = [...these, ...seasons(year + 1)].map((d, i) => ({ d, i: i % 4 }));
   const next = events.find(e => e.d > now || sameDay(e.d, now));
-  const until = Math.round((new Date(next.d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
+  const until = TIME.daysBetween(now, next.d);
   const name = NAMES[next.i][0].toUpperCase() + NAMES[next.i].slice(1);
   const when = until === 0 ? `today, at ${clock(next.d)}` : until === 1 ? `tomorrow, ${short(next.d)}`
     : `in ${until} days, ${short(next.d)}`;

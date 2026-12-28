@@ -50,6 +50,10 @@
     height: ["distance", { mi: [1, 0, " ft", 0], km: [0.3048, 0, " m", 0] }],
     snow: ["rain", { "in": [1, 0, " in", 2], mm: [2.54, 0, " cm", 1] }]
   };
+  // Dates and times: the station's clock (sky.js), never this runtime's locale.
+  function T() { return root.CC0AC_TIME; }
+  // 6024 → "6,024", the same everywhere.
+  function grouped(n) { return String(n).replace(/^(-?\d+)/, function (w) { return w.replace(/\B(?=(\d{3})+$)/g, ","); }); }
   var MISSING = "—";
   var PLACES = { chart: 1, strip: 1, graphic: 1 };
   var NAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
@@ -145,13 +149,12 @@
   FORMATS.sky_emoji = function (text, arg, values, name) {
     return skyEmoji(text, name ? values[name.replace(/sky$/, "day")] : false, values["sky.moon.emoji"]);
   };
-  // "8 PM", in the viewer's way of writing hours.
-  FORMATS.hour = function (iso) { return new Date(iso).toLocaleTimeString([], { hour: "numeric" }); };
+  // "8 PM" on the station's clock.
+  FORMATS.hour = function (iso) { return T().hour(iso); };
   // An hour's label in a strip: midnight is the new day's name.
   HTML_FORMATS.hour_label = function (iso) {
     if (!has(iso)) return "";
-    var d = new Date(iso);
-    return d.getHours() === 0 ? '<span class="day">' + esc(d.toLocaleDateString([], { weekday: "short" })) + "</span>"
+    return T().hours(iso) === 0 ? '<span class="day">' + esc(T().weekday(iso)) + "</span>"
       : esc(FORMATS.hour(iso));
   };
   // A wind's direction ("SE") as an arrow pointing the way it blows.
@@ -221,11 +224,7 @@
   // ── Records and normals (climate.json) ──
   // A temperature is followed by ° alone; anything else by its unit.
   function after(kind, values) { return kind === "temperature" ? "°" : " " + converted(kind, 0, values).label.trim(); }
-  function shortDay(d, year) {
-    var o = { month: "short", day: "numeric" };
-    if (year) o.year = "numeric";
-    return new Date(d + "T12:00").toLocaleDateString([], o);
-  }
+  function shortDay(d, year) { return T().monthDay(String(d), year); }
   FORMATS.short_day = function (d) { return shortDay(d, true); };
   FORMATS.month_day = function (d) { return shortDay(d, false); };
   // Degree days: a difference, whole degrees; none yet reads 0.
@@ -292,20 +291,17 @@
   FORMATS.whole = function (v) { return isNum(v) ? String(Math.round(v)) : String(v); };
   // The first day of a list is "today"; the rest by name. {{=.day|today_or_weekday:air.days.0.day}}
   FORMATS.today_or_weekday = function (d, arg, values) {
-    return d === values[arg] ? "today" : new Date(d + "T12:00").toLocaleDateString([], { weekday: "long" });
+    return d === values[arg] ? "today" : T().weekday(String(d), true);
   };
   // The pollen forecast: a row a day with its index and level, then the plants behind it (once,
   // when the days agree). {{=air.pollen_forecast|pollen_rows}}
   HTML_FORMATS.pollen_rows = function (v, arg, values, name, now) {
     var f = function (k) { return values[name + "." + k]; };
     if (!isNum(f("days.count"))) return "";
-    var local = function (n) {
-      var d = new Date(now + n * 86400000);
-      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    };
+    var local = function (n) { return T().day(now + n * 86400000); };
     var when = function (d) {
       return d === local(0) ? "today" : d === local(1) ? "tomorrow"
-        : new Date(d + "T12:00").toLocaleDateString([], { weekday: "long" });
+        : T().weekday(String(d), true);
     };
     var failed = has(values["air.errors.pollen"]) ? HTML_FORMATS.issued(f("updated"), "air.errors.pollen", values, name, now) : "";
     var days = [];
@@ -341,7 +337,7 @@
   FORMATS.quake_mag = function (m) { return isNum(m) ? "M" + (Math.round(m * 10) / 10).toFixed(1) : String(m); };
   FORMATS.quake_depth = function (km, arg, values) { return isNum(km) ? measure("distance", {})(km / 1.609344, "", values) + " deep" : String(km); };
   FORMATS.quake_when = function (t) {
-    return new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+    return T().weekday(t * 1000) + " " + T().clock(t * 1000);
   };
   // Shallow quakes bright, deep ones darker: depth is most of why one is felt or not.
   function quakeColour(km) { return km < 5 ? "#ffd27a" : km < 10 ? "#ff9f43" : km < 20 ? "#e0603a" : "#a83a3a"; }
@@ -403,11 +399,11 @@
     if (t === null || t === undefined || t === "") return "";
     var d = new Date(typeof t === "number" ? t * 1000 : t);
     if (isNaN(d)) return "";
-    var clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(":00", "");
+    var clock = T().clock(d).replace(":00", "");
     var ref = sameDayAs ? new Date(typeof sameDayAs === "number" ? sameDayAs * 1000 : sameDayAs) : new Date(now);
-    if (d.toDateString() === ref.toDateString()) return clock;
-    if (Math.abs(d - now) > 6 * 86400000) return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + clock;
-    return d.toLocaleDateString([], { weekday: "short" }) + " " + clock;
+    if (T().day(d) === T().day(ref)) return clock;
+    if (Math.abs(d - now) > 6 * 86400000) return T().monthDay(d) + " " + clock;
+    return T().weekday(d) + " " + clock;
   }
   // "Wed 12 AM – 8 AM": an NWS alert's span; the end leaves out its day when it is the start's.
   function span(onset, ends, now) {
@@ -479,14 +475,14 @@
     }).map(function (a) {
       return '<div class="alert' + (a.kind === "lightning" || a.kind === "nws" ? " severe" : "") + '">' +
         (a.id ? '<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="' + esc(a.id) + '">✕</button>' : "") +
-        (a.since ? '<span class="when" title="' + esc(new Date(a.since * 1000).toLocaleString()) + '">' + esc(when(a.since, null, now)) + "</span>" : "") +
+        (a.since ? '<span class="when" title="' + esc(T().full(a.since * 1000)) + '">' + esc(when(a.since, null, now)) + "</span>" : "") +
         "<b>🔔 " + esc(a.title.charAt(0).toUpperCase() + a.title.slice(1)) + "</b>" +
         '<div class="text">' + esc(a.message) + "</div></div>";
     }).join("");
   };
   // "updated 2 min ago · 12/28/2026, 1:17:38 PM" {{=station.written|updated_line}}
   HTML_FORMATS.updated_line = function (iso, arg, values, name, now) {
-    return HTML_FORMATS.age(iso, "updated ", values, name, now) + " · " + new Date(iso).toLocaleString();
+    return HTML_FORMATS.age(iso, "updated ", values, name, now) + " · " + T().full(iso);
   };
 
   // The hourly strip's 24 h / 48 h button, for the page's own showHours.
@@ -547,7 +543,7 @@
     Object.keys(HELD).forEach(function (ch) {
       var why = values[key + ".held." + ch + ".why"];
       if (!has(why)) return;
-      out += '<div class="foot low" title="held back since ' + esc(new Date(values[key + ".held." + ch + ".since"]).toLocaleString()) +
+      out += '<div class="foot low" title="held back since ' + esc(T().full(values[key + ".held." + ch + ".since"])) +
         '">⚠ ' + HELD[ch] + " not believed: " + esc(why) + "</div>";
     });
     if (has(values[key + ".channel"])) parts.push("ch " + esc(values[key + ".channel"]));
@@ -628,8 +624,7 @@
     var s = String(ts);
     var d = /^\d+(\.\d+)?$/.test(s) ? new Date(Number(s) * 1000) : new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + "Z");
     if (isNaN(d) || d.getFullYear() < 2000) return "";
-    return d.toLocaleString([], { month: "numeric", day: "numeric", year: "2-digit", hour: "numeric", minute: "2-digit" })
-      .replace(",", "") + " · ";
+    return T().short(d).replace(",", "") + " · ";
   }
   // {{.last_strike_distance|last_strike}}: "11/6/26 7:45 AM · 19 mi", the time read beside it.
   FORMATS.last_strike = function (mi, arg, values, name) {
@@ -638,11 +633,8 @@
     return strikeTime(at) + measure("distance", {})(mi, "", values);
   };
 
-  function dayOf(ms) {
-    var d = new Date(ms);
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  }
-  function clock(d) { return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function dayOf(ms) { return T().day(ms); }
+  function clock(d) { return T().clock(d); }
   // ── Sun and moon (sky.js works out sky.*; the station's place is station.*) ──
   // A time of day from a stored time: {{sky.sun.rise|clock}}.
   FORMATS.clock = function (iso) { var d = new Date(iso); return isNaN(d) ? String(iso) : clock(d); };
@@ -669,7 +661,7 @@
   FORMATS.elevation = function (ft, arg, values) {
     if (!isNum(ft)) return String(ft);
     var c = converted("height", ft, values), step = Number(arg) || 1;
-    return (Math.round(c.n / step) * step).toLocaleString() + c.label;
+    return grouped(Math.round(c.n / step) * step) + c.label;
   };
   // Visibility: a tenth of a mile under 3, whole miles above.
   FORMATS.visibility = function (mi, arg, values) {
@@ -758,6 +750,11 @@
     var surface = input.surface ? String(input.surface).split(".") : [];
     var now = isNum(input.now) ? input.now : Date.now();
     var used = {}, errors = [];
+    // The station's time zone, as the offsets it keeps (names.py): station.zone.N.from/.offset.
+    var offsets = [];
+    for (var z = 0; z < (values["station.zone.count"] || 0); z++)
+      offsets.push([values["station.zone." + z + ".from"], values["station.zone." + z + ".offset"]]);
+    if (T()) T().zone(offsets);
     // The sun and the moon at the station, worked out here (sky.js) unless the values carry them.
     if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["station.latitude"]) && isNum(values["station.longitude"]))
       values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["station.latitude"],

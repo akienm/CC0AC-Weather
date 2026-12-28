@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -181,6 +182,39 @@ def _read(path: Path) -> dict | None:
     return doc if isinstance(doc, dict) else None
 
 
+_ZONES: dict[int, list[list[int]]] = {}
+
+
+def zone_offsets(now: float | None = None) -> list[list[int]]:
+    """The station's time zone as the pages read it (sky.js, the station's clock): each offset
+    from UTC it keeps, in minutes, with the moment (ms) it starts, from the start of last year
+    to the end of next. From the system's own clock rules (time.localtime), so it needs no
+    zone database, on Windows too."""
+    now = time.time() if now is None else now
+    year = time.localtime(now).tm_year
+    if year not in _ZONES:
+        start = int(time.mktime((year - 1, 1, 1, 0, 0, 0, 0, 0, -1)))
+        end = int(time.mktime((year + 2, 1, 1, 0, 0, 0, 0, 0, -1)))
+
+        def off(s: int) -> int:
+            return (time.localtime(s).tm_gmtoff or 0) // 60
+
+        out = [[start * 1000, off(start)]]
+        s = start
+        while s < end:
+            n = s + 86400
+            if off(n) != out[-1][1]:
+                lo, hi = s, n              # the first second of the new offset
+                while hi - lo > 1:
+                    mid = (lo + hi) // 2
+                    lo, hi = (mid, hi) if off(mid) == out[-1][1] else (lo, mid)
+                out.append([hi * 1000, off(hi)])
+            s = n
+        _ZONES.clear()
+        _ZONES[year] = out
+    return _ZONES[year]
+
+
 def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     """Every name the station has a value for right now, from the files it writes."""
     keys = keys or Keys(write_path / "names.json")
@@ -195,6 +229,7 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
         out[f"station.{k}"] = v
     for k, v in (current.get("units") or {}).items():
         out[f"station.units.{k}"] = v
+    _flat("station.zone", [{"from": f, "offset": o} for f, o in zone_offsets()], out)
 
     out["outlook.zambretti"] = current.get("zambretti")
     out["outlook.pressure_change_3h"] = current.get("pressure_change_3h")

@@ -1,7 +1,9 @@
 """1.8.0: the namespace (SPEC.md 3.4) and the renderer (3.5)."""
 
 import json
+import os
 import re
+import time
 from datetime import datetime, timezone
 import tempfile
 import unittest
@@ -276,8 +278,7 @@ class AirPane(unittest.TestCase):
         self.assertEqual(out["errors"], [])
         rows = self.rows(out["html"])
         self.assertEqual(rows[:3], ["US AQI● 29 Good", "Mostly fromOzone", "📈 Highest today● 44 Good"])
-        # A weekday: the page writes the viewer's ("Thursday"), qjs its own (12/31/2026): step 4.
-        self.assertRegex(rows[3], r"^📈 Highest (\w+day|12/31/2026)● 152 Unhealthy$")
+        self.assertEqual(rows[3], "📈 Highest Thursday● 152 Unhealthy")
         self.assertIn('<span style="color:#ff0000">●</span> 152', out["html"])
         self.assertIn("PM2.54.6 µg/m³", rows)
         self.assertIn("Ozone99 µg/m³", rows)
@@ -446,7 +447,7 @@ class TopOfThePage(unittest.TestCase):
         one = self.draw("top_system_advisories", {"advisories": [{"what": "Porch battery low", "short": "Battery & co",
                                                                   "fix": "", "since": self.T - 600}]})
         self.assertTrue(one.startswith('<details class="warning"><summary>🛠️ System advisory: Battery &amp; co</summary>'), one)
-        self.assertRegex(one, r'<div class="item">Porch battery low <span class="when">since \S+ PM</span></div></details>$')
+        self.assertRegex(one, r'<div class="item">Porch battery low <span class="when">since 1:10 PM</span></div></details>$')
         two = self.draw("top_system_advisories", {"advisories": [{"what": "Disk <sda>", "short": "Disk", "fix": "Replace it"},
                                                                   {"what": "Backup", "short": "Backup", "fix": ""}]},
                         extra={"page.open": True})
@@ -696,9 +697,7 @@ class OutdoorPane(unittest.TestCase):
         self.assertIn('11.0 mph from SSW <span class="arrow" style="transform: rotate(205deg)">↓</span>', self.html)
         self.assertIn("30.36 inHg</span> ↘ -0.07", self.html)
         self.assertIn("1 strike today", self.html)
-        # qjs writes dates in its own locale ("12/28/2026 12:02:00 PM"); the browser in the
-        # viewer's. Only the station-side render (step 4) will need them to agree.
-        self.assertRegex(self.html, r"12/28/\d+ 12:02\S* PM · 7 mi")
+        self.assertIn("12/28/26 12:02 PM · 7 mi", self.html)   # the station's clock
 
     def test_metric(self):
         html = self.draw(units={"temperature": "c", "wind": "kmh", "pressure": "hpa",
@@ -994,3 +993,82 @@ class SkyPane(unittest.TestCase):
         self.assertIn("Full moon · 100% lit", h)
         self.assertIn("full moon in about a day · new moon in about 15 days", h)
         self.assertIn('<div class="moon">🌕</div>', h)
+
+
+class StationClock(unittest.TestCase):
+    """Every date and time a page shows is written on the station's clock (sky.js CC0AC_TIME),
+    in the zone the station sends with its values (station.zone): never the viewer's, never
+    qjs's own locale. So the browser and the station write the same page, wherever either is."""
+
+    NOW = 1798489200000   # 2026-12-28T20:20:00Z: 1:20 PM in Denver, 7:20 AM on the 29th in Sydney
+
+    def setUp(self):
+        self.saved = os.environ.get("TZ")
+
+    def tearDown(self):
+        if self.saved is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = self.saved
+        time.tzset()
+        names._ZONES.clear()
+
+    def zone(self, tz):
+        os.environ["TZ"] = tz
+        time.tzset()
+        names._ZONES.clear()
+        return names.zone_offsets(self.NOW / 1000)
+
+    def js(self, offsets, expr, tz="UTC"):
+        """expr evaluated by the qjs we carry, with the station's zone set and qjs's own TZ elsewhere."""
+        run = subprocess.run(render.command() + ["--std", "-I", str(render.SKY_JS), "-e",
+                             f"CC0AC_TIME.zone({json.dumps(offsets)}); print(JSON.stringify({expr}))"],
+                             capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": tz})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def test_the_zone_with_its_changes(self):
+        denver = self.zone("America/Denver")
+        ms = lambda s: int(datetime.fromisoformat(s).timestamp() * 1000)
+        self.assertIn([ms("2026-03-08T09:00:00+00:00"), -360], denver)   # 2 AM MST becomes 3 AM MDT
+        self.assertIn([ms("2026-11-01T08:00:00+00:00"), -420], denver)   # 2 AM MDT becomes 1 AM MST
+        self.assertEqual({o for _, o in denver}, {-420, -360})
+        self.assertEqual([o for _, o in self.zone("Asia/Kolkata")], [330])
+        self.assertEqual({o for _, o in self.zone("Australia/Sydney")}, {600, 660})
+
+    def test_the_formats(self):
+        denver = self.zone("America/Denver")
+        self.assertEqual(self.js(denver, f"""[CC0AC_TIME.hour({self.NOW}), CC0AC_TIME.clock({self.NOW}),
+            CC0AC_TIME.full({self.NOW}), CC0AC_TIME.short({self.NOW}), CC0AC_TIME.weekday({self.NOW}),
+            CC0AC_TIME.weekday('2026-12-31', true), CC0AC_TIME.monthDay({self.NOW}), CC0AC_TIME.monthDay('2026-01-01', true),
+            CC0AC_TIME.day({self.NOW})]""", tz="Asia/Tokyo"),
+            ["1 PM", "1:20 PM", "12/28/2026, 1:20:00 PM", "12/28/26, 1:20 PM", "Mon", "Thursday",
+             "Dec 28", "Jan 1, 2026", "2026-12-28"])
+
+    def test_across_the_clock_change(self):
+        denver = self.zone("America/Denver")
+        # 8:30 and 9:30 UTC on March 8: 1:30 AM MST, then 3:30 AM MDT.
+        self.assertEqual(self.js(denver, "[CC0AC_TIME.hour(Date.UTC(2026,2,8,8,30)), CC0AC_TIME.hour(Date.UTC(2026,2,8,9,30)),"
+                                 "CC0AC_TIME.daysBetween('2026-03-07', Date.UTC(2026,2,9,12)), CC0AC_TIME.daysBetween(Date.UTC(2026,2,7,7), Date.UTC(2026,2,9,6)),"
+                                 "CC0AC_TIME.midnight(Date.UTC(2026,2,9,12)) - Date.UTC(2026,2,9,6)]"),
+                         ["1 AM", "3 AM", 2, 2, 0])
+
+    def test_another_zone_is_not_the_viewers(self):
+        sydney = self.zone("Australia/Sydney")
+        self.assertEqual(self.js(sydney, f"[CC0AC_TIME.full({self.NOW}), CC0AC_TIME.weekday({self.NOW}, true)]", tz="America/Denver"),
+                         ["12/29/2026, 7:20:00 AM", "Tuesday"])
+
+    def test_a_page_written_where_the_station_is(self):
+        # The station in Sydney gathers its values; the renderer runs in Denver; the page says Sydney.
+        self.zone("Australia/Sydney")
+        folder = station(Path(tempfile.mkdtemp()), [ATLAS])
+        doc = json.loads((folder / "current.json").read_text())
+        doc["written"] = "2026-12-28T20:17:38Z"
+        (folder / "current.json").write_text(json.dumps(doc))
+        values = names.gather(folder)
+        self.zone("America/Denver")
+        mp = display.load()
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
+                             "surface": "dashboard", "values": values, "now": self.NOW})
+        self.assertEqual(out["errors"], [])
+        self.assertIn("12/29/2026, 7:17:38 AM", out["html"])
