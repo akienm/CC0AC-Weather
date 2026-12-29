@@ -81,7 +81,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, hub_point, pace, quakes
+from cc0ac import air, catalog, hub_point, names, pace, quakes
 from cc0ac.recorder import (
     Recorder,
 )
@@ -349,6 +349,16 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
                              daemon=True, name="quakes").start()
         else:
             log.warning("Earthquakes are on but [station] latitude/longitude are not set; earthquakes off")
+
+    # The sources, named (catalog.py): sources.json for the namespace, and the owner's own
+    # fetched sources ([source.<name>] in config.ini) started.
+    taken = set(names.Keys(write_path / "names.json").sensors.values()) | names.RESERVED
+    try:
+        catalog.write(cfg, write_path, taken)
+    except OSError as exc:
+        log.warning("sources.json not written: %s", exc)
+    catalog.start_own(cfg, write_path, cfg.get("forecast", "contact", fallback="").strip()
+                      or "github.com/akienm/CC0AC-Weather", taken)
 
     # Records and normals: climate.json every hour (climate.py).
     def outdoor_days() -> list[dict]:

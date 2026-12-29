@@ -23,6 +23,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from . import catalog, iolog
 from .sources import OUTDOOR_TYPES
 
 # The stored fields (sources/__init__.py FIELDS) as channel names, and the kind of
@@ -61,7 +62,8 @@ DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
 
 # The five roots (SPEC 3.4.0). A sensor's key may not be one of them, nor a document's name.
 ROOTS = ("source", "database", "process", "display", "station")
-RESERVED = set(ROOTS) | set(DOCUMENTS) | {"outlook", "sky", "advisories", "warnings", "sensors"}
+RESERVED = (set(ROOTS) | set(DOCUMENTS) | set(catalog.BUILT_IN)
+            | {"outlook", "sky", "advisories", "warnings", "sensors"})
 
 SEGMENT = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -272,7 +274,21 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
 
     for name, items in lists.items():
         _flat(f"sensors.{name}", items, out)
-    for doc in DOCUMENTS:
+    # The sources (catalog.py, sources.json): what each is, whether it is on, what it writes,
+    # and how its last fetch went.
+    for name, spec in (_read(write_path / "sources.json") or {}).items():
+        if not isinstance(spec, dict) or not SEGMENT.match(name):
+            continue
+        _flat(f"source.{name}", spec, out)
+        sent = iolog.latest(spec["log"]) if isinstance(spec.get("log"), str) and iolog.NAME.fullmatch(spec["log"]) else None
+        if sent:
+            out[f"source.{name}.last.at"] = (sent.get("last") or {}).get("at")
+            out[f"source.{name}.last.ok"] = (sent.get("last") or {}).get("ok")
+            out[f"source.{name}.last.detail"] = (sent.get("last") or {}).get("detail")
+            out[f"source.{name}.last_ok"] = sent.get("last_ok")
+    taken = set(keys.sensors.values()) | set(keys.retired) | RESERVED
+    own_docs = [n for n in catalog.documents(write_path) if n not in taken]
+    for doc in (*DOCUMENTS, *own_docs):
         data = _read(write_path / f"{doc}.json")
         if data is not None:
             _flat(doc, data, out)

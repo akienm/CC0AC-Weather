@@ -459,6 +459,16 @@ miles = 100
 min_magnitude = 2.5
 ; every = 120
 
+; Your own sources: any web address that answers in JSON, fetched on a timer and
+; kept as <name>.json beside the station's data. Its values are named <name>.…
+; (river.value.flow), for a template in your own display folder ([web] pages) to
+; show. Never faster than every minute; a failed fetch keeps the last answer and
+; shows on the Status page. Remove the leading ; to switch one on.
+;[source.river]
+;url = https://waterservices.usgs.gov/nwis/iv/?format=json&sites=09430500&parameterCd=00060
+;every = 15m
+;parser = json
+
 [climate]
 ; Records (hottest, coldest, highest gust, wettest day; for the day, month, year
 ; and all time) and how today compares with normal, written hourly to
