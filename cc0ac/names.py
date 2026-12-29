@@ -187,13 +187,14 @@ _ZONES: dict[int, list[list[int]]] = {}
 
 def zone_offsets(now: float | None = None) -> list[list[int]]:
     """The station's time zone as the pages read it (sky.js, the station's clock): each offset
-    from UTC it keeps, in minutes, with the moment (ms) it starts, from the start of last year
-    to the end of next. From the system's own clock rules (time.localtime), so it needs no
+    from UTC it keeps, in minutes, with the moment (ms) it starts, from 2000 to the end of next
+    year: far enough back for the oldest history a station shows (its status page, all-time
+    charts). From the system's own clock rules (time.localtime), so it needs no
     zone database, on Windows too."""
     now = time.time() if now is None else now
     year = time.localtime(now).tm_year
     if year not in _ZONES:
-        start = int(time.mktime((year - 1, 1, 1, 0, 0, 0, 0, 0, -1)))
+        start = int(time.mktime((min(2000, year - 1), 1, 1, 0, 0, 0, 0, 0, -1)))
         end = int(time.mktime((year + 2, 1, 1, 0, 0, 0, 0, 0, -1)))
 
         def off(s: int) -> int:

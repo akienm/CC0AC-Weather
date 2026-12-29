@@ -61,6 +61,8 @@
     weekday: (t, long) => { const n = DAYS[asWall(t).getUTCDay()]; return long ? n : n.slice(0, 3); },
     // Dec 28, or Dec 28, 2026
     monthDay: (t, year) => { const w = asWall(t); return MONTHS[w.getUTCMonth()] + ' ' + w.getUTCDate() + (year ? ', ' + w.getUTCFullYear() : ''); },
+    // 12/1/2026
+    date: t => { const w = wall(ms(t)); return (w.getUTCMonth() + 1) + '/' + w.getUTCDate() + '/' + w.getUTCFullYear(); },
     // 12/28/2026, 1:17:38 PM
     full: t => {
       const w = wall(ms(t)), h = w.getUTCHours();

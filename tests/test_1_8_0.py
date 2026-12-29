@@ -1053,6 +1053,13 @@ class StationClock(unittest.TestCase):
                                  "CC0AC_TIME.midnight(Date.UTC(2026,2,9,12)) - Date.UTC(2026,2,9,6)]"),
                          ["1 AM", "3 AM", 2, 2, 0])
 
+    def test_an_old_date_keeps_its_own_clock(self):
+        # The status page's oldest reading, 2021-03-22 06:04 UTC, was 12:04 AM MDT: summer time
+        # had begun on March 14 that year. Before 1.8.0 the zone began last year, and it read 3/21.
+        denver = self.zone("America/Denver")
+        self.assertEqual(self.js(denver, "[CC0AC_TIME.date('2021-03-22T06:04:51Z'), CC0AC_TIME.clock('2021-03-22T06:04:51Z')]"),
+                         ["3/22/2021", "12:04 AM"])
+
     def test_another_zone_is_not_the_viewers(self):
         sydney = self.zone("Australia/Sydney")
         self.assertEqual(self.js(sydney, f"[CC0AC_TIME.full({self.NOW}), CC0AC_TIME.weekday({self.NOW}, true)]", tz="America/Denver"),

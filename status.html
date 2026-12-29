@@ -49,11 +49,17 @@
 </div>
 <div id="error"></div>
 <div id="warnings"></div>
+<div id="cards">
 <div class="card"><div class="name">This station</div><table id="station"></table></div>
 <div class="card"><div class="name">Sensors</div><table id="sensors"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
 <div class="card"><div class="name">Sent to</div><table id="sends"></table></div>
 <div class="card"><div class="name">Charts</div><table id="charts"></table></div>
+</div>
+<script src="/sky.js"></script>
+<script src="/render.js"></script>
+<script src="/display.js"></script>
+<script src="/values.js"></script>
 
 <script>
 "use strict";
@@ -95,7 +101,27 @@ function bytes(n) {
   return n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`;
 }
 
+// 1.8: the page is drawn from the station's display files (display/status.ini and its
+// filelets) with the shared renderer, the station's clock included; without them, as before.
+function drawStatus(d) {
+  const map = window.CC0AC_DISPLAY;
+  if (!window.CC0AC || !map || !("page_status" in map.files)) return false;
+  const values = {...(window.CC0AC_VALUES || {}), ...CC0AC.statusValues(d)};
+  const draw = root => {
+    const out = CC0AC.render({files: map.files, units: map.units, root, surface: "status", now: Date.now(), values});
+    for (const e of out.errors) console.error("[display]", root, e);
+    return out.html;
+  };
+  $("title").textContent = d.title || "CC0AC Weather";
+  document.title = `${d.title || "CC0AC Weather"} Status`;
+  $("written").innerHTML = draw("status_written");
+  $("warnings").innerHTML = draw("status_warnings");
+  $("cards").innerHTML = draw("page_status");
+  return true;
+}
+
 function show(d) {
+  if (drawStatus(d)) return;
   $("title").textContent = d.title || "CC0AC Weather";
   document.title = `${d.title || "CC0AC Weather"} Status`;
   $("written").textContent = `version ${d.version} · as of ${new Date(d.now).toLocaleString()} (${d.timezone})`;

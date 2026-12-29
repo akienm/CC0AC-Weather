@@ -27,6 +27,7 @@
 // display.<surface>.<name> before <name>: the most specific name wins (SPEC 3.4.2).
 //
 // qjs:     qjs --std render.js < {"files", "units", "values", "root", "surface", "now"}  →  {"html", "used", "errors"}
+//          and "status": /status.json, read as status.* names, for the status page
 //          now: the time to show ages against, in ms; the station's clock, the browser's
 // browser: CC0AC.render({...}) the same; CC0AC.format(value, format, values) for one value.
 
@@ -977,13 +978,128 @@
     return { html: html, used: Object.keys(used).sort(), errors: errors };
   }
 
-  var api = { render: render, format: format, escape: esc, KINDS: KINDS, FORMATS: FORMATS, HTML_FORMATS: HTML_FORMATS };
+  // ── The status page (status.html): the station's own state, from /status.json.
+  // A stretch of seconds, as status.html has always written it: 45 s, 12 min, 5 h, 3 days.
+  function stretch(s) {
+    if (!isNum(s)) return MISSING;
+    s = Math.max(0, Math.round(s));
+    if (s < 90) return s + " s";
+    if (s < 5400) return Math.round(s / 60) + " min";
+    if (s < 172800) return Math.round(s / 3600) + " h";
+    return Math.round(s / 86400) + " days";
+  }
+  FORMATS.span = stretch;
+  FORMATS.bytes = function (n) {
+    if (!isNum(n)) return MISSING;
+    return n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " kB";
+  };
+  FORMATS.secs = function (s) { return isNum(s) ? s.toFixed(s < 10 ? 2 : 1) + " s" : MISSING; };
+  FORMATS.grouped = function (n) { return isNum(n) ? grouped(n) : String(n); };
+  FORMATS.date = function (t) { return T() ? T().date(t) : new Date(t).toLocaleDateString(); };
+  FORMATS.full_time = function (t) { return T() ? T().full(t) : new Date(t).toLocaleString(); };
+  // hub-raw/2026-12-28.log → 2026-12-28
+  FORMATS.log_day = function (f) { return String(f).split("/").pop().replace(".log", ""); };
+  // How long ago, red past a quiet spell: {{=.updated|ago:900}}; never heard, "never".
+  HTML_FORMATS.ago = function (iso, quiet, values, name, now) {
+    if (!has(iso)) return '<span class="muted">never</span>';
+    var s = (now - new Date(iso).getTime()) / 1000;
+    return '<span class="' + (quiet && s > Number(quiet) ? "bad" : "") + '" title="' + esc(FORMATS.full_time(iso)) + '">' +
+      stretch(s) + " ago</span>";
+  };
+  // A log on disk, opened in a new window: {{=.f|log_link}} (labelled by its day) or
+  // {{=.f|log_link:who}} (by the item's `who` and day); .find, beside it, jumps to a line.
+  HTML_FORMATS.log_link = function (f, label, values, name) {
+    if (!has(f)) return "";
+    var item = name.replace(/\.[^.]*$/, ""), find = values[item + ".find"];
+    // Form-encoded, as the browser's URLSearchParams writes it (a space is +).
+    var enc = function (s) {
+      return encodeURIComponent(String(s)).replace(/[!'()~]/g, function (c) { return "%" + c.charCodeAt(0).toString(16).toUpperCase(); }).replace(/%20/g, "+");
+    };
+    var q = "f=" + enc(f) + (has(find) ? "&find=" + enc(find) : "");
+    var text = (label ? values[item + "." + label] + " " : "") + FORMATS.log_day(f);
+    return '<a href="/log?' + esc(q) + '" target="_blank" rel="noopener">' + esc(text) + "</a>";
+  };
+
+  // A document's values under dotted names, as the station's names.py does: a list's items by
+  // number, and its count. For a page that reads a station document of its own (status.json).
+  function flatten(prefix, value, out) {
+    out = out || {};
+    if (Array.isArray(value)) {
+      out[prefix + ".count"] = value.length;
+      value.forEach(function (v, i) { flatten(prefix + "." + i, v, out); });
+    } else if (value && typeof value === "object") {
+      Object.keys(value).forEach(function (k) { flatten(prefix + "." + k, value[k], out); });
+    } else out[prefix] = value;
+    return out;
+  }
+
+  // /status.json as the status page's names (status.*): its named groups (a sensor's
+  // receivers and logs, the chart periods) become lists, in the order they came, each item
+  // carrying its own name, so a filelet repeats over them like any other list.
+  function statusValues(d) {
+    d = d || {};
+    var listOf = function (obj, key) {
+      return Object.keys(obj || {}).map(function (k) {
+        var item = {}; item[key] = k;
+        var v = obj[k];
+        if (v && typeof v === "object") Object.keys(v).forEach(function (f) { item[f] = v[f]; });
+        return item;
+      });
+    };
+    var doc = {};
+    Object.keys(d).forEach(function (k) { doc[k] = d[k]; });
+    doc.history = d.history || {};
+    if (!isNum(doc.history.readings) && !doc.history.error) doc.history.readings = 0;
+    doc.backup_made = !!d.backup;
+    // Items that are plain words could read as names of things (a repeat's {{.}}): wrap them.
+    doc.warnings = (d.warnings || []).map(function (w) { return { text: w }; });
+    doc.sources = (d.sources || []).map(function (s) {
+      var o = {}; Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+      o.logs = (s.logs || []).map(function (f) { return { f: f }; });
+      return o;
+    });
+    doc.sends = (d.sends || []).map(function (s) {
+      var o = {}; Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+      o.last = s.last || {};
+      o.logs = (s.logs || []).map(function (f) { return { f: f }; });
+      return o;
+    });
+    doc.sensors = (d.sensors || []).map(function (s) {
+      var o = {};
+      Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+      o.label = s.name || s.id;
+      o.low = !!(s.battery && s.battery !== "normal");
+      o.reception = listOf(s.reception, "who");
+      o.logs = listOf(s.logs, "who");
+      // A held-back reading the station since worked out is no longer a worry.
+      o.suspect = listOf(s.suspect, "field").filter(function (h) { return String(h.why || "").indexOf("worked out") !== 0; });
+      return o;
+    });
+    var c = d.charts || {};
+    doc.periods = Object.keys(c).filter(function (p) { return p !== "since"; }).map(function (p) {
+      var s = c[p] || {}, o = { period: p };
+      Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+      o.avg_s = s.made ? s.made_s / s.made : null;
+      return o;
+    });
+    return flatten("status", doc);
+  }
+  HTML_FORMATS.span_since = function (iso, arg, values, name, now) {
+    return has(iso) ? esc(stretch((now - new Date(iso).getTime()) / 1000)) : MISSING;
+  };
+
+  var api = { render: render, format: format, escape: esc, flatten: flatten, statusValues: statusValues, KINDS: KINDS, FORMATS: FORMATS, HTML_FORMATS: HTML_FORMATS };
   root.CC0AC = api;
 
   // Run by qjs on the station: the input on stdin, the result on stdout.
   if (typeof std !== "undefined" && std.in) {
     var out;
-    try { out = render(JSON.parse(std.in.readAsString())); }
+    try {
+      var job = JSON.parse(std.in.readAsString());
+      // A status page: /status.json as it is, under status.* names (statusValues).
+      if (job.status) job.values = Object.assign({}, job.values || {}, statusValues(job.status));
+      out = render(job);
+    }
     catch (e) { out = { html: "", used: [], errors: ["the renderer stopped: " + e] }; }
     std.out.puts(JSON.stringify(out) + "\n");
   }
