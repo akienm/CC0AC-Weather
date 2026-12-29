@@ -476,8 +476,8 @@ function renderWarnings(data) {
   const list = (data && data.advisories) || ((data && data.warnings) || []).map(w => ({ what: w, short: w, fix: '' }));
   const open = !!box.querySelector('details[open]');
   const unit = drawUnit('top_system_advisories', {'page.open': open});
-  if (unit !== null) { box.innerHTML = unit; return; }
-  if (!list.length) { box.innerHTML = ''; return; }
+  if (unit !== null) { fill(box, unit); return; }
+  if (!list.length) { fill(box, ''); return; }
   const title = list.length === 1 ? `System advisory: ${esc(list[0].short)}`
     : `System advisories (${list.map(a => esc(a.short)).join(', ')})`;
   box.innerHTML = `<details class="warning"${open ? ' open' : ''}><summary>🛠️ ${title}</summary>`
@@ -499,12 +499,12 @@ function renderStationAlerts() {
   const key = JSON.stringify(list) + (window.CC0AC_VALUES || {})['station.written'];
   if (drawn.station === key) return;
   drawn.station = key;
-  document.getElementById('station-alerts').innerHTML = drawUnit('top_station_alerts', {'page.cancelled': gone}) ?? list.map(a =>
+  fill(document.getElementById('station-alerts'), drawUnit('top_station_alerts', {'page.cancelled': gone}) ?? list.map(a =>
     `<div class="alert${a.kind === 'lightning' || a.kind === 'nws' ? ' severe' : ''}">`
     + (a.id ? `<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="${esc(a.id)}">✕</button>` : '')
     + (a.since ? `<span class="when" title="${esc(new Date(a.since * 1000).toLocaleString())}">${esc(when(a.since))}</span>` : '')
     + `<b>🔔 ${esc(a.title.charAt(0).toUpperCase() + a.title.slice(1))}</b>`
-    + `<div class="text">${esc(a.message)}</div></div>`).join('');
+    + `<div class="text">${esc(a.message)}</div></div>`).join(''));
 }
 
 document.getElementById('station-alerts').addEventListener('click', e => {
@@ -526,7 +526,7 @@ function renderAlerts(fc) {
   const box = document.getElementById('alerts');
   const list = [...((fc && fc.alerts) || [])].sort((a, b) => isSevere(b) - isSevere(a));
   const unit = drawUnit('top_weather_alerts', {'page.open': !!box.querySelector('details.group[open]')});
-  if (unit !== null) { box.innerHTML = unit; return; }
+  if (unit !== null) { fill(box, unit); return; }
   const one = a => {
     const s = span(a.onset, a.ends);
     return `<details class="alert${isSevere(a) ? ' severe' : ''}"><summary>⚠️ ${esc(a.event)}${s ? ` · ${esc(s)}` : ''}</summary>
@@ -887,18 +887,39 @@ function showLowerPane(buttons) {
 
 const drawn = {};
 
+// 1.8 refresh (SPEC 3.5.3): a new drawing is laid over the one showing, node by node, so
+// only what changed is touched. No flicker; the hourly strip keeps its scroll; a value
+// the reader is selecting stays put. A node of another kind is replaced whole. What the
+// reader opened is passed back in (page.open) or restored by pane() below.
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  fillNodes(a, b);
+}
+function fillNodes(a, b) {
+  const was = [...a.childNodes], now = [...b.childNodes];
+  was.forEach((n, i) => i < now.length ? morph(n, now[i]) : n.remove());
+  for (const n of now.slice(was.length)) a.appendChild(n);
+}
+function fill(box, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  fillNodes(box, t.content);
+}
+
 function pane(id, key, html) {
   if (drawn[id] === key) return;
   drawn[id] = key;
   const box = document.getElementById(id);
-  const strip = box.querySelector('.hours');
-  const scroll = strip ? strip.scrollLeft : 0;
+  // A day keeps its open by name: at midnight the list moves up a day under it.
   const open = [...box.querySelectorAll('details[open] summary span:first-child')].map(e => e.textContent);
-  box.innerHTML = html;
-  const after = box.querySelector('.hours');
-  if (after) after.scrollLeft = scroll;
-  for (const d of box.querySelectorAll('details'))
-    if (open.includes(d.querySelector('summary span:first-child')?.textContent)) d.open = true;
+  fill(box, html);
+  for (const d of box.querySelectorAll('details')) {
+    const name = d.querySelector('summary span:first-child')?.textContent;
+    if (name != null) d.open = open.includes(name);
+  }
 }
 
 const OUTDOOR = ['Atlas', 'Iris', '5N1', 'outdoor'];   // sources/__init__.py OUTDOOR_TYPES
@@ -923,7 +944,7 @@ function drawCurrent() {
   pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
        drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
   const w = document.getElementById('written');
-  w.innerHTML = drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`;
+  fill(w, drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`);
   document.getElementById('error').textContent = '';
   drawForecast();
   // Records and quakes show °F and miles too: if they came before the station's units,
@@ -1302,7 +1323,7 @@ function quakeCard(q) {
 function drawQuakes() {
   const q = window.ACURITE_QUAKES;
   const line = drawUnit('quake_line') ?? quakeLine(q), box = document.getElementById('quake-line');
-  if (box.innerHTML !== line) box.innerHTML = line;
+  fill(box, line);
   pane('p-quakes', [JSON.stringify(q || null), Math.floor(Date.now() / 60000), Units.key(),
                     (window.CC0AC_VALUES || {})['station.written']].join('|'),
        drawUnit('pane_quakes') ?? quakeCard(q));
