@@ -11,7 +11,8 @@ Setup asks one thing about updates:
 - **Yes** (the default): it installs security fixes and small repairs by itself.
 - **No**: it's an appliance, so leave it alone. Nothing is ever downloaded.
 
-You can change the answer later on the settings page (`/config`, `[updates]`).
+You can change the answer later on the settings page (`/config`, `automatic` under
+`[station.updates]`; `[updates]` before 1.8).
 
 ## Versions
 
@@ -19,7 +20,7 @@ A version number looks like **`1.2.0/1`**: `<major>.<minor>.<revision>/<security
 
 - The **revision** (`1.2.0` → `1.2.1`) is a small repair.
 - The **minor** version (`1.2` → `1.3`) is a bigger change. The new version is
-  installed beside the old one, and your `config.ini` and readings are kept.
+  installed beside the old one, and your settings and readings are kept.
 - The **major** version (`1.4` → `2.0`) is taken the same way. 1.4.0 is the first
   to take one; a house on an older 1.x moves to 1.4.0 first.
 - The **security revision** (`/1` → `/2`) is numbered on its own. A security fix
@@ -207,6 +208,20 @@ installed. It also adds notices about the station itself (started, stopped, a
 sensor quiet, a reading held back), formatted report emails, and two setup-page
 fixes. All of it is on only where alerts or reports already are.
 
+## 1.8: the settings move, and qjs
+
+1.8 moves config.ini's settings into station.ini, source.ini, process.ini and
+display.ini on its first start (the README's *Where your settings live*). config.ini
+is kept, with a note at the top, so if 1.8 doesn't prove healthy and the station rolls
+back, 1.7 still finds every setting. One thing doesn't carry: a setting changed while
+back on 1.7 is not in the four files when 1.8 is tried again. Change it again on 1.8's
+settings page.
+
+1.8 also brings [qjs](https://github.com/quickjs-ng/quickjs) (QuickJS-ng, MIT) in
+`vendor/qjs`, which the station uses to build its pages. It is part of the release,
+checked by its SHA-256; nothing is downloaded for it. Taking the update is agreeing to
+it; to stay on 1.7, answer No above before 1.8 arrives.
+
 ## When it checks
 
 At install the station picks a time to check, 06:00 unless you choose another,
@@ -393,7 +408,7 @@ time, whether or not updates are on:
   Pi on one reports nothing. Runs as root, because reading a disk's SMART needs
   it; the result is `disks.json` beside the boot loader.
 - **Backup, once a week**, on the station's day, if `[backup] path` is set:
-  `config.ini`, a consistent copy of the readings database taken while the
+  the settings (station.ini, source.ini, process.ini, display.ini, and config.ini), a consistent copy of the readings database taken while the
   station runs, and `history.csv`, in one file named
   `cc0ac-weather-<computer>-<date>.tar.gz`. The newest `keep` (8) of this
   computer's are kept and its older ones deleted; nothing else in the folder is

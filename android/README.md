@@ -54,6 +54,12 @@ Units follow the station's own settings (°F or °C; mph, km/h, m/s or knots). T
 forecast is whatever the station shows: the National Weather Service in the US,
 or Open-Meteo elsewhere.
 
+**From a 1.8 station (app 3.3 and later),** the widget's lines are filled in by the
+station from `display/widget.ini`, in the station's units and clock (12- or 24-hour),
+and an owner can change them by copying that file into their own `display/` folder
+(the main README, *Making it yours*). A 1.7 station has no such lines; the app then
+draws the widget from the readings itself, as before.
+
 ### Setting it up
 
 In the app, **⋮ > Put a widget on the home screen** adds one already set to the

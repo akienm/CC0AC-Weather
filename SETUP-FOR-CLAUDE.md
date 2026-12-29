@@ -53,8 +53,9 @@ It gives the hub its address and answers AcuRite's server name with itself. Noth
   `versions/`. It updates itself if the person said yes in setup (UPDATES.md);
   `sudo python3 /opt/cc0ac-weather/bootloader.py status` says which version runs.
   Don't `git pull` there: it isn't a clone any more.
-- Settings: `/var/lib/cc0ac-weather/.cc0ac-weather/config.ini` (also editable in
-  the browser at `/config.cgi`). Data: `/var/lib/cc0ac-weather/AcuRite/`.
+- Settings: `/var/lib/cc0ac-weather/.cc0ac-weather/` — since 1.8 `station.ini`,
+  `source.ini`, `process.ini` and `display.ini` (config.ini beside them is no longer
+  read); also editable in the browser at `/config.cgi`. Data: `/var/lib/cc0ac-weather/AcuRite/`.
 - Services: `cc0ac-weather` (the boot loader, which runs the program, the
   alerts, the disk check and the backup), `dnsmasq`, `nftables`.
 

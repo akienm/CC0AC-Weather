@@ -178,6 +178,16 @@ last heard. "Not found yet" means the hub hasn't been found on this computer's
 network: check that both are on the same router. To remove it again:
 [Uninstall](#uninstall).
 
+**One program it carries (since 1.8).** The station uses
+[qjs](https://github.com/quickjs-ng/quickjs) (QuickJS-ng, MIT licence) to build its
+pages: the same small JavaScript file your browser runs to draw the dashboard, the
+station runs with qjs to fill in the phone widget. It comes with the station
+(`vendor/qjs`, 3.9 MB), exactly as QuickJS-ng released it and checked by its SHA-256
+before it runs; nothing is downloaded for it. Installing or updating to 1.8 is saying
+yes to it. If you'd rather not, stay on 1.7: turn automatic updates off (below,
+[Looked after for you](#looked-after-for-you)) before 1.8 arrives, and the station
+keeps working as it is. 1.7 gets no further updates.
+
 - **Easiest:** a ready-made Raspberry Pi card, [below](#the-easy-way-a-ready-made-raspberry-pi-card).
 - **A Windows computer, step by step:** [Start here on Windows](#start-here-on-windows).
 - **Any other computer:** [one command](#other-computers-one-command).
@@ -286,7 +296,7 @@ That's it: the dashboard is at the same address, and the charts are linked from 
 
 ## On Android: the weather app, and the kiosk
 
-There are two Android apps, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.0)
+There are two Android apps, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.3)
 ([android/README.md](android/README.md) has the details):
 
 - **CC0AC Weather** (`cc0ac-weather.apk`), for your own phone. It opens on your
@@ -396,7 +406,9 @@ Set its **Server Name** back to `atlasapi.myacurite.com` on its own page
   repairs by itself, or leave it alone. Each new version is tried and rolled
   back if it doesn't work. When a new version is out, the setup page says
   🟢 **Update available** with an **Update now** button, so you needn't wait
-  for the weekly check. [UPDATES.md](UPDATES.md) has the details.
+  for the weekly check. To turn updates off later, open the settings page
+  (`/config`) and set `automatic = no` under `[station.updates]` (`[updates]`
+  before 1.8), then Save. [UPDATES.md](UPDATES.md) has the details.
 - **Disks.** Once a day it asks each disk about its own health (SMART) and
   says so on the dashboard, and by phone alert, when one is failing.
 - **Backup.** Once a week, if you name a folder, a Windows share
@@ -443,9 +455,11 @@ cp ~/dev/src/CC0AC-Weather/config.ini.example ~/.cc0ac-weather/config.ini
 
 Edit `~/.cc0ac-weather/config.ini`: `write_path`, a section per sensor, named by
 its ID, with its `title` (see [Sensors: names, icons and links](#sensors-names-icons-and-links)), `hub_id` under `[hub]` (the hub's MAC, from its local web page),
-and `[web] enabled = true`. Settings that a later update brings are added to the
-end of this file at their defaults (every upload off), so it always lists every
-option there is. Then install the service:
+and `[web] enabled = true`. On its first start the station moves these settings
+into four files beside it (see [Where your settings live](#where-your-settings-live));
+from then on, edit those, or use the settings page. Settings that a later update
+brings are added at their defaults (every upload off), so the files always list
+every option there is. Then install the service:
 
 ```bash
 sudo cp ~/dev/src/CC0AC-Weather/cc0ac-weather@.service /etc/systemd/system/
@@ -839,7 +853,7 @@ Dew point off, for example, leaves the temperature more room. A line left off
 still shows in the chart's legend, struck through; click its name there to
 see it until the page reloads. Any line on any chart can be hidden that way.
 
-In config.ini it is the `[layout]` section:
+In display.ini it is the `[display.layout]` section (shown here by its short name):
 
 ```ini
 [layout]
@@ -905,17 +919,18 @@ advisories say so (on the page only, not by email). The published dashboard's
 ages ("3 min ago") turn red only once they are older than the interval as well,
 since the copy is that old by design.
 
-In config.ini it is `[publish]`: `regen`, `pages`, `every`, `path`, `user`,
+In process.ini it is `[process.publish]`: `regen`, `pages`, `every`, `path`, `user`,
 `password`, `key_file`.
 
 ### Settings in the browser
 
-`http://THIS_BOX:12345/config.cgi` shows config.ini in one large pane, with
+`http://THIS_BOX:12345/config.cgi` shows all the settings in one large pane, with
 Save and Revert. Save checks the text still reads as an ini file (a missing
-section header, a repeated section or option, or a broken `%(name)s` is refused
-with the line it's on), keeps the old file as `config.ini.previous`, writes the
-new one and restarts the service, so a change takes effect at once. Revert
-throws away edits you haven't saved.
+section header, a repeated section or option, a heading that isn't under
+`station`, `source`, `process` or `display`, or a broken `%(name)s` is refused
+with the line it's on), puts each section back in its file, keeps each old file
+as `<name>.previous`, and restarts the service, so a change takes effect at once.
+Revert throws away edits you haven't saved.
 
 The page answers only addresses on your own network and the box itself; there
 is **no password yet**, so anyone on your network can open it, and it shows
@@ -926,6 +941,31 @@ pages load (`current.js`, `forecast.js`, `/history.json`); your own pages,
 `/current.json`, `/summaries.json` and `history.csv` are for your network only.
 Use the box's own address (`http://10.0.0.x:12345/`), not your outside name: a
 router that loops your outside name back to you makes you look like a visitor.
+
+### Where your settings live
+
+Since 1.8 the settings are four files in the station's folder (`~/.cc0ac-weather/`,
+or wherever config.ini was), split by what they are about, and each section is
+headed by its full name:
+
+| File | Holds | For example |
+|---|---|---|
+| `station.ini` | the station itself | `[station]`, `[station.units]`, `[station.web]`, `[station.updates]`, `[station.device]` |
+| `source.ini` | where readings come from | `[source.hub]`, `[source.forecast]`, `[source.quakes]`, and each sensor: `[source.sensor.00001234]` |
+| `process.ini` | what's done with them | `[process.alerts]`, `[process.alert_rules]`, `[process.calibration]`, `[process.publish]`, `[process.backup]`, the weather networks |
+| `display.ini` | how they're shown | `[display.layout]`, `[display.outdoor_rows]`, `[display.buttons]` |
+
+Every setting inside means what it did. This README, and older notes, often name a
+section by its short name: `[units]` is `[station.units]`, `[layout]` is
+`[display.layout]`, a sensor's `[00001234]` is `[source.sensor.00001234]`.
+
+**A station that already had a config.ini** moves it across by itself on its first
+start of 1.8. config.ini stays beside the new files, untouched except for a note at
+the top saying it is no longer read, so going back to 1.7 still finds your
+settings. Changing config.ini after the move does nothing.
+
+**The 12- or 24-hour clock** is `clock = 12` or `clock = 24` under
+`[station.units]`. Unset, US units read 12-hour and metric or UK units 24-hour.
 
 ### The status page
 
@@ -1013,8 +1053,8 @@ ignored, and the log says so.
 
 ### Sensors: names, icons and links
 
-Each sensor has its own section in config.ini, named by its ID, at the end of
-the file:
+Each sensor has its own section in source.ini, `[source.sensor.<its ID>]`; shown
+here by its short name, the ID alone, as config.ini had it:
 
 ```ini
 [00001234]
@@ -1051,8 +1091,8 @@ heading and the browser tab of every page.
 
 **Colors.** All the colors and the font are in `theme.css`: background, cards,
 text, the accent color, warnings, and one color per chart line. Make a folder
-for your own files, name it in config.ini, copy the theme there and edit the
-copy:
+for your own files, name it in the settings (`pages` under `[station.web]`), copy
+the theme there and edit the copy:
 
 ```bash
 mkdir -p ~/.cc0ac-weather/pages
@@ -1069,6 +1109,15 @@ change on reload. Anything in that folder with the same name as a shipped file
 also copy a whole page there and change its layout. Updating the program never
 touches the folder. A copied page does not get later fixes to the original, so
 copy only what you mean to change.
+
+**What the cards say, and the widget (since 1.8).** The dashboard, the status
+page and the phone widget are drawn from small template files in the program's
+`display/` folder: `.ini` files list the parts (a pane, a card, its rows, in
+order) and each `.html` file is one part's look, with the values it shows named
+inside `{{ }}`. To change one, make a `display/` folder in your pages folder and
+copy the file there; yours is used in its place, and updates keep working. A page
+left open, such as a wall kiosk, reloads itself when you save one.
+`display/widget.ini` is the phone widget's lines.
 
 **Pages of your own.** Any `.html`, `.css`, `.js` or image (`.png`, `.jpg`,
 `.svg`, `.webp`, `.ico`) in that folder is served by its name. The server
@@ -1129,12 +1178,13 @@ A page gets everything from two addresses on the same server:
 ### Units
 
 The pages and the alert messages show readings in US units unless `[units]`
-says otherwise:
+(`[station.units]` in station.ini) says otherwise:
 
     [units]
     system = metric       ; us, metric (°C, km/h, hPa, mm, km) or uk (°C, mph, hPa, mm, miles)
     wind = knots          ; any one kind can differ: temperature f|c, wind mph|kmh|ms|knots,
                           ; pressure inhg|hpa|mmhg, rain in|mm, distance mi|km
+    clock = 24            ; 12 or 24; unset, 12 with US units, 24 with metric or UK
 
 Heights (elevation, cloud bases) follow the distance: feet with miles, metres
 with kilometres. This changes only what is shown. The station stores, uploads
@@ -1405,7 +1455,7 @@ banner on every screen; the alert itself carries on.
 - **Target**: `all`, or any of `ntfy`, `email`, `dashboard`. Where ntfy and email
   go is set on the setup page.
 
-In `config.ini` the table is `[alert_rules]`, one row per line,
+In process.ini the table is `[process.alert_rules]`, one row per line,
 `name = kind | watching | trigger | stays on | flags | target`. Until it is
 saved, the older `[alerts]` settings (`weather`, `frost_f`, `heat_f`,
 `pressure_drop_inhg`, `lightning_mi`, `lightning_minutes`, `notices`,
@@ -1816,7 +1866,13 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/capture.py` | The program's entry point: command-line options, the daemon, `--import` and `--noaa`; runs the sources and outputs |
 | `cc0ac/recorder.py` | Recording: folds each reading into `current.json`, `history.csv` and the database; reception, lightning and pressure-trend state |
 | `cc0ac/store.py` | The database: storing readings, daily summaries, the history and summary queries behind the charts |
-| `cc0ac/config.py` | Reading and saving `config.ini`, and the options the pages and daemon share |
+| `cc0ac/config.py` | Reading and saving the settings (station.ini, source.ini, process.ini, display.ini; moving a config.ini across), and the options the pages and daemon share |
+| `cc0ac/names.py` | The namespace: every value the station has, by name (`atlas.temperature`) |
+| `cc0ac/display.py` | The display map: units and filelets from `display/`, the owner's over the shipped |
+| `cc0ac/render.py` | Runs `render.js` with the qjs the station carries (`vendor/qjs`), checked by its hash |
+| `render.js` | The renderer: units and filelets plus values in, HTML out; the same file in the browser and on the station |
+| `display/` | The dashboard, status page, charts page and phone widget as units (`.ini`) and filelets (`.html`) |
+| `vendor/qjs/` | QuickJS-ng's `qjs`, exactly as released (MIT) |
 | `cc0ac/forecast.py` | The National Weather Service (or Open-Meteo) forecast, observation and alerts |
 | `cc0ac/forecast_check.py` | Keeps the forecast's numbers and the airport's sky; how the forecast has done here |
 | `cc0ac/status.py` | `/status.json`: uptime, history depth, each receiver and service |
@@ -1884,6 +1940,39 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.0** · Dec 28, 2026
+- **The station carries qjs.** It uses [qjs](https://github.com/quickjs-ng/quickjs)
+  (QuickJS-ng, MIT) to build its pages: the browser and the station run the same
+  JavaScript file, `render.js`. It comes with the release, checked by its SHA-256;
+  nothing is downloaded for it. Updating is the yes; to stay on 1.7, turn automatic
+  updates off ([Install](#install) says how).
+- **Settings in four files:** station.ini, source.ini, process.ini and display.ini,
+  each section headed by its full name (`[station.units]`, `[source.sensor.00001234]`).
+  A station moves its config.ini across by itself on its first start and keeps it
+  beside, no longer read; every setting means what it did. [Where your settings
+  live](#where-your-settings-live).
+- **Every value has a name** (`atlas.temperature`, `forecast.hourly`): the same names
+  the pages draw from, the templates use and each source writes.
+- **The pages are templates.** The dashboard, the status page, the charts page's
+  layout and the phone widget are drawn from units and filelets in `display/`. A
+  file of the same name in your pages folder's `display/` replaces the shipped one.
+  The dashboard looks exactly as it did: each pane was checked screenshot for
+  screenshot against 1.7.
+- **Times in the station's clock:** every date and time is written in the station's
+  time zone, so a visitor elsewhere sees your times. **12- or 24-hour:**
+  `clock = 12 | 24` under `[station.units]`.
+- **A new reading changes only what changed:** the dashboard updates in place
+  instead of redrawing, keeping the hourly strip's scroll and an open day open.
+- **A page left open picks up an update:** a kiosk reloads once when the station
+  is updated or a template is edited.
+- **The phone widget's lines come from the station** (`display/widget.ini`), in the
+  station's units and clock; with the Android apps 3.3. A 1.7 station still works
+  with the 3.3 app, which draws the widget itself as before.
+- **Fixed:** a forecast arriving just before the station's readings could leave the
+  hourly, 7-day and Sun & moon panes, and the advisories, up to an hour behind.
+- \* qjs on Windows and on a Mac, and on a 32-bit Raspberry Pi (not covered by the
+  build carried).
 
 **1.7.40** · Dec 28, 2026
 - **Records in your units:** on a station set to °C (or km), the Records &
