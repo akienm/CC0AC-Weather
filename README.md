@@ -1941,6 +1941,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.1** · Dec 28, 2026
+- **Windows: a first install no longer needs an administrator.** It made its
+  start-up task for every user's sign-in, which Windows refuses outside an
+  administrator window ("Access is denied"). The task is now tied to the sign-in of
+  the person who installs it, the same task updates already used. \* (not yet run on
+  Windows)
+- **The forecast's opened days say more:** each half has its date, sky, high or low,
+  and the NWS wind in your wind unit ("Sunday 2027-01-03: Sunny / High: 42°F; NE
+  winds 3 mph"), above the NWS text.
+- **The hourly button says what it does:** "show 48 h" or "show 24 h". A bare "48 h"
+  read as what was showing.
+
 **1.8.0** · Dec 28, 2026
 - **The station carries qjs.** It uses [qjs](https://github.com/quickjs-ng/quickjs)
   (QuickJS-ng, MIT) to build its pages: the browser and the station run the same

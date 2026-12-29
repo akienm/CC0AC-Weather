@@ -344,7 +344,7 @@ function hourlyCard(fc, moonEmoji) {
       <div class="ts">${w}</div>
     </div>`;
   }).join('');
-  const toggle = `<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">${showHours === 24 ? '48 h' : '24 h'}</button>`;
+  const toggle = `<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">${showHours === 24 ? 'show 48 h' : 'show 24 h'}</button>`;
   return `<div class="card outdoor">
     <div class="name"><span>Hourly ${toggle}</span>${partAge(fc, 'forecast', fc.hourly.updated)}</div>
     <div class="hours">${cells}</div>
@@ -411,7 +411,10 @@ function dailyCard(fc, moonEmoji) {
     const why = adjusted ? `<p><b>Here:</b> adjusted for how the forecast has done at ${here.loc.sensor_name}:
       the high ${signed(addHi)}, the low ${signed(addLo)}.</p>` : '';
     const detail = [d.day, d.night].filter(Boolean)
-      .map(p => `<p><b>${p.name}:</b> ${p.detail}</p>`).join('') + why + (here ? rainHere(here.loc, pop) : '');
+      .map(p => `<p><b>${p.name} ${p.start.slice(0, 10)}${p.sky ? `: ${p.sky}` : ''}</b>` +
+        (p.temp_f != null ? `<br>${p.day ? 'High' : 'Low'}: ${Units.num('temperature', p.temp_f, 0)}${Units.label('temperature')}` +
+          (p.wind ? `; ${p.wind_from ? p.wind_from + ' winds' : 'Winds'} ${p.wind.replace(/\s*mph\s*$/i, '').replace(/\d+(\.\d+)?/g, n => Number(Units.num('wind', Number(n))))} ${Units.label('wind')}` : '') : '') +
+        `<br>${p.detail}</p>`).join('') + why + (here ? rainHere(here.loc, pop) : '');
     return `<details><summary>
       <span>${name}${comparedShort ? `<span class="vs">${comparedShort}</span>` : ''}</span>
       <span class="e">${skyEmoji(lead.sky, !!d.day, moonEmoji)}</span>

@@ -751,8 +751,8 @@ class HourlyPane(unittest.TestCase):
         self.assertEqual(self.draw(hours=48)["html"].count('<div class="hour"'), 46)   # 2 have passed
 
     def test_the_button_says_what_it_switches_to(self):
-        self.assertIn('onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">48 h</button>', self.html)
-        self.assertIn(">24 h</button>", self.draw(hours=48)["html"])
+        self.assertIn('onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">show 48 h</button>', self.html)
+        self.assertIn(">show 24 h</button>", self.draw(hours=48)["html"])
 
     def test_a_cell(self):
         first = self.html[self.html.index('<div class="hour"'):]
@@ -804,6 +804,7 @@ class DailyPane(unittest.TestCase):
             start = (f"2026-12-{d:02d}" if d <= 31 else f"2027-01-{d - 31:02d}") + ("T06:00:00-07:00" if day else "T18:00:00-07:00")
             periods.append({"name": ["Today", "Tonight"][i % 2] if i < 2 else f"Day {i}", "start": start, "day": day,
                             "temp_f": 50 if day else 30, "pop": [0, 15, 25, 5, 85, 10][i % 6], "sky": "Sunny" if day else "Clear",
+                            "wind": "5 to 10 mph" if day else "3 mph", "wind_from": "NE" if day else None,
                             "detail": f"Detail {i} & more."})
         if night_first:
             periods = periods[1:]
@@ -858,9 +859,22 @@ class DailyPane(unittest.TestCase):
         self.assertIn("<span>50° / <span class=\"ts\">27°</span> <span class=\"ts\">(NWS 50°/30°)</span></span>", html)
         self.assertIn("<span>52° / <span class=\"ts\">30°</span> <span class=\"ts\">(NWS 50°/30°)</span></span>", html)
         self.assertIn('<span class="sky-text">Sunny · about the same as yesterday</span>', html)
-        self.assertIn("<p><b>Today:</b> Detail 0 &amp; more.</p><p><b>Tonight:</b> Detail 1 &amp; more.</p>", html)
+        self.assertIn("<p><b>Today 2026-12-28: Sunny</b><br>High: 50°F; NE winds 5 to 10 mph<br>Detail 0 &amp; more.</p>"
+                      "<p><b>Tonight 2026-12-28: Clear</b><br>Low: 30°F; Winds 3 mph<br>Detail 1 &amp; more.</p>", html)
         self.assertIn("the high +0.1°, the low -2.7°.</p>", html)
         self.assertIn('<span><span class="pop">💧15%</span></span>', html)
+
+    def test_a_halfs_wind_in_the_stations_unit(self):
+        html = self.draw(units="c")[0]["html"]
+        self.assertIn("High: 10°C;", html)
+        folder = Path(tempfile.mkdtemp())
+        station(folder, [ATLAS], forecast=self.forecast())
+        values = names.gather(folder)
+        values["station.units.wind"] = "kmh"
+        mp = display.load()
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
+                             "surface": "dashboard", "values": values, "now": self.NOW})
+        self.assertIn("NE winds 8 to 16 km/h", out["html"])
 
     def test_rain_here_only_with_five_days_behind_it(self):
         html = self.draw()[0]["html"]

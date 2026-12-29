@@ -1,1 +1,1 @@
-<p><b>{{=.name}}:</b> {{=.detail}}</p>
+<p><b>{{=.name}} {{=.date}}{{if .sky}}: {{=.sky}}{{end}}</b>{{if .temp_f}}<br>{{if .day}}High{{else}}Low{{end}}: {{=.temp_f|temperature:0}}{{if .wind}}; {{=.wind|nws_wind}}{{end}}{{end}}<br>{{=.detail}}</p>

@@ -171,7 +171,11 @@ def forecast_days(fc: dict) -> list[dict]:
             "low_add": add("low", lead + 1) if lead is not None and night else 0,
             "pop": max((day or {}).get("pop") or 0, (night or {}).get("pop") or 0),
             "today": lead == 0 and day is not None,
-            "halves": [{"name": h.get("name"), "detail": h.get("detail")} for h in (day, night) if h],
+            # Each half's own line beside the NWS text: date, sky, high or low, wind (issue #11).
+            "halves": [{"name": h.get("name"), "detail": h.get("detail"), "date": d["date"].isoformat(),
+                        "sky": h.get("sky"), "day": h is day, "temp_f": h.get("temp_f"),
+                        "wind": h.get("wind"), "wind_from": h.get("wind_from")}
+                       for h in (day, night) if h],
         })
     return out
 

@@ -190,6 +190,16 @@
       ? ' <span class="ts">(NWS ' + [plainHi, plainLo].filter(Boolean).join("/") + ")</span>" : "";
     return hi + (hi && lo ? " / " : "") + '<span class="ts">' + lo + "</span>" + nws;
   };
+  // The NWS's wind text, "5 to 10 mph", with its direction, in the station's wind unit:
+  // "NE winds 3 mph". {{=.wind|nws_wind}}: the direction is the half's own .wind_from.
+  FORMATS.nws_wind = function (text, arg, values, name) {
+    if (text === undefined || text === null || text === "") return "";
+    var from = sibling(name, "wind_from", values);
+    var speed = String(text).replace(/\s*mph\s*$/i, "").replace(/\d+(\.\d+)?/g, function (n) {
+      var c = converted("wind", Number(n), values); return String(Number(c.n.toFixed(c.places)));
+    }) + converted("wind", 0, values).label;
+    return (from ? from + " winds " : "Winds ") + speed;
+  };
   // Why the temperatures were corrected, when they were: {{=.high_f|why_here}}.
   HTML_FORMATS.why_here = function (high, arg, values, name) {
     var low = sibling(name, "low_f", values), hiAdd = sibling(name, "high_add", values) || 0,
@@ -494,10 +504,11 @@
     return HTML_FORMATS.age(iso, "updated ", values, name, now) + " · " + T().full(iso);
   };
 
-  // The hourly strip's 24 h / 48 h button, for the page's own showHours.
+  // The hourly strip's button, for the page's own showHours. It says what a tap does:
+  // a bare "48 h" read as what was showing (issue #11).
   HTML_FORMATS.hours_toggle = function (hours) {
     return '<button class="more" onclick="showHours = showHours === 24 ? 48 : 24; drawForecast()">' +
-      (hours === 48 ? "24 h" : "48 h") + "</button>";
+      (hours === 48 ? "show 24 h" : "show 48 h") + "</button>";
   };
 
   HTML_FORMATS.age = function (iso, prefix, values, name, now) {

@@ -1,5 +1,5 @@
 """The service that starts the boot loader when the machine starts: systemd on the Pi and
-Debian, launchd on macOS, a scheduled task at logon on Windows. Docker's is the container.
+Debian, launchd on macOS, a scheduled task at sign-in on Windows (0012's definition). Docker's is the container.
 On a machine installed with the old setup/install-pi.sh, its station service and timer
 are replaced: the boot loader now runs the station and the 5-minute check."""
 import os
@@ -67,9 +67,11 @@ def launchd(ctx):
 
 
 def scheduled_task(ctx):
-    python = ctx.bootloader_cmd[0]
-    pythonw = Path(python).with_name("pythonw.exe")
-    exe = str(pythonw) if pythonw.exists() else python
-    cmd = f'"{exe}" "{ctx.bootloader_cmd[1]}" run'
-    ctx.run(["schtasks", "/Create", "/F", "/TN", "CC0AC-Weather", "/SC", "ONLOGON", "/RL", "LIMITED", "/TR", cmd])
-    ctx.run(["schtasks", "/Run", "/TN", "CC0AC-Weather"])
+    """0012's task: tied to this user's own sign-in. `schtasks /SC ONLOGON` makes a task for
+    every user's sign-in, which Windows lets only an administrator window make: an ordinary
+    first install stopped here with "Access is denied", before 0012 ever ran (issue #9)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("windows_task", Path(__file__).with_name("0012_windows_task.py"))
+    task = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(task)
+    task.apply(ctx)
