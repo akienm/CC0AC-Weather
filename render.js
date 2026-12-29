@@ -227,6 +227,14 @@
   function after(kind, values) { return kind === "temperature" ? "°" : " " + converted(kind, 0, values).label.trim(); }
   function shortDay(d, year) { return T().monthDay(String(d), year); }
   FORMATS.short_day = function (d) { return shortDay(d, true); };
+  // "Mon", from a day (2026-12-28) or a time, on the station's calendar.
+  FORMATS.weekday = function (d) { return T().weekday(String(d)); };
+  // A gust worth naming beside the wind: " (21)" when it is 5 mph or more over the wind
+  // beside it (.wind), nothing otherwise. {{=.gust|gust_over}}
+  FORMATS.gust_over = function (g, arg, values, name) {
+    var w = name ? values[name.replace(/[a-z_]+$/, "wind")] : null;
+    return isNum(g) && isNum(w) && g >= w + 5 ? " (" + FORMATS.number(g, "wind:0", values) + ")" : "";
+  };
   FORMATS.month_day = function (d) { return shortDay(d, false); };
   // Degree days: a difference, whole degrees; none yet reads 0.
   FORMATS.degree_days = function (v, arg, values) {
@@ -746,6 +754,14 @@
     return fn ? fn(v, f.arg, values, name) : String(v);
   }
 
+  // A filelet written in a setting, on one line: \n is a new line, \t a new column.
+  function setting_text(s) { return String(s).replace(/\\n/g, "\n").replace(/\\t/g, "\t"); }
+  // HTML to the text it shows, for a surface that isn't a page.
+  function plain(html) {
+    return String(html).replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ ]+\n/g, "\n").replace(/^[ \n]+|[ \n]+$/g, "");
+  }
+
   function render(input) {
     var files = input.files || {}, units = input.units || {}, values = input.values || {};
     var surface = input.surface ? String(input.surface).split(".") : [];
@@ -798,8 +814,10 @@
     function draw(name, ctx) {
       if (ctx.stack.indexOf(name) >= 0) return fail("include loop: " + ctx.stack.concat([name]).join(" → "));
       var unit = unitOf(name);
+      // A unit small enough to carry its filelet in a setting (text = ...) needs no file.
       var text = Object.prototype.hasOwnProperty.call(files, name) ? files[name] :
-        unit && Object.prototype.hasOwnProperty.call(files, "kind:" + unit.kind) ? files["kind:" + unit.kind] : null;
+        unit && Object.prototype.hasOwnProperty.call(files, "kind:" + unit.kind) ? files["kind:" + unit.kind] :
+        unit && has(unit.text) ? setting_text(unit.text) : null;
       if (text === null) {
         return fail(unit ? "no filelet for " + name + " or its kind (" + unit.kind + ")" : "no unit or filelet named " + name);
       }
@@ -972,6 +990,40 @@
       }
       var v = unit[field];
       return v === undefined || v === null ? "" : esc(v);
+    }
+
+    // The widget (SPEC.md 4): the root unit's children as cells of plain text, in layout
+    // order, for a surface that is not a page. A tile or a line is its text; a list (hours,
+    // days) is one text per item of its `of`, each item's columns split by tabs and its
+    // lines by newlines. input.prefix is the thing the widget shows (a sensor's name), what
+    // ".temperature" means. The phone decides how many fit (min_width, min_height, in dp).
+    if (input.cells) {
+      var top = unitOf(input.root), cells = [], base = { stack: [input.root], unit: null, prefix: input.prefix || "", index: 0 };
+      if (!top) return { cells: [], used: [], errors: ["no unit named " + input.root] };
+      String(top.children || "").split(/[\s,]+/).filter(Boolean).forEach(function (child) {
+        var u = unitOf(child);
+        if (!u) { errors.push("no unit named " + child); return; }
+        var cell = { name: child, kind: u.kind || "line" };
+        ["size", "min_width", "min_height"].forEach(function (k) { if (has(u[k])) cell[k] = isFinite(Number(u[k])) ? Number(u[k]) : u[k]; });
+        var ctx = { stack: base.stack.concat([child]), unit: u, prefix: base.prefix, index: 0 };
+        if (has(u.of)) {
+          var list = full(u.of, ctx), items = [];
+          var count = list === null ? 0 : lookup(list + ".count");
+          if (list !== null) used[list + ".count"] = true;
+          var m = /^([a-z0-9_]+)\+(\d+)$/.exec(u.upcoming || "");
+          var most = has(u.limit) && isFinite(Number(u.limit)) ? Number(u.limit) : Infinity;
+          for (var i = 0; i < (isNum(count) ? count : 0) && items.length < most; i++) {
+            var prefix = list + "." + i;
+            if (m && new Date(lookup(prefix + "." + m[1])).getTime() + Number(m[2]) * 1000 <= now) continue;
+            items.push(plain(fill(setting_text(u.item || ""), { stack: ctx.stack, unit: u, prefix: prefix, index: items.length })));
+          }
+          cell.items = items;
+        } else {
+          cell.text = plain(fill(setting_text(u.text || ""), ctx));
+        }
+        cells.push(cell);
+      });
+      return { cells: cells, used: Object.keys(used).sort(), errors: errors };
     }
 
     var html = draw(input.root, { stack: [], unit: null, prefix: "", index: 0 });

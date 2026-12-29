@@ -69,3 +69,23 @@ def values_js(write_path: Path, own_dir: Path | None = None) -> bytes:
     values = {**names.gather(write_path), "station.layout": layout(own_dir)}
     return ("window.CC0AC_VALUES = " + json.dumps(values, ensure_ascii=False, separators=(",", ":"))
             + ";\n").encode("utf-8")
+
+
+def widget(write_path: Path, sensor_id: str, own_dir: Path | None = None, unit: str = "widget",
+           run: Any = None) -> dict[str, Any] | None:
+    """The phone's widget (SPEC.md 4): the [widget] unit's cells, filled in by the station's
+    renderer for one sensor, as plain text in the station's own units and clock. None when
+    the station has no such sensor (a widget set up for one since retired)."""
+    from . import render as renderer
+    keys = names.Keys(write_path / "names.json")
+    values = {**names.gather(write_path, keys), "station.layout": layout(own_dir)}
+    key = keys.sensors.get(sensor_id)
+    if key is None and sensor_id in set(keys.sensors.values()):
+        key = sensor_id                     # asked for by its name rather than its radio id
+    if key is None or not any(k.startswith(key + ".") for k in values):
+        return None
+    out = (run or renderer.render)({**load(own_dir), "values": values, "root": unit,
+                                    "cells": True, "prefix": key})
+    return {"layout": values["station.layout"], "sensor": key, "sensor_id": values.get(key + ".sensor_id"),
+            "updated": values.get(key + ".updated"), "cells": out.get("cells") or [],
+            "errors": out.get("errors") or []}

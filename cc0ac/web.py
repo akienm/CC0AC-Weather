@@ -66,7 +66,7 @@ DATA_FILES = {"/current.js": "application/javascript", "/current.json": "applica
 # dashboard and the charts are served, with what those two pages load; everything
 # else answers 404. Your own network gets every page, the data files and /config.cgi.
 OUTSIDE_PATHS = {"/", "/weather.html", "/charts.html", "/theme.css", "/units.js", "/render.js", "/sky.js",
-                 "/display.js", "/values.js",
+                 "/display.js", "/values.js", "/widget.json",
                  "/current.js", "/forecast.js", "/climate.js", "/air.js", "/quakes.js", "/alerts.js", "/measured.js",
                  "/history.json",
                  "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
@@ -207,6 +207,19 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if path == "/values.js":
                 self._send(display.values_js(write_path, own_dir), PAGE_TYPES[".js"])
+                return
+            # The phone's widget: its cells for one sensor (?sensor=<radio id or name>).
+            if path == "/widget.json":
+                query = dict(urllib.parse.parse_qsl(url.query))
+                try:
+                    cells = display.widget(write_path, query.get("sensor", ""), own_dir)
+                except Exception as e:   # the renderer failed: say so, the phone keeps its last copy
+                    self._send_json_error(500, f"the station couldn't fill in the widget: {e}")
+                    return
+                if cells is None:
+                    self._send_json_error(404, "that sensor isn't on the station now")
+                    return
+                self._send(json.dumps(cells, ensure_ascii=False).encode("utf-8"), "application/json")
                 return
             if path in DATA_FILES:
                 target, ctype = write_path / path.lstrip("/"), DATA_FILES[path]
@@ -660,6 +673,15 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._send(got["html"].encode(), PAGE_TYPES[".html"])
             else:
                 self._send(got["text"].encode(), "text/plain; charset=utf-8")
+
+        def _send_json_error(self, code: int, message: str) -> None:
+            body = json.dumps({"error": message}).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _send(self, body: bytes, ctype: str) -> None:
             self.send_response(200)

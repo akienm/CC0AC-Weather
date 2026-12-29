@@ -56,9 +56,14 @@ final class Render {
             v.setOnClickPendingIntent(R.id.asof, configure(c, id));   // the words say tap: all of it chooses
             return v;
         }
+        String error = p.getString(Station.key(id, "error"), "");
+        JSONObject filled = parse(p.getString(Station.key(id, "cells"), null));
+        if (filled != null && Station.sensor(c, id).equals(filled.optString("sensor_id"))) {
+            drawCells(c, v, filled, error, w, h);
+            return v;
+        }
         JSONObject current = parse(p.getString(Station.key(id, "current"), null));
         JSONObject forecast = parse(p.getString(Station.key(id, "forecast"), null));
-        String error = p.getString(Station.key(id, "error"), "");
         Units u = new Units(current);
         JSONObject sensor = find(current, Station.sensor(c, id));
 
@@ -126,6 +131,58 @@ final class Render {
         v.setTextViewText(R.id.asof, (error.isEmpty() ? "" : "⚠ Can't reach it · ") + "as of " + when);
         v.setTextColor(R.id.asof, error.isEmpty() && !stale ? DIM : AMBER);
         return v;
+    }
+
+    /** A 1.8 station's widget: the cells it filled in from its [widget] unit (display/widget.ini),
+     *  in its own units and clock, drawn in layout order. The large reading is the first big
+     *  tile; lines fill the two places under it, then (wide enough) the two beside it; then
+     *  the hours and the days. A cell the widget is too small for is left off, as is a line
+     *  with no place left. */
+    static void drawCells(Context c, RemoteViews v, JSONObject doc, String error, int w, int h) {
+        Instant updated = instant(doc.optString("updated", ""));
+        boolean stale = updated == null || System.currentTimeMillis() - updated.toEpochMilli() > STALE_MS;
+        int[] under = {R.id.feels, R.id.name}, beside = {R.id.hilo, R.id.wind};
+        int u = 0, b = 0;
+        boolean big = false;
+        v.setTextViewText(R.id.temp, "--");
+        JSONArray list = doc.optJSONArray("cells");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject cell = list.optJSONObject(i);
+            if (cell == null || w < cell.optInt("min_width", 0) || h < cell.optInt("min_height", 0)) continue;
+            String kind = cell.optString("kind"), text = cell.optString("text", "");
+            JSONArray items = cell.optJSONArray("items");
+            if ("tile".equals(kind) && "big".equals(cell.optString("size")) && !big) {
+                v.setTextViewText(R.id.temp, text.isEmpty() ? "--" : text);
+                v.setTextColor(R.id.temp, stale ? GREY : WHITE);
+                big = true;
+            } else if ("hours".equals(kind) && items != null) {
+                int shown = 0;
+                for (int k = 0; k < items.length() && shown < hourCells(w, h); k++) {
+                    v.setTextViewText(HOURS[shown], items.optString(k));
+                    v.setViewVisibility(HOURS[shown++], View.VISIBLE);
+                }
+                if (shown > 0) v.setViewVisibility(R.id.hours, View.VISIBLE);
+            } else if ("days".equals(kind) && items != null) {
+                int rows = Math.min(dayRows(w, h), items.length());
+                for (int k = 0; k < rows; k++) {
+                    String[] col = items.optString(k).split("\t", -1);
+                    int[] ids = DAYS[k];
+                    for (int j = 0; j < 4; j++) v.setTextViewText(ids[j + 1], j < col.length ? col[j] : "");
+                    v.setViewVisibility(ids[0], View.VISIBLE);
+                }
+                if (rows > 0) v.setViewVisibility(R.id.days, View.VISIBLE);
+            } else if (cell.optInt("min_width", 0) >= 200 && b < beside.length) {
+                v.setViewVisibility(R.id.extra, View.VISIBLE);
+                v.setTextViewText(beside[b++], text);
+            } else if (cell.optInt("min_width", 0) < 200 && u < under.length) {
+                v.setTextViewText(under[u++], text);
+            }
+        }
+        String when = updated == null ? "?" : DateFormat.getTimeFormat(c).format(new java.util.Date(updated.toEpochMilli()));
+        v.setTextViewText(R.id.asof, (error.isEmpty() ? "" : "⚠ Can't reach it · ") + "as of " + when);
+        v.setTextColor(R.id.asof, error.isEmpty() && !stale ? DIM : AMBER);
+        for (int i = 0; doc.optJSONArray("errors") != null && i < doc.optJSONArray("errors").length(); i++)
+            android.util.Log.w("cc0ac-widget", doc.optJSONArray("errors").optString(i));
     }
 
     /** One day's row: the daytime period and the night after it, or tonight alone. */

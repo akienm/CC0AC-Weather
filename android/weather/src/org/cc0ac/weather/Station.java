@@ -127,11 +127,21 @@ final class Station {
         String base = url(c, id);
         if (base.isEmpty()) return;
         SharedPreferences.Editor e = prefs(c).edit();
+        boolean reached = false;
         try {
             JSONObject current = fetchJs(base, "current.js");
             e.putString(key(id, "current"), current.toString()).putString(key(id, "error"), "");
+            reached = true;
         } catch (Exception ex) {
             e.putString(key(id, "error"), explain(ex, base));
+        }
+        // 1.8 and later: the widget's cells, filled in by the station (display/widget.ini).
+        // A station that answers but has none (1.7) is drawn from current.js as before.
+        try {
+            e.putString(key(id, "cells"), fetchJs(base, "widget.json?sensor="
+                    + java.net.URLEncoder.encode(sensor(c, id), "UTF-8")).toString());
+        } catch (Exception ex) {
+            if (reached) e.remove(key(id, "cells"));   // offline: keep the last copy, as current.js
         }
         try {
             e.putString(key(id, "forecast"), fetchJs(base, "forecast.js").toString());
