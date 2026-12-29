@@ -109,7 +109,7 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
                 _write(out / name, (write_path / name).read_bytes())
                 made.append(out / name)
         # 1.8: the display map and the named values the page draws its panes from.
-        for name, data in (("display.js", display.display_js(own_dir)), ("values.js", display.values_js(write_path))):
+        for name, data in (("display.js", display.display_js(own_dir)), ("values.js", display.values_js(write_path, own_dir))):
             _write(out / name, data)
             made.append(out / name)
     if charts:

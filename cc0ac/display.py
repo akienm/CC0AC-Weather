@@ -13,6 +13,7 @@ copy and from a file: display.js (window.CC0AC_DISPLAY = {units, files}) and val
 from __future__ import annotations
 
 import configparser
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from typing import Any
 from . import names
 
 SHIPPED = Path(__file__).resolve().parent.parent / "display"
+VERSION = SHIPPED.parent / "VERSION"
 
 
 def _folders(own_dir: Path | None, shipped: Path = SHIPPED) -> list[Path]:
@@ -49,12 +51,21 @@ def load(own_dir: Path | None = None, shipped: Path = SHIPPED) -> dict[str, Any]
     return {"units": units, "files": files}
 
 
+def layout(own_dir: Path | None = None) -> str:
+    """The layout version (SPEC 3.5.3): changes when the station is updated or a display
+    file is edited. A page left open (the kiosk) reloads when its values carry another."""
+    release = VERSION.read_text(encoding="utf-8").strip() if VERSION.is_file() else ""
+    text = release + json.dumps(load(own_dir), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+
+
 def display_js(own_dir: Path | None = None) -> bytes:
-    return ("window.CC0AC_DISPLAY = " + json.dumps(load(own_dir), ensure_ascii=False, separators=(",", ":"))
+    doc = {**load(own_dir), "layout": layout(own_dir)}
+    return ("window.CC0AC_DISPLAY = " + json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
             + ";\n").encode("utf-8")
 
 
-def values_js(write_path: Path) -> bytes:
-    values = names.gather(write_path)
+def values_js(write_path: Path, own_dir: Path | None = None) -> bytes:
+    values = {**names.gather(write_path), "station.layout": layout(own_dir)}
     return ("window.CC0AC_VALUES = " + json.dumps(values, ensure_ascii=False, separators=(",", ":"))
             + ";\n").encode("utf-8")

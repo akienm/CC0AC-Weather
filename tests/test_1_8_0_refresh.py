@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -120,6 +121,37 @@ class Refresh(unittest.TestCase):
                    .map(d => d.querySelector('summary span').textContent);""", next_forecast=moved())
         self.assertEqual((r["first"], r["firstAfter"]), ("This Afternoon", "Tuesday"))
         self.assertEqual(r["open"], ["Wednesday"])
+
+    def test_a_page_left_open_loads_an_updated_station_once(self):
+        r = self.page("""
+          const had = sessionStorage.getItem('layout');
+          r.layoutsMatch = window.CC0AC_VALUES['station.layout'] === window.CC0AC_DISPLAY.layout;
+          r.reloaded = had;
+          if (!had) { window.CC0AC_VALUES['station.layout'] = 'updated1'; afterCurrent(); r.stayed = true; }
+          else { window.CC0AC_VALUES['station.layout'] = had; r.second = newLayout(); }""")
+        self.assertTrue(r["layoutsMatch"])
+        self.assertEqual(r["reloaded"], "updated1")   # this report is from the page after the reload
+        self.assertNotIn("stayed", r)
+        self.assertFalse(r["second"])                  # the same layout again: no second reload
+
+
+class Layout(unittest.TestCase):
+
+    def test_the_layout_follows_the_display_files(self):
+        own = Path(tempfile.mkdtemp())
+        shipped = display.layout(None)
+        self.assertEqual(display.layout(own), shipped)
+        (own / "display").mkdir()
+        (own / "display" / "room_card.html").write_text("<b>mine</b>\n")
+        self.assertNotEqual(display.layout(own), shipped)
+        self.assertIn(b'"station.layout":"' + display.layout(own).encode(), display.values_js(own, own))
+
+    def test_the_layout_follows_the_release(self):
+        before = display.layout(None)
+        version = Path(tempfile.mkdtemp()) / "VERSION"
+        version.write_text("9.9.9/1\n")
+        with unittest.mock.patch.object(display, "VERSION", version):
+            self.assertNotEqual(display.layout(None), before)
 
 
 if __name__ == "__main__":

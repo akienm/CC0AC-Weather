@@ -1184,7 +1184,19 @@ function loadCurrent() {
   });
 }
 
+// The station was updated, or its display files edited, while this page stayed open (a
+// kiosk, a tab left up): load the new page. Once per layout, so a stale cache can't loop.
+function newLayout() {
+  const now = (window.CC0AC_VALUES || {})['station.layout'], had = (window.CC0AC_DISPLAY || {}).layout;
+  if (!now || !had || now === had) return false;
+  try { if (sessionStorage.getItem('layout') === now) return false; sessionStorage.setItem('layout', now); } catch (e) {}
+  rememberFullScreen();
+  location.reload();
+  return true;
+}
+
 function afterCurrent() {
+  if (newLayout()) return;
   {
     const data = window.ACURITE_CURRENT;
     if (!data) return scheduleCurrent(LATE_RETRY_SECONDS);

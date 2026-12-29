@@ -206,7 +206,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._send(display.display_js(own_dir), PAGE_TYPES[".js"])
                 return
             if path == "/values.js":
-                self._send(display.values_js(write_path), PAGE_TYPES[".js"])
+                self._send(display.values_js(write_path, own_dir), PAGE_TYPES[".js"])
                 return
             if path in DATA_FILES:
                 target, ctype = write_path / path.lstrip("/"), DATA_FILES[path]
