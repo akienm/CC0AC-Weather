@@ -518,7 +518,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 answers = json.loads(body)
                 if not isinstance(answers, dict):
                     raise ValueError("expected an object")
-                text = wizard.apply_setup(config_path.read_text(), answers)
+                text = wizard.apply_setup(config_path.read_text(), answers, wizard.sensor_keys(load_config(config_path)))
                 text = self._place_buttons(text)
             except (ValueError, TypeError, KeyError, OSError) as e:
                 self._answer(400, f"Not saved: {e}")

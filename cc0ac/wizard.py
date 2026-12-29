@@ -273,7 +273,55 @@ def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None 
     return text
 
 
-def apply_setup(text: str, answers: dict) -> str:
+# The setup page's fields bound to names (SPEC.md 3.8, step 5): a field carries its name, the page
+# sends {name: value}, and this says where config.ini keeps each one. A sensor's <key>.display_name
+# (its key from names.json, made once and kept for ever) is its title.
+BOUND: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "station.units.clock": ("units", "clock", ("", "12", "24")),
+}
+
+
+def sensor_keys(cfg: configparser.ConfigParser) -> dict[str, str]:
+    """{sensor ID (lower case): its key}, as names.json has them; {} before the station has given any."""
+    from cc0ac import names
+    write_path = cfg.get("device", "write_path", fallback="").strip()
+    if not write_path:
+        return {}
+    return {sid.lower(): key for sid, key in names.Keys(Path(write_path).expanduser() / "names.json").sensors.items()}
+
+
+def bound_values(cfg: configparser.ConfigParser, keys: Mapping[str, str]) -> dict[str, str]:
+    """What the page's bound fields show: {name: value}."""
+    out = {name: cfg.get(section, key, fallback="").strip().lower().removesuffix("h")
+           for name, (section, key, _) in BOUND.items()}
+    for sid, title in sensor_config.titles(cfg).items():
+        if sid.lower() in keys:
+            out[f"{keys[sid.lower()]}.display_name"] = title
+    return out
+
+
+def _bound(answers: dict, keys: Mapping[str, str]) -> tuple[dict[str, str], dict[str, str | None]]:
+    """The page's {name: value} as ({sensor ID: display name}, {name: setting}); a name the page
+    can't set is refused, not ignored."""
+    by_key = {key: sid for sid, key in keys.items()}
+    titles, settings = {}, {}
+    for name, value in (answers.get("names") or {}).items():
+        value = _one_line(value)
+        head, _, leaf = str(name).rpartition(".")
+        if leaf == "display_name" and head in by_key:
+            if value:   # left empty, the row's own default stands (an Atlas is "Outside")
+                titles[by_key[head]] = value
+        elif name in BOUND:
+            allowed = BOUND[name][2]
+            if value.lower().removesuffix("h") not in allowed:
+                raise ValueError(f"{name}: one of {', '.join(a or '(blank)' for a in allowed)}, not {value!r}")
+            settings[name] = value.lower().removesuffix("h") or None
+        else:
+            raise ValueError(f"the setup page can't set {name!r}")
+    return titles, settings
+
+
+def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None) -> str:
     """config.ini with the setup page's answers written in.
 
     answers: {"sensors": [{"id", "name", "disposition", "outdoor": bool}, ...] in display order,
@@ -286,6 +334,15 @@ def apply_setup(text: str, answers: dict) -> str:
               "publish": {"regen": bool, "pages": "dashboard|charts|both", "every", "path", "user", "password"},
               "buttons": [{"label", "url", "target"}, ...] in dashboard order}"""
     sensors = [s for s in answers.get("sensors", []) if str(s.get("id", "")).strip()]
+    titles, settings = _bound(answers, keys or {})
+    for s in sensors:
+        if str(s["id"]).strip().lower() in titles:
+            s["name"] = titles.pop(str(s["id"]).strip().lower())
+    if titles:
+        raise ValueError(f"no sensor {', '.join(sorted(titles))} on the page to name")
+    for name, value in settings.items():
+        section, key, _ = BOUND[name]
+        text = set_values(text, section, {key: value})
     for s in sensors:
         if not re.fullmatch(r"[0-9A-Za-z-]{1,24}", str(s["id"]).strip()) or not sensor_config.is_sensor(str(s["id"])):
             raise ValueError(f"not a sensor ID: {s['id']!r}")
@@ -555,7 +612,9 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
                     "password_set": bool(cfg.get("publish", "password", raw=True, fallback="").strip())},
         "buttons": button_rows(cfg),
         "buttons_follow_place": bool(button_rows(cfg)) and place.buttons_are_ours(cfg),
+        "keys": sensor_keys(cfg),
     }
+    current["names"] = bound_values(cfg, current["keys"])
     hub_on = cfg.has_section("hub") and cfg.getboolean("hub", "enabled", fallback=True)
     current["hub"] = hub_on
     if not hub_on:
