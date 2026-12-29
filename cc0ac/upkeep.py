@@ -134,7 +134,11 @@ def snapshot(cfg: configparser.ConfigParser, config_path: Path, dest: Path) -> P
     name = f"cc0ac-weather-{socket.gethostname()}-{datetime.now():%Y%m%d-%H%M}.tar.gz"
     out = dest / name
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
-        files = {"config.ini": config_path}
+        files = {"config.ini": config_path} if config_path.exists() else {}
+        from cc0ac import config as settings     # the station's own settings files, since 1.8
+        for f in settings.namespace_files(config_path).values():
+            if f.exists():
+                files[f.name] = f
         for f in private.files(cfg):         # what config.ini points into: without it, a restore has no passwords
             files.setdefault(f.name, f)
         if db.exists():
@@ -640,8 +644,8 @@ def main(argv: list[str] | None = None) -> None:
         _write_json(Path(args.out), result)
         print("; ".join(result["problems"]) or result.get("unchecked") or f"{len(result['disks'])} disk(s) fine")
     else:
-        cfg = private.parser(Path(args.config))   # read as the station reads it
-        cfg.read(args.config)
+        from cc0ac import config as settings
+        cfg = settings.read_config(Path(args.config))   # read as the station reads it
         result = backup(cfg, Path(args.config))
         if result["ok"] is not None:
             write_record(result)

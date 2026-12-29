@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
 from cc0ac import alert_rules, alerts, web   # noqa: E402
+from cc0ac import config as settings   # noqa: E402
 
 NOW = datetime(2026, 11, 12, 16, 0, tzinfo=timezone.utc).timestamp()
 ALL = frozenset(alert_rules.TARGETS)
@@ -287,8 +288,7 @@ class Page(unittest.TestCase):
         self.assertEqual(self.call("/alerts.cgi", rows, header=False)[0], 403)
         code, said = self.call("/alerts.cgi", rows)
         self.assertEqual(code, 200, said)
-        cfg = configparser.ConfigParser()
-        cfg.read(self.cfg_path)
+        cfg = settings.read_config(self.cfg_path)     # saved into the namespace files (1.8)
         self.assertEqual(cfg.get("alert_rules", "near"), "lightning | any | 2 mi | 00:15:00 | new, over | ntfy, dashboard")
         self.assertFalse(cfg.has_option("alerts", "weather"))
         bad = json.dumps({"rows": [{"name": "x", "kind": "thunder"}]}).encode()

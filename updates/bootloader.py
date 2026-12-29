@@ -247,11 +247,28 @@ class Boot:
     def cfg(self) -> configparser.ConfigParser:
         c = configparser.ConfigParser(inline_comment_prefixes=("#", ";"))
         try:
-            c.read(self.config, encoding="utf-8")
+            c.read_string(self.settings_text(), source=str(self.config))
         except (configparser.Error, OSError) as exc:
             log.warning("Couldn't read %s (%s); using the defaults", self.config, exc)
         station_timezone(c)
         return c
+
+    def settings_text(self) -> str:
+        """The station's settings as one text. From 1.8 they live in station.ini, source.ini,
+        process.ini and display.ini beside config.ini, headed by namespace names
+        ([station.updates], [process.backup]); this reads them by the old names
+        ([updates], [backup]), which is all the boot loader needs. Before the station
+        has moved them (its first start of 1.8), config.ini. Never both."""
+        folder = self.config.parent
+        if not (folder / "station.ini").exists():
+            return self.config.read_text(encoding="utf-8") if self.config.exists() else ""
+        parts = []
+        for root in ("station", "source", "process", "display"):
+            f = folder / f"{root}.ini"
+            if f.exists():
+                parts.append(re.sub(rf"^(\s*)\[{root}\.([^.\]]+)\]", r"\1[\2]",
+                                    f.read_text(encoding="utf-8"), flags=re.M))
+        return "\n".join(parts)
 
     def expand(self, path: str) -> Path:
         """A path from config.ini as the station sees it: ~ is its home (see station_env)."""

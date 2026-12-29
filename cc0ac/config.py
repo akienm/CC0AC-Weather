@@ -34,31 +34,49 @@ DEFAULT_CONFIG = Path.home() / ".cc0ac-weather" / "config.ini"
 
 
 def load_config(path: Path) -> configparser.ConfigParser:
+    path = Path(path)
     cfg = private.parser(path)
-    if not path.exists():
+    try:
+        migrate(path)
+    except OSError as e:
+        log.error("Couldn't move config.ini's settings into the namespace files: %s", e)
+    if not path.exists() and not migrated(path):
         log.error("Config not found: %s", path)
         log.error("Copy config.ini.example to %s and edit it.", path)
         sys.exit(1)
-    cfg.read(path)
+    cfg.read_string(read_text(path), source=str(path))
     if add_new_settings(path):
-        cfg.read(path)
+        cfg = private.parser(path)
+        cfg.read_string(read_text(path), source=str(path))
     for problem in private.problems(cfg):
         log.error("Config: %s", problem)
     return cfg
 
 
+def read_config(path: Path) -> configparser.ConfigParser:
+    """The settings as the station reads them, without moving or adding anything."""
+    cfg = private.parser(Path(path))
+    cfg.read_string(read_text(Path(path)), source=str(path))
+    return cfg
+
+
 def add_new_settings(path: Path, example: Path = ROOT / "config.ini.example") -> list[str]:
-    """Settings that came with an update, written into config.ini as they stand by
-    default (every upload off), so they can be found where the rest are. Only added at the end: nothing already
-    in the file is touched."""
+    """Settings that came with an update, written into the settings as they stand by
+    default (every upload off), so they can be found where the rest are: each in its
+    root's file, at its end. Nothing already there is touched."""
+    path = Path(path)
     try:
-        text = path.read_text()
+        text = read_text(path)
         added, names = wizard.missing_sections(text, example.read_text())
         if added:
-            with open(path, "a") as f:      # appended, so the file keeps its owner and permissions
-                f.write(("" if text.endswith("\n") or not text else "\n") +
-                        f"\n; ── Added by {station_version().split('/')[0]} on {date.today()}: settings newer than "
-                        f"this file, at their defaults ──\n\n" + added)
+            note = (f"\n; ── Added by {station_version().split('/')[0]} on {date.today()}: settings newer than "
+                    f"this file, at their defaults ──\n\n")
+            whole = text + ("" if text.endswith("\n") or not text else "\n") + note + added
+            if migrated(path):
+                save_config(path, whole)
+            else:
+                with open(path, "a") as f:      # appended, so the file keeps its owner and permissions
+                    f.write(whole[len(text):])
             log.info("Config: added new settings, at their defaults: %s", ", ".join(f"[{n}]" for n in names))
         return names
     except OSError as e:
@@ -100,8 +118,11 @@ def add_heard_sensor(path: Path | None, sensor_id: str, kind: str) -> None:
     if path is None:
         return
     try:
+        section = sensor_config.new_section(sensor_id, kind, date.today().isoformat())
+        if migrated(path):          # since 1.8 a sensor's own section is [source.sensor.<id>] in source.ini
+            path, section = namespace_files(path)["source"], to_namespace(section)
         with open(path, "a") as f:      # appended, so the file keeps its owner and permissions
-            f.write(sensor_config.new_section(sensor_id, kind, date.today().isoformat()))
+            f.write(section)
         log.info("Config: a new sensor, %s (%s); added [%s] for its title and icon", sensor_id, kind, sensor_id)
     except OSError as e:
         log.warning("Config: could not add new sensor %s to %s: %s", sensor_id, path, e)
@@ -283,15 +304,18 @@ def check_config(text: str, config_path: Path | None = None) -> str | None:
 
 
 def save_config(config_path: Path, text: str) -> None:
-    """Keep the old file as config.ini.previous, then replace it in one step,
-    with the same permissions (it holds passwords)."""
-    mode = config_path.stat().st_mode & 0o777 if config_path.exists() else 0o600
-    if config_path.exists():
-        shutil.copy2(config_path, config_path.with_name(config_path.name + ".previous"))
-    tmp = config_path.with_name(config_path.name + ".saving")
-    tmp.write_text(text)
-    tmp.chmod(mode)
-    tmp.replace(config_path)
+    """Save the settings (code-named, config.ini-shaped text) into the four namespace
+    files, each keeping its old self as <name>.previous, replaced in one step each, with
+    the permissions the settings had (they hold passwords)."""
+    config_path = Path(config_path)
+    if not migrated(config_path) and config_path.exists():
+        migrate(config_path)        # so the config.ini left behind says it's no longer read
+    files = namespace_files(config_path)
+    have = files["station"] if files["station"].exists() else config_path
+    mode = have.stat().st_mode & 0o777 if have.exists() else 0o600
+    parts = split(text)
+    for root in ("source", "process", "display", "station"):
+        _write_kept(files[root], parts[root], mode, keep_previous=True)
 
 
 def restart_soon(delay: float = 1.0) -> None:
@@ -314,3 +338,179 @@ def station_version() -> str:
         return (ROOT / "VERSION").read_text().strip()
     except OSError:
         return "unknown"
+
+
+# ── The namespace (1.8) ──────────────────────────────────────────────────────
+# config.ini's settings live in four files beside it, one per root of the station's
+# namespace (SPEC 3.3, 3.9): station.ini, source.ini, process.ini and display.ini. A
+# section's heading there is its namespace name ([station.units], [source.hub],
+# [source.sensor.00001234], [process.alerts], [display.layout]); every key in it means
+# what it meant in config.ini. The code reads them as one config, by the old section
+# names, so nothing that reads a setting changed. The station moves an existing
+# config.ini across on its first start of 1.8 and keeps it beside, marked as no longer
+# read (1.7 still reads it, if an update ever goes back). Until then config.ini is read;
+# after, only the four files. Nothing reads both.
+
+ROOTS = ("station", "source", "process", "display")
+
+ROOT_OF = {
+    **dict.fromkeys(("station", "units", "device", "storage", "web", "duckdns", "updates"), "station"),
+    **dict.fromkeys(("sensors", "hub", "capture", "console", "online", "forecast", "air", "quakes",
+                     "climate", "lightning"), "source"),
+    **dict.fromkeys(("calibration", "sanity", "alerts", "alert_rules", "reports", "publish", "backup",
+                     "weather_underground", "mqtt", "webhook", "influxdb", "windy", "pwsweather",
+                     "weathercloud", "cwop"), "process"),
+    **dict.fromkeys(("layout", "sensor_order", "outdoor_rows", "sensor_rows", "sun_moon", "buttons"), "display"),
+}
+
+FILE_HEADS = {
+    "station": "; station.ini: what every part of the station reads (its name, place, units,\n"
+               "; folders, web server, updates). Moved here from config.ini by 1.8.",
+    "source": "; source.ini: where readings come from (the hub, the radio, a console, online\n"
+              "; lookups, your own [source.<name>] fetches) and each sensor's own settings.",
+    "process": "; process.ini: what works things out and sends them on: calibration, the\n"
+               "; sanity checks, alerts, reports, uploads, publishing and backups.",
+    "display": "; display.ini: what the pages show and in what order: the layout, rows, the\n"
+               "; Sun & moon icon and the buttons. (The pages' templates are in display/.)",
+}
+
+MOVED_NOTE = ("; ── Not read since 1.8 ──────────────────────────────────────────────────────\n"
+              "; The station moved these settings into station.ini, source.ini, process.ini and\n"
+              "; display.ini beside this file, and reads only those now. This copy is kept as\n"
+              "; it was, for an update that ever goes back to 1.7. Edit the new files (or the\n"
+              "; setup page, or /config.cgi) instead.\n\n")
+
+
+def namespace_name(section: str) -> str:
+    """config.ini's section name -> its heading in the namespace files."""
+    s = section.strip()
+    if s in ROOT_OF:
+        return s if s == "station" else f"{ROOT_OF[s]}.{s}"
+    if s.split(".", 1)[0] in ROOTS:
+        return s                            # already a namespace name: an owner's [source.river]
+    return f"source.sensor.{s}"             # anything else is a sensor's own section, as before
+
+
+def internal_name(name: str) -> str:
+    """A namespace heading -> the section name the code reads."""
+    s = name.strip()
+    root, _, rest = s.partition(".")
+    if s == "station":
+        return s
+    if root == "source" and rest.startswith("sensor."):
+        return rest[len("sensor."):]
+    if root in ROOTS and ROOT_OF.get(rest) == root:
+        return rest
+    return s
+
+
+def root_of(name: str) -> str | None:
+    """The root a namespace heading belongs to; None when it names none."""
+    root = name.strip().split(".", 1)[0]
+    return root if root in ROOTS else None
+
+
+def namespace_files(config_path: Path) -> dict[str, Path]:
+    folder = Path(config_path).parent
+    return {root: folder / f"{root}.ini" for root in ROOTS}
+
+
+def migrated(config_path: Path) -> bool:
+    return namespace_files(config_path)["station"].exists()
+
+
+def _rename(text: str, how) -> str:
+    out = []
+    for line in text.splitlines(keepends=True):
+        m = wizard._SECTION.match(line)
+        out.append(line.replace(f"[{m.group(1)}]", f"[{how(m.group(1))}]", 1) if m else line)
+    return "".join(out)
+
+
+def to_namespace(text: str) -> str:
+    """config.ini-shaped text with its headings as namespace names (what /config.cgi shows)."""
+    return _rename(text, namespace_name)
+
+
+def from_namespace(text: str) -> str:
+    """Namespace text back to the names the code reads. ValueError: a heading under no root."""
+    for line in text.splitlines():
+        m = wizard._SECTION.match(line)
+        if m and root_of(m.group(1)) is None:
+            raise ValueError(f"[{m.group(1).strip()}] isn't under station, source, process or display "
+                             f"(a sensor's own section is [source.sensor.<its ID>])")
+    return _rename(text, internal_name)
+
+
+def read_text(config_path: Path) -> str:
+    """The settings as one config.ini-shaped text, by the code's section names: the four
+    files once they're there, else config.ini."""
+    config_path = Path(config_path)
+    if not migrated(config_path):
+        return config_path.read_text(encoding="utf-8")
+    parts = []
+    for root, path in namespace_files(config_path).items():
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        head = FILE_HEADS[root] + "\n"
+        if root != "station" and text.startswith(head):
+            text = text[len(head):].lstrip("\n")
+        parts.append(_rename(text, internal_name).rstrip("\n") + "\n")
+    return "\n".join(p for p in parts if p.strip())
+
+
+def split(text: str) -> dict[str, str]:
+    """Code-named config text -> {root: that file's text, headings as namespace names}.
+    The text before the first section goes to station.ini; a group heading ("; ── … ──")
+    at the end of one section goes with the section after it."""
+    lines = text.splitlines()
+    starts = [i for i, line in enumerate(lines) if wizard._SECTION.match(line)] + [len(lines)]
+    chunks: dict[str, list[str]] = {root: [] for root in ROOTS}
+    lead = lines[:starts[0]]
+    carry: list[str] = []
+    last = "station"
+    for start, end in zip(starts, starts[1:]):
+        own = lines[start:end]
+        heading = next((i for i in range(1, len(own)) if wizard._GROUP.match(own[i])), None)
+        block = carry + (own if heading is None else own[:heading])
+        carry = [] if heading is None else own[heading:]
+        while block and not block[-1].strip():
+            block.pop()
+        last = root_of(namespace_name(wizard._SECTION.match(lines[start]).group(1))) or "station"
+        chunks[last].append(_rename("\n".join(block), namespace_name))
+    if any(line.strip() for line in carry):
+        chunks[last].append("\n".join(carry).rstrip())
+    out = {}
+    for root in ROOTS:
+        head = ("\n".join(lead).rstrip() if root == "station" and any(line.strip() for line in lead)
+                else FILE_HEADS[root])
+        out[root] = head + "\n\n" + "\n\n".join(chunks[root]) + ("\n" if chunks[root] else "")
+    return out
+
+
+def _write_kept(path: Path, text: str, mode: int, keep_previous: bool) -> None:
+    if keep_previous and path.exists():
+        shutil.copy2(path, path.with_name(path.name + ".previous"))
+    tmp = path.with_name(path.name + ".saving")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.chmod(mode)
+    tmp.replace(path)
+
+
+def migrate(config_path: Path) -> bool:
+    """On the first start of 1.8: config.ini's settings into the four files, config.ini
+    kept beside with a note that it's no longer read. False when there's nothing to move."""
+    config_path = Path(config_path)
+    if migrated(config_path) or not config_path.exists():
+        return False
+    text = config_path.read_text(encoding="utf-8")
+    mode = config_path.stat().st_mode & 0o777
+    files, parts = namespace_files(config_path), split(text)
+    for root in ("source", "process", "display", "station"):     # station.ini last: it marks the move done
+        _write_kept(files[root], parts[root], mode, keep_previous=False)
+    if not text.startswith(MOVED_NOTE):
+        _write_kept(config_path, MOVED_NOTE + text, mode, keep_previous=False)
+    log.info("Moved config.ini's settings into station.ini, source.ini, process.ini and display.ini "
+             "(config.ini is kept beside, no longer read)")
+    return True

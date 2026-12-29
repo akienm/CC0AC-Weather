@@ -20,6 +20,10 @@ from typing import Any
 
 from cc0ac import alert_rules, alerts, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
 from cc0ac.config import (
+    from_namespace,
+    read_config,
+    read_text,
+    to_namespace,
     CONFIG_MAX_BYTES,
     LAYOUT,
     DEFAULT_TITLE,
@@ -249,7 +253,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             assert config_path is not None   # _config_allowed
             if q.get("raw"):
-                self._send(config_path.read_bytes(), "text/plain; charset=utf-8")
+                # The settings as their namespace files hold them, one after another (1.8).
+                self._send(to_namespace(read_text(config_path)).encode("utf-8"), "text/plain; charset=utf-8")
             else:
                 self._send((page_dir / "config.html").read_bytes(), PAGE_TYPES[".html"])
 
@@ -321,7 +326,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 answers = json.loads(body)
                 if not isinstance(answers, dict) or not isinstance(answers.get("rows"), list):
                     raise ValueError("expected {rows: [...]}")
-                text = alert_rules.apply_rows(config_path.read_text(), answers["rows"])
+                text = alert_rules.apply_rows(read_text(config_path), answers["rows"])
             except ValueError as e:
                 self._answer(400, f"Not saved: {e}")
                 return
@@ -415,6 +420,12 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 if answered is None:
                     return
                 text = answered
+            elif target == "/config.cgi":
+                try:
+                    text = from_namespace(text)
+                except ValueError as e:
+                    self._answer(400, f"Not saved: {e}")
+                    return
             problem = check_config(text, config_path)
             if problem:
                 self._answer(400, problem)
@@ -428,7 +439,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 log.error("Saving %s failed: %s", config_path, e)
                 self._answer(500, f"Not saved: {e}")
                 return
-            log.info("config.ini saved from %s; restarting", self.client_address[0])
+            log.info("Settings saved from %s; restarting", self.client_address[0])
             self._answer(200, "Saved; restarting.")
             alerts.mark_restart()
             restart_soon()
@@ -517,8 +528,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
         def _place_buttons(self, text: str) -> str:
             """The dashboard's buttons for the station's place, where they're still ours to set."""
             assert config_path is not None
-            before, after = private.parser(config_path), private.parser(config_path)
-            before.read(config_path)
+            before, after = read_config(config_path), private.parser(config_path)
             after.read_string(text)
             values = place.buttons_after(before, after)
             return wizard.set_values(text, "buttons", values) if values else text
@@ -531,7 +541,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 answers = json.loads(body)
                 if not isinstance(answers, dict):
                     raise ValueError("expected an object")
-                text = wizard.apply_setup(config_path.read_text(), answers, wizard.sensor_keys(load_config(config_path)))
+                text = wizard.apply_setup(read_text(config_path), answers, wizard.sensor_keys(load_config(config_path)))
                 text = self._place_buttons(text)
             except (ValueError, TypeError, KeyError, OSError) as e:
                 self._answer(400, f"Not saved: {e}")
