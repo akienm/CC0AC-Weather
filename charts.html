@@ -8,6 +8,10 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
 <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
 <script src="units.js"></script>
+<script src="sky.js"></script>
+<script src="render.js"></script>
+<script src="display.js"></script>
+<script src="values.js"></script>
 <style>
   :root {
     --bg: #000;
@@ -109,9 +113,39 @@ function hashPeriod() {
 }
 
 const pad = n => String(n).padStart(2, "0");
+// 1.8: dates and times in the station's own zone and clock (sky.js, from values.js), never
+// the browser's, as the dashboard writes them. Without sky.js the browser's stands in.
+const T = window.CC0AC_TIME || null;
 function localTime(d) {
+  if (T) { const w = T.wall(d); return `${w.getUTCFullYear()}-${pad(w.getUTCMonth() + 1)}-${pad(w.getUTCDate())}T${pad(w.getUTCHours())}:${pad(w.getUTCMinutes())}`; }
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+// uPlot's own labels, read off the station's wall clock: a Date whose local fields say it.
+const TIME_OPTS = T ? {
+  tzDate: ts => { const w = T.wall(ts * 1000);
+    return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds()); },
+  // A 24-hour station ([units] clock): 13:00 for 1pm, 13:20 for 1:20pm.
+  fmtDate: tpl => uPlot.fmtDate(T.clock(T.at(2000, 0, 1, 13)) === "13:00"
+    ? tpl.replace(/\{h\}(:\{mm\})?\{aa\}/g, (m, mm) => "{HH}" + (mm ? ":{mm}" : ":00")) : tpl),
+} : {};
+
+// 1.8: which charts the page shows, and in what order: display/charts.ini's page_charts
+// places each with {{chart name}}, and an owner's display/ folder may move, drop or add
+// text between them. Each chart is drawn by its own code below, into its place.
+const ORDER = ["outdoor", "wind", "pressure", "rain", "light", "air", "ozone", "pollen", "quakes", "lightning", "indoor", "humidity"];
+function layout() {
+  const map = window.CC0AC_DISPLAY;
+  const html = ORDER.map(k => `<div class="kind-chart" data-kind="chart" data-of="${k}"></div>`).join("");
+  if (!window.CC0AC || !map || !("page_charts" in map.files)) return { html, order: ORDER };
+  const out = CC0AC.render({ files: map.files, units: map.units, root: "page_charts", surface: "charts",
+                             now: Date.now(), values: window.CC0AC_VALUES || {} });
+  for (const e of out.errors) console.error("[display]", "page_charts", e);
+  const holder = document.createElement("div");
+  holder.innerHTML = out.html;
+  return { html: out.html, order: [...holder.querySelectorAll('[data-kind="chart"]')].map(x => x.dataset.of) };
+}
+const LAYOUT = layout();
+let placing = null;       // the chart being drawn: its card goes into that chart's place
 
 function showButtons(p) {
   for (const b of document.querySelectorAll("#periods [data-p]")) b.classList.toggle("on", b.dataset.p === p.period);
@@ -255,7 +289,8 @@ function card(title, el) {
   c.className = "card";
   c.innerHTML = `<div class="name">${title}</div>`;
   if (el) c.appendChild(el);
-  document.getElementById("charts").appendChild(c);
+  const slot = placing && document.querySelector(`#charts [data-of="${CSS.escape(placing)}"]`);
+  (slot || document.getElementById("charts")).appendChild(c);
   return c;
 }
 
@@ -286,7 +321,7 @@ function plot(title, opts, data, before) {
   const c = card(title, before);
   const holder = document.createElement("div");
   c.appendChild(holder);
-  plots.push(new uPlot({ width: width(), height: 260, cursor: { drag: { x: true } }, ...opts }, data, holder));
+  plots.push(new uPlot({ width: width(), height: 260, cursor: { drag: { x: true } }, ...TIME_OPTS, ...opts }, data, holder));
   return c;
 }
 
@@ -344,6 +379,12 @@ function airCharts(d) {
               r: { range: (u, min, max) => [0, Math.max(20, max * 1.1)] } },
     hooks: { drawClear: [drawAqiBands] },
   }, [d.t, a.aqi, a.aqi_max, a.pm2_5, a.pm10, a.dust], note).dataset.chart = "air";
+}
+
+function ozoneChart(d) {
+  const a = d.air;
+  if (!a || !a.aqi.some(v => v != null)) return;
+  const gap = { spanGaps: true };
   plot("Ozone µg/m³ and haze (aerosol optical depth)", {
     axes: axes("µg/m³", "AOD"),
     series: [{}, line("Ozone", COLORS[0], gap), line("AOD", COLORS[5], { ...gap, scale: "r" })],
@@ -380,7 +421,7 @@ function family(name) {
 const POLLEN_LEVELS = [[0.2, "#78b33c", "Low"], [0.4, "#c8d22d", "Low-medium"], [0.6, "#f5d10e", "Medium"],
                        [0.8, "#f39221", "Medium-high"], [1.01, "#d8342e", "High"]];
 const pollenLevel = share => POLLEN_LEVELS.find(([top]) => share <= top) || POLLEN_LEVELS[4];
-const dayOf = ms => localTime(new Date(ms)).slice(0, 10);
+const dayOf = ms => T ? T.day(ms) : localTime(new Date(ms)).slice(0, 10);
 
 // The pollen calendar: a lane for each plant, ordered by the day it first turns up,
 // so the season reads as a staircase from the top left down to the bottom right:
@@ -458,7 +499,9 @@ function pollenCalendar(d) {
         ctx.fillStyle = C.grid;
         ctx.fillRect(x, 0, 1, h - AXIS);
         ctx.fillStyle = C.axis;
-        ctx.fillText(new Date(k + "T12:00").toLocaleDateString([], { month: "short", year: k.slice(5, 7) === "01" || i === 0 ? "numeric" : undefined }),
+        const year = k.slice(5, 7) === "01" || i === 0;
+        ctx.fillText(T ? T.monthDay(k).split(" ")[0] + (year ? " " + k.slice(0, 4) : "")
+                       : new Date(k + "T12:00").toLocaleDateString([], { month: "short", year: year ? "numeric" : undefined }),
                      x + 3, h - AXIS / 2);
       }
     });
@@ -479,7 +522,8 @@ function pollenCalendar(d) {
       const i = Math.floor((e.offsetX - GUTTER) / cw), k = days[i];
       if (i < 0 || !k) { tip.style.display = "none"; return; }
       const rec = byDay.get(k);
-      const when = new Date(k + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+      const when = T ? `${T.weekday(k)}, ${T.monthDay(k)}`
+                     : new Date(k + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
       tip.textContent = rec ? `${when}: ${rec.index == null ? "—" : `${Math.round(rec.index * 10) / 10} of ${rec.scale}`}`
         + (rec.types.length ? ` · ${rec.types.map(t => t.name).join(", ")}` : "") : `${when}: no pollen record`;
       tip.style.display = "block";
@@ -497,7 +541,7 @@ function draw(d) {
   for (const p of plots) p.destroy();
   plots.length = 0;
   repaints.length = 0;
-  document.getElementById("charts").innerHTML = "";
+  document.getElementById("charts").innerHTML = LAYOUT.html;
   const span = d.to - d.from;
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium",
     timeStyle: span > 2 * 86400 && d.period !== "range" ? undefined : "short" });
@@ -505,8 +549,9 @@ function draw(d) {
     document.getElementById("title").textContent = d.title;
     document.title = `${d.title} Charts`;
   }
-  document.getElementById("written").textContent =
-    `${fmt.format(new Date(d.from * 1000))} – ${fmt.format(new Date(d.to * 1000))} · ${stepLabel(d.step)} averages`;
+  const withTime = !(span > 2 * 86400 && d.period !== "range");
+  const when = s => T ? T.monthDay(s * 1000, true) + (withTime ? ", " + T.clock(s * 1000) : "") : fmt.format(new Date(s * 1000));
+  document.getElementById("written").textContent = `${when(d.from)} – ${when(d.to)} · ${stepLabel(d.step)} averages`;
 
   // Readings come in the stored units; shown in those [units] in config.ini chose (units.js).
   Units.use(d.units);
@@ -523,99 +568,117 @@ function draw(d) {
   const temps = [o.temp_f, o.temp_min, o.temp_max, o.dew_point_f, o.feels_like_f, ...outside.map(r => r.temp_f)]
     .map(v => as("temperature", v));
   const shownTemps = temps.filter((v, i) => lines.includes(["temp", "low", "high", "dew_point", "feels_like"][i] || "sensors"));
-  plot(`Outdoor temperature ${deg}`, ...withHeld({
-    axes: axes(deg),
-    series: [{}, line("Temp", COLORS[0], on("temp")), line("Low", C.band, { width: 1, ...on("low") }),
-             line("High", C.band, { width: 1, ...on("high") }),
-             line("Dew point", COLORS[2], on("dew_point")), line("Feels like", COLORS[1], { dash: [4, 4], ...on("feels_like") }),
-             ...outside.map((r, i) => line(r.name, outsideColor(i), on("sensors")))],
-    bands: lines.includes("low") && lines.includes("high") ? [{ series: [3, 2], fill: C["band-fill"] }] : [],
-    scales: { x: { time: true } },
-  }, [t, ...temps], [...(lines.includes("temp") ? [["Temp", as("temperature", h.temp_f), COLORS[0], shownTemps]] : []),
-                    ...(lines.includes("sensors") ? outside.map((r, i) =>
-                      [r.name, as("temperature", (r.held || {}).temp_f), outsideColor(i), shownTemps]) : [])]))
-    .dataset.chart = "outdoor";
-
-  const winds = [as("wind", o.wind_mph), as("wind", o.wind_gust_mph)];
-  plot("Wind", ...withHeld({
-    axes: axes(Units.label("wind"), "direction °"),
-    series: [{}, line("Speed", COLORS[0]), line("Gust", COLORS[1], { width: 1 }),
-             { label: "From", stroke: COLORS[2], scale: "r", paths: () => null, points: { show: true, size: 4, fill: COLORS[2] } }],
-    scales: { r: { range: [0, 360] } },
-  }, [t, ...winds, o.wind_dir_deg], [["Speed", as("wind", h.wind_mph), COLORS[0], winds],
-                                     ["Gust", as("wind", h.wind_gust_mph), COLORS[1], winds]])).dataset.chart = "wind";
-
-  const pressure = as("pressure", o.pressure_inhg);
-  plot(`Pressure ${Units.label("pressure")}`, ...withHeld({
-    axes: axes(Units.label("pressure")),
-    series: [{}, line("Pressure", COLORS[0])],
-  }, [t, pressure], [["Pressure", as("pressure", h.pressure_inhg), COLORS[0], [pressure]]])).dataset.chart = "pressure";
-
-  const tot = d.rain_totals;
-  const since = tot.since ? new Date(tot.since + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "start";
-  const totals = document.createElement("div");
-  totals.className = "totals";
-  totals.innerHTML = [["Today", tot.today], ["This week", tot.week], ["This month", tot.month],
-                      ["This year", tot.year], [`Since ${since}`, tot.all]]
-    .map(([k, v]) => `<div><span>${k}</span><b>${Units.text("rain", v)}</b></div>`).join("");
-  const per = { 300: "5 minutes", 900: "15 minutes", 1800: "30 minutes", 3600: "hour", 86400: "day", 604800: "week" }[d.rain.step]
-    || `${d.rain.step / 3600} hours`;
-  const rainUnit = Units.label("rain");
-  plot(`Rain, ${rainUnit === "in" ? "inches" : rainUnit} per ${per}`, {
-    axes: axes(rainUnit),
-    series: [{}, { label: "Rain", stroke: COLORS[0], fill: C.rain,
-                   paths: uPlot.paths.bars({ size: [1, Infinity], gap: 2, align: 1 }), points: { show: false } }],
-    scales: { y: { range: (u, min, max) => [0, Math.max(Units.value("rain", 0.1), max * 1.1)] } },
-  }, [d.rain.t, as("rain", d.rain.in)], totals).dataset.chart = "rain";
-
-  plot("UV and light", ...withHeld({
-    axes: axes("UV index", "lux"),
-    series: [{}, line("UV", COLORS[3]), line("Light", COLORS[4], { scale: "r", width: 1 })],
-    scales: { y: { range: (u, min, max) => [0, Math.max(11, max)] }, r: { range: (u, min, max) => [0, Math.max(1000, max)] } },
-  }, [t, o.uv_index, o.light_lux], [["UV", h.uv_index, COLORS[3], [o.uv_index, [0, 11]]]])).dataset.chart = "light";
-
-  airCharts(d);
-  pollenCalendar(d);
-  quakeChart(d);
-
-  // Lightning, with a lightning sensor: a dot for each strike, at its time and distance.
-  // The older a dot, the fainter. Strikes the sensor heard between two readings share
-  // a distance (it sends only the last one), so they are one bigger dot.
-  const s = d.strikes;
-  if (s && s.sensors) {
-    const mi = s.mi.map(v => v == null ? null : Units.value("distance", v));
-    const far = Math.max(Units.value("distance", s.ignore_beyond_mi != null ? s.ignore_beyond_mi : 25),
-                         ...mi.filter(v => v != null));
-    const total = s.n.reduce((a, b) => a + b, 0);
-    const note = document.createElement("div");
-    note.className = "ts";
-    note.textContent = (total ? `${total} strike${total === 1 ? "" : "s"}` : "No strikes heard")
-      + (s.ignore_beyond_mi != null ? `; strikes past ${Units.text("distance", s.ignore_beyond_mi)} are left out` : "");
-    plot(`Lightning: strikes by distance (${Units.label("distance")})`, {
-      axes: axes(Units.label("distance")),
-      series: [{}, { label: "Distance", stroke: C.strike, paths: () => null, points: { show: false } },
-               { label: "Strikes", stroke: C.strike, scale: "n", paths: () => null, points: { show: false } }],
-      scales: { x: { time: true, range: () => [d.from, d.to] }, y: { range: () => [0, far * 1.05] }, n: {} },
-      hooks: { draw: [u => drawStrikes(u, d.from, d.to)] },
-    }, [s.t, mi, s.n], note).dataset.chart = "lightning";
-  }
-
   const rooms = d.rooms, roomColor = i => COLORS[i % COLORS.length];
-  const roomTemps = rooms.map(r => as("temperature", r.temp_f));
-  plot(`Indoor temperature ${deg}`, ...withHeld({
-    axes: axes(deg),
-    series: [{}, ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
-  }, [t, ...roomTemps], rooms.map((r, i) => [r.name, as("temperature", (r.held || {}).temp_f), roomColor(i), roomTemps]))).dataset.chart = "indoor";
-
-  const hums = [o.humidity_pct, ...outside.map(r => r.humidity_pct), ...rooms.map(r => r.humidity_pct)];
-  plot("Humidity %", ...withHeld({
-    axes: axes("%"),
-    series: [{}, line("Outdoor", C.outdoor, { width: 1, dash: [4, 4] }),
-             ...outside.map((r, i) => line(r.name, outsideColor(i), { width: 1, dash: [4, 4] })),
-             ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
-  }, [t, ...hums], [["Outdoor", h.humidity_pct, C.outdoor, hums],
-                    ...outside.map((r, i) => [r.name, (r.held || {}).humidity_pct, outsideColor(i), hums]),
-                    ...rooms.map((r, i) => [r.name, (r.held || {}).humidity_pct, roomColor(i), hums])])).dataset.chart = "humidity";
+  const CHARTS = {
+    outdoor: () => {
+      plot(`Outdoor temperature ${deg}`, ...withHeld({
+        axes: axes(deg),
+        series: [{}, line("Temp", COLORS[0], on("temp")), line("Low", C.band, { width: 1, ...on("low") }),
+                 line("High", C.band, { width: 1, ...on("high") }),
+                 line("Dew point", COLORS[2], on("dew_point")), line("Feels like", COLORS[1], { dash: [4, 4], ...on("feels_like") }),
+                 ...outside.map((r, i) => line(r.name, outsideColor(i), on("sensors")))],
+        bands: lines.includes("low") && lines.includes("high") ? [{ series: [3, 2], fill: C["band-fill"] }] : [],
+        scales: { x: { time: true } },
+      }, [t, ...temps], [...(lines.includes("temp") ? [["Temp", as("temperature", h.temp_f), COLORS[0], shownTemps]] : []),
+                        ...(lines.includes("sensors") ? outside.map((r, i) =>
+                          [r.name, as("temperature", (r.held || {}).temp_f), outsideColor(i), shownTemps]) : [])]))
+        .dataset.chart = "outdoor";
+    },
+    wind: () => {
+      const winds = [as("wind", o.wind_mph), as("wind", o.wind_gust_mph)];
+      plot("Wind", ...withHeld({
+        axes: axes(Units.label("wind"), "direction °"),
+        series: [{}, line("Speed", COLORS[0]), line("Gust", COLORS[1], { width: 1 }),
+                 { label: "From", stroke: COLORS[2], scale: "r", paths: () => null, points: { show: true, size: 4, fill: COLORS[2] } }],
+        scales: { r: { range: [0, 360] } },
+      }, [t, ...winds, o.wind_dir_deg], [["Speed", as("wind", h.wind_mph), COLORS[0], winds],
+                                         ["Gust", as("wind", h.wind_gust_mph), COLORS[1], winds]])).dataset.chart = "wind";
+    },
+    pressure: () => {
+      const pressure = as("pressure", o.pressure_inhg);
+      plot(`Pressure ${Units.label("pressure")}`, ...withHeld({
+        axes: axes(Units.label("pressure")),
+        series: [{}, line("Pressure", COLORS[0])],
+      }, [t, pressure], [["Pressure", as("pressure", h.pressure_inhg), COLORS[0], [pressure]]])).dataset.chart = "pressure";
+    },
+    rain: () => {
+      const tot = d.rain_totals;
+      const since = !tot.since ? "start" : T ? T.monthDay(tot.since, true)
+        : new Date(tot.since + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      const totals = document.createElement("div");
+      totals.className = "totals";
+      totals.innerHTML = [["Today", tot.today], ["This week", tot.week], ["This month", tot.month],
+                          ["This year", tot.year], [`Since ${since}`, tot.all]]
+        .map(([k, v]) => `<div><span>${k}</span><b>${Units.text("rain", v)}</b></div>`).join("");
+      const per = { 300: "5 minutes", 900: "15 minutes", 1800: "30 minutes", 3600: "hour", 86400: "day", 604800: "week" }[d.rain.step]
+        || `${d.rain.step / 3600} hours`;
+      const rainUnit = Units.label("rain");
+      plot(`Rain, ${rainUnit === "in" ? "inches" : rainUnit} per ${per}`, {
+        axes: axes(rainUnit),
+        series: [{}, { label: "Rain", stroke: COLORS[0], fill: C.rain,
+                       paths: uPlot.paths.bars({ size: [1, Infinity], gap: 2, align: 1 }), points: { show: false } }],
+        scales: { y: { range: (u, min, max) => [0, Math.max(Units.value("rain", 0.1), max * 1.1)] } },
+      }, [d.rain.t, as("rain", d.rain.in)], totals).dataset.chart = "rain";
+    },
+    light: () => {
+      plot("UV and light", ...withHeld({
+        axes: axes("UV index", "lux"),
+        series: [{}, line("UV", COLORS[3]), line("Light", COLORS[4], { scale: "r", width: 1 })],
+        scales: { y: { range: (u, min, max) => [0, Math.max(11, max)] }, r: { range: (u, min, max) => [0, Math.max(1000, max)] } },
+      }, [t, o.uv_index, o.light_lux], [["UV", h.uv_index, COLORS[3], [o.uv_index, [0, 11]]]])).dataset.chart = "light";
+    },
+    air: () => airCharts(d),
+    ozone: () => ozoneChart(d),
+    pollen: () => pollenCalendar(d),
+    quakes: () => quakeChart(d),
+    lightning: () => {
+      // Lightning, with a lightning sensor: a dot for each strike, at its time and distance.
+      // The older a dot, the fainter. Strikes the sensor heard between two readings share
+      // a distance (it sends only the last one), so they are one bigger dot.
+      const s = d.strikes;
+      if (s && s.sensors) {
+        const mi = s.mi.map(v => v == null ? null : Units.value("distance", v));
+        const far = Math.max(Units.value("distance", s.ignore_beyond_mi != null ? s.ignore_beyond_mi : 25),
+                             ...mi.filter(v => v != null));
+        const total = s.n.reduce((a, b) => a + b, 0);
+        const note = document.createElement("div");
+        note.className = "ts";
+        note.textContent = (total ? `${total} strike${total === 1 ? "" : "s"}` : "No strikes heard")
+          + (s.ignore_beyond_mi != null ? `; strikes past ${Units.text("distance", s.ignore_beyond_mi)} are left out` : "");
+        plot(`Lightning: strikes by distance (${Units.label("distance")})`, {
+          axes: axes(Units.label("distance")),
+          series: [{}, { label: "Distance", stroke: C.strike, paths: () => null, points: { show: false } },
+                   { label: "Strikes", stroke: C.strike, scale: "n", paths: () => null, points: { show: false } }],
+          scales: { x: { time: true, range: () => [d.from, d.to] }, y: { range: () => [0, far * 1.05] }, n: {} },
+          hooks: { draw: [u => drawStrikes(u, d.from, d.to)] },
+        }, [s.t, mi, s.n], note).dataset.chart = "lightning";
+      }
+    },
+    indoor: () => {
+      const roomTemps = rooms.map(r => as("temperature", r.temp_f));
+      plot(`Indoor temperature ${deg}`, ...withHeld({
+        axes: axes(deg),
+        series: [{}, ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
+      }, [t, ...roomTemps], rooms.map((r, i) => [r.name, as("temperature", (r.held || {}).temp_f), roomColor(i), roomTemps]))).dataset.chart = "indoor";
+    },
+    humidity: () => {
+      const hums = [o.humidity_pct, ...outside.map(r => r.humidity_pct), ...rooms.map(r => r.humidity_pct)];
+      plot("Humidity %", ...withHeld({
+        axes: axes("%"),
+        series: [{}, line("Outdoor", C.outdoor, { width: 1, dash: [4, 4] }),
+                 ...outside.map((r, i) => line(r.name, outsideColor(i), { width: 1, dash: [4, 4] })),
+                 ...rooms.map((r, i) => roomLine(r, roomColor(i), rooms))],
+      }, [t, ...hums], [["Outdoor", h.humidity_pct, C.outdoor, hums],
+                        ...outside.map((r, i) => [r.name, (r.held || {}).humidity_pct, outsideColor(i), hums]),
+                        ...rooms.map((r, i) => [r.name, (r.held || {}).humidity_pct, roomColor(i), hums])])).dataset.chart = "humidity";
+    },
+  };
+  for (const k of LAYOUT.order) {
+    placing = k;
+    if (CHARTS[k]) CHARTS[k]();
+    else console.error("[display] no chart named", k);
+  }
+  placing = null;
   scrollToChart();
 }
 
