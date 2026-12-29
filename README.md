@@ -1941,12 +1941,21 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.2** · Dec 28, 2026
+- **Windows: a start-up task from another account no longer stops the install.** A
+  CC0AC-Weather task made by another Windows account, or from an administrator
+  window, is one this user can't see or replace, and the install stopped at
+  "Access is denied". The installer now spots it (by Task Scheduler's code, so in any
+  language) and asks Windows to replace it; say Yes. Measured on Windows 11 as a
+  standard user up to that question; the question itself needs a person to answer
+  it, so it is \* (not yet run with Yes).
+
 **1.8.1** · Dec 28, 2026
 - **Windows: a first install no longer needs an administrator.** It made its
   start-up task for every user's sign-in, which Windows refuses outside an
   administrator window ("Access is denied"). The task is now tied to the sign-in of
-  the person who installs it, the same task updates already used. \* (not yet run on
-  Windows)
+  the person who installs it, the same task updates already used. Measured on
+  Windows 11: a standard user's first install now makes its task.
 - **The forecast's opened days say more:** each half has its date, sky, high or low,
   and the NWS wind in your wind unit ("Sunday 2027-01-03: Sunny / High: 42°F; NE
   winds 3 mph"), above the NWS text.

@@ -28,5 +28,18 @@ class AFirstInstallNeedsNoAdministrator(unittest.TestCase):
         self.assertFalse(any("/SC" in cmd or "ONLOGON" in cmd for cmd in ran))
 
 
+class AStartUpTaskTheUserCantSeeIsReplaced(unittest.TestCase):
+    """Measured on Windows 11 as a standard user (2026-12-28): another account's task answers
+    0x80070005, a missing one 0x80070002, and schtasks' text for both is in the system's language."""
+
+    def test_the_installer_tells_hidden_from_none_by_code(self):
+        ps = (REPO / "setup/install.ps1").read_text()
+        self.assertIn('if ($code -eq -2147024891) { return "hidden" }', ps)
+        self.assertEqual(-2147024891 & 0xFFFFFFFF, 0x80070005)
+        self.assertIn('$replace = $taskState -eq "hidden"', ps)
+        block = ps[ps.index("if ($replace) {"):]
+        self.assertIn("schtasks /Delete /TN CC0AC-Weather /F", block[:1200])
+
+
 if __name__ == "__main__":
     unittest.main()

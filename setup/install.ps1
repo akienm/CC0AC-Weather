@@ -68,27 +68,46 @@ if (-not $python) {
 }
 Write-Host "Python: $python"
 
-# A logon task left by an install from an administrator window can't be replaced by this
-# one, or by an update (issue #8): with the user's Yes, it goes, and the boot loader makes it
-# again as this user. A task only switched off is switched back on.
-# (Through cmd: Windows PowerShell stops this script at a native command's error text.)
-cmd /c "schtasks /Query /TN CC0AC-Weather >nul 2>&1"
-if ($LASTEXITCODE -eq 0) {
-    cmd /c "schtasks /Change /TN CC0AC-Weather /ENABLE >nul 2>&1"
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n== The old start-up task"
-        Write-Host "Windows will ask whether to allow changes: say Yes, so the old start-up task can be replaced."
-        try {
-            # Ended first, so the boot loader it started doesn't run on beside the new task's.
-            Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @(
-                "/c", "schtasks /End /TN CC0AC-Weather & schtasks /Delete /TN CC0AC-Weather /F")
-            Remove-Item (Join-Path $Root "running") -ErrorAction SilentlyContinue
-        } catch {
-            Write-Host "The old task stays (the question was answered No). The station still starts with it."
-        }
+# A logon task this user can't replace, or an update after it (issue #8): one left by an install
+# from an administrator window, or one from another Windows account, which this user can't even
+# see (issue #9: Windows answered "Access is denied" and the install stopped). Task names are one
+# per computer, and only one station can run on a computer, so with the user's Yes it goes and
+# the boot loader makes it again as this user. A task only switched off is switched back on.
+# Task Scheduler's own codes tell the cases apart in any language: 0x80070005, there but not
+# this user's to see; 0x80070002, none.
+function Get-TaskState {
+    $svc = New-Object -ComObject Schedule.Service
+    $svc.Connect()
+    try { $null = $svc.GetFolder("\").GetTask("CC0AC-Weather"); return "mine" }
+    catch {
+        $code = $_.Exception.HResult
+        if ($_.Exception.InnerException) { $code = $_.Exception.InnerException.HResult }
+        if ($code -eq -2147024891) { return "hidden" }   # 0x80070005, access denied
+        return "none"
     }
 }
-
+$taskState = Get-TaskState
+$replace = $taskState -eq "hidden"
+if ($taskState -eq "mine") {
+    # (Through cmd: Windows PowerShell stops this script at a native command's error text.)
+    cmd /c "schtasks /Change /TN CC0AC-Weather /ENABLE >nul 2>&1"
+    $replace = $LASTEXITCODE -ne 0
+}
+if ($replace) {
+    Write-Host "`n== The old start-up task"
+    if ($taskState -eq "hidden") {
+        Write-Host "This computer has a CC0AC-Weather start-up task from another Windows account or an administrator window."
+    }
+    Write-Host "Windows will ask whether to allow changes: say Yes, so the old start-up task can be replaced."
+    try {
+        # Ended first, so the boot loader it started doesn't run on beside the new task's.
+        Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @(
+            "/c", "schtasks /End /TN CC0AC-Weather & schtasks /Delete /TN CC0AC-Weather /F")
+        Remove-Item (Join-Path $Root "running") -ErrorAction SilentlyContinue
+    } catch {
+        Write-Host "The old task stays (the question was answered No)."
+    }
+}
 Write-Host "`n== The boot loader"
 $work = Join-Path ([IO.Path]::GetTempPath()) ("cc0ac-install-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $work | Out-Null

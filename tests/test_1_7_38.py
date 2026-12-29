@@ -24,9 +24,10 @@ from cc0ac import config, sensor_config, store, wizard   # noqa: E402
 class StartupTask(unittest.TestCase):
     def test_an_old_task_is_checked_without_state_json(self):
         ps = (HERE / "setup/install.ps1").read_text()
-        at = ps.index("schtasks /Query /TN CC0AC-Weather")
-        self.assertNotIn("state.json", ps[at:at + 300])
-        self.assertIn("if ($LASTEXITCODE -eq 0) {", ps[at:at + 300])
+        at = ps.index("function Get-TaskState")
+        end = ps.index("if ($replace) {", at)
+        self.assertNotIn("state.json", ps[at:end])
+        self.assertIn('GetTask("CC0AC-Weather")', ps[at:end])
 
 
 class RainBars(unittest.TestCase):
