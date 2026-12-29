@@ -2,7 +2,7 @@
 
 Covers everything from **1.5.3 (Nov 21) through 1.8.2 (Dec 28, 2026)**: about 70
 releases in five weeks. Newest first, grouped by month. For the full list of what
-CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does-alpha-order)
+CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
 [changelog](README.md#changelog).
 

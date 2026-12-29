@@ -7,7 +7,7 @@ AcuRite, Chaney Instrument Co., or any other company named here. See
 **Contents:**
 [What it's for](#what-its-for) ·
 [Pictures](#pictures) ·
-[What it does, alpha order](#what-it-does-alpha-order)
+[What it does, alpha order](#what-it-does)
 
 **Using it:**
 [Install](#install) ·
