@@ -7,11 +7,12 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
 <link rel="stylesheet" href="theme.css">
 <style>
-  /* The editor (SPEC 3.10). Step 1: look, don't touch. On the left, the database: every name
+  /* The editor (SPEC 3.10). On the left, the database: every name
      the station has a value for, the only things a display may show (SPEC 3.4.5). In the
      middle, the displays: each surface's elements, inside each other. On the right, what is
-     picked: an element's properties, what it reads, and how it looks; or a name, its value,
-     and who reads it. */
+     picked: an element's properties (changed here, previewed as typed, saved into its
+     [display.<unit>] section), what it reads, and how it looks; or a name, its value, and
+     who reads it. */
   :root { --bg: #000; --surface: #111; --border: #333; --text: #e8e8e8; --muted: #888; --accent: #4af; --warn: #f44;
           --font: "Helvetica Neue", Helvetica, Arial, Roboto, "Liberation Sans", sans-serif; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -56,12 +57,30 @@
   .big { font-size: 15px; color: var(--text); margin-bottom: 6px; word-break: break-all; }
   iframe { width: 100%; height: 520px; border: 1px solid var(--border); background: #000; }
   .cells div { border-bottom: 1px dotted var(--border); padding: 3px 0; white-space: pre-wrap; }
+  .props td:nth-child(2) { width: auto; }
+  .props input[type=text], .props textarea, .add input { width: 100%; background: #000; color: var(--text);
+    border: 1px solid var(--border); padding: 3px 5px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .props textarea { resize: vertical; min-height: 3.2em; }
+  .props tr.changed td:first-child { color: #fd4; }
+  .props tr.yours td:first-child::after { content: " ·yours"; color: var(--accent); font-size: 10px; }
+  .props button.back { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+  .props button.back:hover { color: var(--text); }
+  .add { display: grid; grid-template-columns: 1fr 2fr auto; gap: 4px; margin-bottom: 8px; }
+  .bar { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; flex-wrap: wrap; }
+  .bar button, .add button { background: #1a1a1a; color: var(--text); border: 1px solid var(--border); padding: 4px 12px;
+    cursor: pointer; font: inherit; }
+  .bar button.save { border-color: var(--accent); color: var(--accent); }
+  .bar button:disabled { opacity: .4; cursor: default; }
+  #pending { color: #fd4; font-size: 12px; }
+  .said { font-size: 12px; color: var(--muted); }
+  .said.bad { color: var(--warn); }
 </style>
 </head>
 <body>
 <h1>CC0AC WEATHER · EDITOR <a href="/">Dashboard</a><a href="/status">Status</a><a href="/setup">Setup</a></h1>
-<div class="lede">Step 1: look, don't touch. Every display element shows database names and nothing else (SPEC 3.4.5);
-  pick a name to see who shows it, or an element to see what it reads and how it looks.</div>
+<div class="lede">Every display element shows database names and nothing else (SPEC 3.4.5). Pick a name to see who
+  shows it, or an element to see what it reads and how it looks, and to change its settings: the preview follows as you
+  type, and Save keeps them (the station restarts, about ten seconds). <span id="pending"></span></div>
 <div class="cols">
   <div class="col"><h2>Database</h2><input type="search" id="find" placeholder="Find a name or value"><div id="db"></div></div>
   <div class="col tree"><h2>Displays</h2><div id="tree"></div></div>
@@ -187,23 +206,173 @@ function drawTree() {
 // ── The picked column
 function readsOf(u) { return [...(READS[u] || [])].sort(); }
 
+// ── Editing (step 2): an element's properties, previewed as typed, saved into its
+// [display.<unit>] section. EDITS holds what is typed and not yet saved: unit → {property:
+// value, or null for as it came}. A page previewed below reads CC0AC_PREVIEW (display.js).
+const EDITS = {};
+let ED = {came: {}, own: {}};
+const FIXED = ['kind', 'children', 'file'];     // what a unit is, and its slots (step 3)
+window.CC0AC_PREVIEW = {};
+
+function came(u) { return ED.came[u] || {}; }
+function effective(u) {
+  const out = Object.assign({}, UNITS[u] || {});
+  for (const [k, v] of Object.entries(EDITS[u] || {})) {
+    if (v !== null) out[k] = v; else if (k in came(u)) out[k] = came(u)[k]; else delete out[k];
+  }
+  return out;
+}
+function previewUnits() { return Object.assign({}, UNITS, window.CC0AC_PREVIEW); }
+function pendingCount() { return Object.values(EDITS).reduce((n, e) => n + Object.keys(e).length, 0); }
+function syncPreview() {
+  window.CC0AC_PREVIEW = {};
+  for (const u of Object.keys(EDITS)) {
+    if (!Object.keys(EDITS[u]).length) { delete EDITS[u]; continue; }
+    window.CC0AC_PREVIEW[u] = effective(u);
+  }
+  const n = pendingCount();
+  document.getElementById('pending').textContent = n ? `${n} change${n > 1 ? 's' : ''} not saved yet.` : '';
+}
+const truthy = v => /^(true|false)$/i.test(String(v));
+
+function propRow(u, k, v) {
+  const changed = EDITS[u] && k in EDITS[u], yours = k in (ED.own[u] || {});
+  const differs = String(v) !== String(came(u)[k]);
+  const field = truthy(v) && truthy(came(u)[k] === undefined ? v : came(u)[k])
+    ? `<input type="checkbox" data-prop="${esc(k)}"${/^true$/i.test(v) ? ' checked' : ''}>`
+    : String(v).length > 40 || String(v).includes('{{')
+      ? `<textarea data-prop="${esc(k)}" rows="${Math.min(8, Math.ceil(String(v).length / 48) + 1)}">${esc(v)}</textarea>`
+      : `<input type="text" data-prop="${esc(k)}" value="${esc(v)}">`;
+  const back = differs || yours ? `<button class="back" data-back="${esc(k)}" title="${k in came(u)
+    ? 'Back to how it came: ' + esc(came(u)[k]) : 'Take this setting away'}">↺</button>` : '';
+  return `<tr class="${changed ? 'changed' : ''}${yours ? ' yours' : ''}"><td>${esc(k)}</td><td>${field}</td><td>${back}</td></tr>`;
+}
+
 function pickUnit(u) {
-  const unit = UNITS[u] || {};
-  const props = Object.entries(unit).filter(([k]) => k !== 'file')
-    .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+  const unit = effective(u);
+  const fixed = FIXED.filter(k => k in unit).map(k => `<tr><td>${esc(k)}</td><td colspan="2">${esc(unit[k])}</td></tr>`).join('');
+  const props = Object.entries(unit).filter(([k]) => !FIXED.includes(k)).map(([k, v]) => propRow(u, k, v)).join('');
   const reads = readsOf(u);
   const surface = SURFACE_OF[u] || (surfaces().find(s => s.unit === u) || {}).name || '';
+  const editable = u in ED.came;
   let html = `<div class="big">${esc(u)}</div>` +
     `<div class="note">${esc(unit.kind || 'a filelet')}${surface ? ' · on the ' + esc(surface) : ''}` +
     `${u in FILES ? ' · its own filelet' : unit.kind && FILES['kind:' + unit.kind] ? ' · drawn by its kind' : ''}</div>` +
-    `<h3>Properties</h3>${props ? `<table>${props}</table>` : '<div class="note">None of its own.</div>'}` +
+    `<h3>Properties</h3><table class="props" data-unit-form="${esc(u)}">${fixed}${editable ? props : ''}</table>` +
+    (editable ? `<div class="add"><input id="add-k" placeholder="new property"><input id="add-v" placeholder="value">` +
+      `<button id="add">Add</button></div>` +
+      `<div class="bar"><button class="save" id="save"${pendingCount() ? '' : ' disabled'}>Save</button>` +
+      `<button id="undo"${EDITS[u] ? '' : ' disabled'}>Undo changes here</button><span class="said" id="said"></span></div>`
+      : '<div class="note">Not a display element of its own, so nothing here to set.</div>') +
     `<h3>Reads itself (${reads.length})</h3><div class="reads">${reads.map(n => `<a data-name="${esc(n)}">${esc(n)}</a>`).join('') ||
-      '<span class="note">Nothing itself; what is inside it reads.</span>'}</div>`;
-  if (ERRORS[u]) html += `<h3>Errors drawing it</h3>${ERRORS[u].map(e => `<div class="err">${esc(e)}</div>`).join('')}`;
-  html += preview(u);
-  show(`Element`, html);
+      '<span class="note">Nothing itself; what is inside it reads.</span>'}</div>` +
+    `<div id="errs"></div>` + preview(u);
+  show('Element', html);
+  showErrors(u);
   light(new Set(reads), u);
+  PICKED = u;
 }
+let PICKED = null;
+
+// Errors from drawing the element's surface with what is typed: a template that doesn't
+// read shows here, before it is saved.
+function showErrors(u) {
+  const s = surfaces().find(x => SURFACE_OF[u] === x.name || x.unit === u);
+  let errs = ERRORS[u] || [];
+  if (s && s.drawn !== false && Object.keys(window.CC0AC_PREVIEW).length) {
+    const root = s.cells ? s.unit : (s.roots.includes(u) ? u : (s.name === 'Dashboard' ? pane(u) : null) || s.roots[0]);
+    try {
+      const out = CC0AC.render({files: FILES, units: previewUnits(), surface: s.surface, values: VALUES, now: Date.now(),
+                                root, cells: !!s.cells, prefix: s.cells ? widgetPrefix() : undefined});
+      errs = out.errors || [];
+    } catch (e) { errs = [String(e)]; }
+  }
+  document.getElementById('errs').innerHTML = errs.length
+    ? `<h3>Errors drawing it</h3>${errs.map(e => `<div class="err">${esc(e)}</div>`).join('')}` : '';
+}
+
+let previewTimer = null;
+function edited(u, k, v) {
+  // Typed back to what is saved, it is no longer a change.
+  EDITS[u] = EDITS[u] || {};
+  const saved = (UNITS[u] || {})[k];
+  if (v !== null && saved !== undefined && String(v) === String(saved)) delete EDITS[u][k];
+  else EDITS[u][k] = v;
+  syncPreview();
+  const row = document.querySelector(`[data-prop="${CSS.escape(k)}"]`);
+  if (row) row.closest('tr').classList.toggle('changed', !!(EDITS[u] && k in EDITS[u]));
+  document.getElementById('save').disabled = !pendingCount();
+  document.getElementById('undo').disabled = !EDITS[u];
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => refreshPreview(u), 400);
+}
+
+function refreshPreview(u) {
+  showErrors(u);
+  const frame = document.querySelector('#pick iframe');
+  if (frame) { try { frame.contentWindow.location.reload(); } catch (e) { frame.src = frame.src; } }
+  const cells = document.getElementById('cells');
+  if (cells) cells.outerHTML = widgetCells(u);
+}
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (!t.dataset || !t.dataset.prop || !PICKED) return;
+  edited(PICKED, t.dataset.prop, t.type === 'checkbox' ? (t.checked ? 'true' : 'false') : t.value.replace(/[\r\n]+/g, ' '));
+});
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!PICKED) return;
+  const u = PICKED;
+  if (t.dataset && t.dataset.back) {
+    const k = t.dataset.back;
+    // Back to how it came: nothing to save if that is what is saved, else the station's own
+    // setting goes (null). A property only typed here, never saved, just goes.
+    EDITS[u] = EDITS[u] || {};
+    const saved = (UNITS[u] || {})[k];
+    if (saved === undefined) delete EDITS[u][k];
+    else if (k in came(u) && String(came(u)[k]) === String(saved)) delete EDITS[u][k];
+    else EDITS[u][k] = null;
+    syncPreview(); pickUnit(u); refreshPreview(u);
+  } else if (t.id === 'add') {
+    const k = document.getElementById('add-k').value.trim().toLowerCase(), v = document.getElementById('add-v').value;
+    if (!/^[a-z][a-z0-9_]*$/.test(k) || FIXED.includes(k)) { say('A property name is lower case letters, digits and _.', true); return; }
+    EDITS[u] = EDITS[u] || {}; EDITS[u][k] = v.replace(/[\r\n]+/g, ' ');
+    syncPreview(); pickUnit(u); refreshPreview(u);
+  } else if (t.id === 'undo') {
+    delete EDITS[u]; syncPreview(); pickUnit(u); refreshPreview(u);
+  } else if (t.id === 'save') {
+    save();
+  }
+});
+
+function say(text, bad) {
+  const el = document.getElementById('said');
+  if (el) { el.textContent = text; el.className = 'said' + (bad ? ' bad' : ''); }
+}
+
+async function save() {
+  document.getElementById('save').disabled = true;
+  say('Saving…');
+  let r;
+  try {
+    r = await fetch('/editor.cgi', {method: 'POST', headers: {'X-CC0AC-Config': 'save', 'Content-Type': 'application/json'},
+                                    body: JSON.stringify({units: EDITS})});
+  } catch (e) { say('Not saved: the station didn\'t answer.', true); document.getElementById('save').disabled = false; return; }
+  const text = await r.text();
+  if (!r.ok) { say(text, true); document.getElementById('save').disabled = false; return; }
+  say('Saved; the station is restarting…');
+  for (const k of Object.keys(EDITS)) delete EDITS[k];
+  // Back when the station answers again, at the same pick.
+  const back = async () => {
+    try { const a = await fetch('/editor.json', {cache: 'no-store'}); if (a.ok) { location.reload(); return; } } catch (e) {}
+    setTimeout(back, 2000);
+  };
+  setTimeout(back, 4000);
+}
+
+window.addEventListener('beforeunload', e => { if (pendingCount()) { e.preventDefault(); e.returnValue = ''; } });
 
 function pane(u) {
   // The dashboard pane an element is drawn inside, for the preview.
@@ -223,15 +392,17 @@ function preview(u) {
   }
   if (s === 'Status' || u === 'page_status') return '<h3>Looks like</h3><iframe src="/status"></iframe>';
   if (s === 'Charts' || u === 'page_charts') return '<h3>Looks like</h3><iframe src="charts.html"></iframe>';
-  if (s === 'Phone widget' || u === 'widget') {
-    let out;
-    try { out = CC0AC.render({files: FILES, units: UNITS, surface: 'widget', values: VALUES, now: Date.now(),
-                              root: 'widget', cells: true, prefix: widgetPrefix()}); } catch (e) { out = {cells: []}; }
-    const cells = (out.cells || []).filter(c => u === 'widget' || c.name === u);
-    return `<h3>Looks like (for ${esc(widgetPrefix() || 'no sensor')})</h3><div class="cells">` +
-      cells.map(c => `<div>${esc(c.text !== undefined ? c.text : (c.items || []).join('\n'))}</div>`).join('') + '</div>';
-  }
+  if (s === 'Phone widget' || u === 'widget') return `<h3>Looks like (for ${esc(widgetPrefix() || 'no sensor')})</h3>` + widgetCells(u);
   return '';
+}
+
+function widgetCells(u) {
+  let out;
+  try { out = CC0AC.render({files: FILES, units: previewUnits(), surface: 'widget', values: VALUES, now: Date.now(),
+                            root: 'widget', cells: true, prefix: widgetPrefix()}); } catch (e) { out = {cells: []}; }
+  const cells = (out.cells || []).filter(c => u === 'widget' || c.name === u);
+  return '<div class="cells" id="cells">' +
+    cells.map(c => `<div>${esc(c.text !== undefined ? c.text : (c.items || []).join('\n'))}</div>`).join('') + '</div>';
 }
 
 function pickName(n) {
@@ -266,7 +437,7 @@ function light(names, unit, readers) {
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-name], [data-unit]');
-  if (!t) return;
+  if (!t || t.closest('.props')) return;
   if (t.dataset.unit) pickUnit(t.dataset.unit); else pickName(t.dataset.name);
   history.replaceState(null, '', t.dataset.unit ? '#unit=' + t.dataset.unit : '#name=' + t.dataset.name);
 });
@@ -276,6 +447,7 @@ function pickFromHash() {
   const m = /^#(unit|name)=(.+)$/.exec(decodeURIComponent(location.hash));
   if (m) (m[1] === 'unit' ? pickUnit : pickName)(m[2]);
 }
+window.addEventListener('hashchange', pickFromHash);
 document.getElementById('find').addEventListener('input', drawDatabase);
 
 function start(statusValues) {
@@ -286,7 +458,11 @@ function start(statusValues) {
 }
 // The status page's values come from /status.json (the station's own state); without it the
 // rest still draws.
-fetch('/status.json').then(r => r.ok ? r.json() : null).then(d => start(d ? CC0AC.statusValues(d) : null), () => start(null));
+// What each element came with, and the station's own settings over it: what the editor saves against.
+Promise.all([
+  fetch('/status.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  fetch('/editor.json').then(r => r.ok ? r.json() : null).catch(() => null),
+]).then(([status, editing]) => { if (editing) ED = editing; start(status ? CC0AC.statusValues(status) : null); });
 </script>
 </body>
 </html>

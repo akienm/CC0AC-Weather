@@ -1936,6 +1936,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.8** · Dec 30, 2026
+- **The editor, second step: change things.** In `/editor`, pick any element and change its
+  settings: a card's title, whether the outdoor card shows the day's high and low, what a
+  line of the phone widget says. The preview below follows as you type, mistakes in a
+  template are pointed out before you save, and Save keeps every change at once (the station
+  restarts, about ten seconds). ↺ puts a setting back to how it came. Your changes go in
+  display.ini as `[display.<element>]` sections, the same place the setup page writes.
+- A filelet with an `{{if}}` left open, an `{{end}}` or `{{else}}` with no `{{if}}`, or a
+  format that doesn't exist now says so where it's drawn, instead of quietly drawing
+  something else.
+
 **1.8.7** · Dec 30, 2026
 - **The editor, first step: look.** A new page on the station, `/editor` (linked from the
   dashboard's footer and the status page, from home only), shows every database name with

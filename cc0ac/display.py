@@ -125,10 +125,20 @@ def layout(own_dir: Path | None = None, cfg: configparser.ConfigParser | None = 
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
 
+# The editor's live preview (SPEC 3.10): a page shown inside the editor, from the same station,
+# draws with the properties being edited, which the editor holds as window.CC0AC_PREVIEW. Any
+# other page, or a page on another site, has no such parent and draws as saved.
+
 def display_js(own_dir: Path | None = None, cfg: configparser.ConfigParser | None = None) -> bytes:
     doc = {**load(own_dir, cfg=cfg), "layout": layout(own_dir, cfg)}
     return ("window.CC0AC_DISPLAY = " + json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
             + ";\n").encode("utf-8")
+
+
+def editing(own_dir: Path | None = None, cfg: configparser.ConfigParser | None = None) -> dict[str, Any]:
+    """What the editor needs besides the page's own map: each unit as it came (the shipped
+    files and the owner's own), and the station's own [display.<unit>] settings over them."""
+    return {"came": load(own_dir)["units"], "own": _read(cfg)["own"] if cfg is not None else {}}
 
 
 def values_js(write_path: Path, own_dir: Path | None = None, cfg: configparser.ConfigParser | None = None) -> bytes:

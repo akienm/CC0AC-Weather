@@ -817,8 +817,22 @@
       .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ ]+\n/g, "\n").replace(/^[ \n]+|[ \n]+$/g, "");
   }
 
+  // Inside the editor (SPEC 3.10), a page it frames draws with the properties as typed:
+  // the editor's window.CC0AC_PREVIEW lays over the units. A page framed by anyone else
+  // can't be read across (the catch), and draws as saved.
+  function previewed(units) {
+    try {
+      var p = typeof window !== "undefined" && window.parent !== window && window.parent.CC0AC_PREVIEW;
+      if (!p) return units;
+      var out = {};
+      for (var u in units) out[u] = units[u];
+      for (var v in p) out[v] = p[v];
+      return out;
+    } catch (e) { return units; }
+  }
+
   function render(input) {
-    var files = input.files || {}, units = input.units || {}, values = {}, given = input.values || {}, outside = [];
+    var files = input.files || {}, units = previewed(input.units || {}), values = {}, given = input.values || {}, outside = [];
     // Inside, a database name is kept by its tail (database.atlas.temperature as
     // atlas.temperature) and a display name whole; nothing else comes in at all.
     Object.keys(given).forEach(function (k) {
@@ -934,12 +948,15 @@
           stack[stack.length - 1].body = stack[stack.length - 1].node.other;
         } else if (tag === "end" && stack.length > 1) {
           stack.pop();
+        } else if (tag === "end" || tag === "else") {
+          here().push({ error: "an {{" + tag + "}} with no {{if}} before it" });
         } else {
           here().push({ tag: tag });
         }
       }
       if (last < text.length) here().push(text.slice(last));
-      if (stack.length > 1) here().push({ error: "an {{if " + stack[stack.length - 1].node.cond + "}} has no {{end}}" });
+      // Said at the top, where it is always drawn, not inside the branch it left open.
+      if (stack.length > 1) top.push({ error: "an {{if " + stack[stack.length - 1].node.cond + "}} has no {{end}}" });
       return top;
     }
 
@@ -1050,6 +1067,8 @@
         var written = (bar >= 0 ? token.slice(0, bar) : token).trim();
         var fmt = bar >= 0 ? token.slice(bar + 1).trim() : "";
         if (written === ".#") return String(ctx.index + 1);
+        var named = split(fmt).name;
+        if (fmt && !FORMATS[named] && !HTML_FORMATS[named]) return fail("no format named " + named);
         var name = full(written, ctx);
         if (name === null) return fail(written + " is only for inside a repeat");
         if (!NAME.test(name)) return fail("not a name: " + token);

@@ -181,9 +181,14 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                     self._send(json.dumps(release.newest()).encode(), "application/json")
                 return
             if path in ("/editor", "/editor.html"):
-                # The editor (SPEC 3.10): from home only, like the settings it will one day save.
+                # The editor (SPEC 3.10): from home only, like the settings it saves.
                 if self._config_allowed():
                     self._send((page_dir / "editor.html").read_bytes(), PAGE_TYPES[".html"])
+                return
+            if path == "/editor.json":
+                if self._config_allowed():
+                    self._send(json.dumps(display.editing(own_dir, cfg), ensure_ascii=False).encode("utf-8"),
+                               "application/json")
                 return
             if path in ("/status", "/status.json", "/log", "/diagnostics") and cfg is not None:
                 self._status(path, dict(urllib.parse.parse_qsl(url.query)))
@@ -350,7 +355,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._mcp()
                 return
             if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
-                              "/measured.cgi"):
+                              "/measured.cgi", "/editor.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -421,6 +426,19 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 if answered is None:
                     return
                 text = answered
+            elif target == "/editor.cgi":
+                # {"units": {element: {property: value, or null for as it came}}}: one save, one restart.
+                try:
+                    ask = json.loads(text)
+                    if not isinstance(ask, dict) or not isinstance(ask.get("units"), dict) or not ask["units"]:
+                        raise ValueError("expected {\"units\": {element: {property: value}}}")
+                    came = display.editing(own_dir)["came"]
+                    text = read_text(config_path)
+                    for unit, props in ask["units"].items():
+                        text = wizard.element_values(text, unit, props, came)
+                except (ValueError, TypeError, OSError) as e:
+                    self._answer(400, f"Not saved: {e}")
+                    return
             elif target == "/config.cgi":
                 try:
                     text = from_namespace(text)

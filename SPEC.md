@@ -473,8 +473,21 @@ only to the station's own network like setup, and never published.
      as a tree of its elements, each with its properties, what it reads and a live
      preview. Nothing is written. A pick is a link (`/editor#unit=row.wind`,
      `/editor#name=database.atlas.temperature`).
-  2. **Properties:** change an element's properties with a live preview; saving writes its
-     `[display.<unit>]` section, the station's own layer, as the setup page does.
+  2. **Properties (1.8.8):** change an element's properties with a live preview; saving
+     writes its `[display.<unit>]` section, the station's own layer, as the setup page does
+     (`/editor.cgi`, one save for every element changed, then the station restarts).
+     - **The preview is the real page.** The pages a pick is shown in (the dashboard pane,
+       the status page, the charts) draw inside the editor with the properties as typed:
+       the renderer lays the framing editor's properties over the units, and a page framed
+       by any other site can't be read across, so it draws as saved. The widget's cells are drawn by the same renderer the station uses.
+     - **Back to how it came** is a value, not a mode: a property set back to what the
+       element came with (the shipped files and the owner's own) takes the station's
+       setting away. A section left empty goes, and so does a setting's older home
+       (`[layout] high_low`), or it would come back from there.
+     - **Not properties here:** `kind` (what an element is) and `children` (its slots: step 3).
+     - **A template that can't be read says so as it is typed.** The renderer reports an
+       `{{if}}` with no `{{end}}` (whichever way it goes), an `{{end}}` or `{{else}}` with
+       no `{{if}}`, and a format that doesn't exist; before 1.8.8 it passed over all three.
   3. **Slots:** drag a database name into a slot to make an element, move one, take one
      out. The preview shows the slot's neighbours, since they shape it.
   4. **Wiring:** the sources, the database and the displays as boxes and arrows.

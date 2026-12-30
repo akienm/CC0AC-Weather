@@ -472,6 +472,64 @@ LAYOUT_HOMES = {"dashboard": ("display.page_dashboard", "panes"), "outdoor_chart
                 "high_low": ("display.outdoor_card", "high_low")}
 
 
+ELEMENT_PROP = re.compile(r"^[a-z][a-z0-9_]*$")
+# Set where they are, not here: what a unit is (kind) and what is inside it (children: the
+# slots, step 3 of the editor).
+NOT_A_PROPERTY = ("kind", "children")
+ELEMENT_VALUE_MAX = 4000
+
+
+def element_values(text: str, unit: str, props: Mapping[str, str | None],
+                   came: Mapping[str, Mapping[str, str]]) -> str:
+    """The editor's save (SPEC 3.10): properties of one display element, into its
+    [display.<unit>] section. A value that is the one the unit came with, or None, takes the
+    station's own setting away, so the element is back to how it came."""
+    from . import config as station_config
+    if not isinstance(unit, str) or unit not in came:
+        raise ValueError(f"no display element named {unit!r}")
+    if station_config.internal_name("display." + unit) != "display." + unit:
+        raise ValueError(f"{unit} is set in its own section, not as an element")
+    if not isinstance(props, Mapping) or not props:
+        raise ValueError("nothing to save")
+    values: dict[str, str | None] = {}
+    for key, value in props.items():
+        if not isinstance(key, str) or not ELEMENT_PROP.match(key):
+            raise ValueError(f"{key!r} isn't a property name (lower case letters, digits and _)")
+        if key in NOT_A_PROPERTY:
+            raise ValueError(f"{key} can't be set here")
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{key} should be text")
+        if value is not None and ("\n" in value or "\r" in value or len(value) > ELEMENT_VALUE_MAX):
+            raise ValueError(f"{key} should be one line, at most {ELEMENT_VALUE_MAX} characters")
+        values[key] = None if value is None or value == came[unit].get(key) else value
+    # The older home of the same setting goes, or it would come back from there.
+    for old, (section, prop) in LAYOUT_HOMES.items():
+        if section == "display." + unit and prop in values and old in _layout_keys(text):
+            text = set_values(text, "layout", {old: None})
+    section = "display." + unit
+    if any(v is not None for v in values.values()) or section in _section_spans(text.splitlines()):
+        text = set_values(text, section, values)
+    # A section left with nothing in it goes too: the element is wholly as it came.
+    lines = text.splitlines()
+    span = _section_spans(lines).get(section)
+    if span and not any(_key_of(line) for line in lines[span[0] + 1:span[1]]):
+        if all(not line.strip() for line in lines[span[0] + 1:span[1]]):
+            del lines[span[0]:span[1]]
+            while lines and not lines[-1].strip():
+                lines.pop()
+            text = "\n".join(lines) + "\n"
+    return text
+
+
+def _layout_keys(text: str) -> set[str]:
+    cp = configparser.ConfigParser(interpolation=None)
+    try:
+        cp.read_string(text)
+    except configparser.Error:
+        return set()
+    return set(cp["layout"]) if cp.has_section("layout") else set()
+
+
 def layout_values(text: str, laid: dict) -> str:
     """The setup page's layout: {"dashboard": [...], "outdoor_chart": [...]}, each the names shown,
     in order, and high_low, true or false. A list that is the usual one is removed, not written,
