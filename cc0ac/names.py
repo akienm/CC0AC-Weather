@@ -241,14 +241,10 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     out["outlook.zambretti"] = current.get("zambretti")
     out["outlook.pressure_change_3h"] = current.get("pressure_change_3h")
     out["sky.icon"] = current.get("sun_moon_icon")
-    # The rows of each kind of card, in the order [outdoor_rows] / [sensor_rows] give (config.card_rows).
-    _flat("station.outdoor_rows", current.get("outdoor_rows") or [], out)
-    _flat("station.sensor_rows", current.get("sensor_rows") or [], out)
     # The Maps pane's pictures ([maps], config.map_list): data like any other, so under their own
-    # root (maps.0.url, maps.radar), the radar the owner chose. And the outdoor card's high/low.
+    # root (maps.0.url, maps.radar), the radar the owner chose.
     _flat("maps", current.get("maps") or [], out)
     out["maps.radar"] = current.get("map_radar") or None
-    out["station.high_low"] = bool(current.get("high_low"))
     _flat("advisories", current.get("advisories") or [], out)
     _flat("warnings", current.get("warnings") or [], out)
 

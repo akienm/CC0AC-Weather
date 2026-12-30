@@ -561,9 +561,12 @@ function draw(d) {
 
   // Sensors marked outdoor = yes in config.ini (a Tower outside): their own lines, beside the station's (#11).
   const outside = d.outside || [], outsideColor = i => COLORS[(i + 3) % COLORS.length];
-  // [layout] outdoor_chart in config.ini (SPEC.md section 2): a line left out starts hidden,
-  // struck through in the legend; clicking its name there shows it until the page reloads.
-  const lines = (d.layout && d.layout.outdoor_chart) || ["temp", "low", "high", "dew_point", "feels_like", "sensors"];
+  // The outdoor chart's `lines` (display/charts.ini [chart.outdoor], a display property that
+  // comes with display.js, SPEC 3.4.5): a line left out starts hidden, struck through in the
+  // legend; clicking its name there shows it until the page reloads.
+  const unit = ((window.CC0AC_DISPLAY || {}).units || {})["chart.outdoor"] || {};
+  const lines = unit.lines ? String(unit.lines).split(/[\s,]+/).filter(Boolean)
+    : ["temp", "low", "high", "dew_point", "feels_like", "sensors"];
   const on = name => ({ show: lines.includes(name) });
   const temps = [o.temp_f, o.temp_min, o.temp_max, o.dew_point_f, o.feels_like_f, ...outside.map(r => r.temp_f)]
     .map(v => as("temperature", v));

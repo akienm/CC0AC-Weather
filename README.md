@@ -1936,6 +1936,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.6** · Dec 30, 2026
+- **How things are shown is kept on the things shown.** Which panes the dashboard shows,
+  the outdoor chart's lines, the outdoor card's high and low and the order of a card's rows
+  are now settings of those display elements, in display.ini (`[display.outdoor_card]`
+  `high_low = true`), and no longer travel with the readings. Your settings carry over as
+  they are, and the setup page saves them the new way. This is what the editor will edit.
+
 **1.8.5** · Dec 30, 2026
 - **The pages read only from the database.** Everything a page or the phone's widget
   shows now comes through one door: the station hands them its values as `database.*`

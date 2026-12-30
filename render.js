@@ -16,10 +16,10 @@
 //                                       `or`, and `= != > <` against a word or number
 //   {{@title}}                          the unit's own setting (title, icon, ...)
 //   {{@value}}                          the value its `value` names, in its `format`
-//   {{@children}}                       the units its `children` lists, in order; with an
-//                                       `order` (a list's name), the children whose last part
-//                                       it names come first, in its order (a card's rows)
+//   {{@children}}                       the units its `children` lists, in order
 //   {{if @value}}                       a unit's own value: shown only when it has one
+//   {{if @high_low}}                    a unit's own setting: on unless missing, blank,
+//                                       false, no, off or 0 (a display property, SPEC 3.4.5)
 //   {{chart outdoor}}                   a place for a piece the page's own code draws
 //
 // A unit (a section of the map) has a kind; with no filelet of its own it is drawn by
@@ -929,7 +929,10 @@
         var word = words[i++] || "";
         // @value: the name the unit's `value` setting gives, read the same way as any other.
         if (word === "@value") word = ctx.unit && ctx.unit.value ? ctx.unit.value : "";
-        var name = word && word !== ".#" ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
+        // @name: the unit's own setting, a display property: no name to look up.
+        var own = word.charAt(0) === "@";
+        var name = word && word !== ".#" && !own ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
+        if (own) v = ctx.unit ? switched(ctx.unit[word.slice(1)]) : undefined;
         if (word === ".#") v = ctx.index === undefined ? undefined : ctx.index + 1;
         if (name !== null) used[name] = true;
         if (/^(=|!=|>|<)$/.test(words[i] || "")) {
@@ -950,6 +953,12 @@
         if (join === null && i < words.length) return fail("can't read {{if " + cond + "}}") && false;
       }
       return !!result;
+    }
+
+    // A setting written in an .ini file is text: "false", "no", "off" and "0" are off.
+    function switched(v) {
+      if (!has(v)) return undefined;
+      return /^(false|no|off|0|)$/i.test(String(v).trim()) ? false : v;
     }
 
     function fill(text, ctx) { return walk(parse(text), ctx); }
@@ -1035,19 +1044,8 @@
         return tagged(vname, unit.format || "");
       }
       if (field === "children") {
-        var children = String(unit.children || "").split(/[\s,]+/).filter(Boolean), first = [];
-        if (unit.order) {
-          var count = lookup(unit.order + ".count");
-          used[unit.order + ".count"] = true;
-          for (var k = 0; k < (isNum(count) ? count : 0); k++) {
-            var want = lookup(unit.order + "." + k);
-            children.forEach(function (c) {
-              if (c.split(".").pop() === want && first.indexOf(c) < 0) first.push(c);
-            });
-          }
-        }
         var out = "";
-        first.concat(children.filter(function (c) { return first.indexOf(c) < 0; })).forEach(function (child) {
+        String(unit.children || "").split(/[\s,]+/).filter(Boolean).forEach(function (child) {
           out += draw(child, ctx);
         });
         return out;

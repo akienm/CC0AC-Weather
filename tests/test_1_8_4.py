@@ -91,10 +91,10 @@ class TheCopyCarriesTheWidget(unittest.TestCase):
         published(d)
         real = display.widget
 
-        def flaky(write_path, sensor_id, own_dir=None):
+        def flaky(write_path, sensor_id, own_dir=None, **kw):
             if sensor_id == "7":
                 raise RuntimeError("boom")
-            return real(write_path, sensor_id, own_dir)
+            return real(write_path, sensor_id, own_dir, **kw)
         with unittest.mock.patch.object(display, "widget", flaky), self.assertLogs("cc0ac.publish", "WARNING"):
             files = published(d)
         self.assertIn("widget-00000505.json", files)

@@ -647,8 +647,6 @@ class OutdoorPane(unittest.TestCase):
                "units": units or {"temperature": "f"}, "zambretti": "Fine weather",
                "pressure_change_3h": -0.07, "sensor_cards": {},
                "sensors": [atlas] + ([dict(atlas, sensor_id="9", name="Back")] if second else [])}
-        if rows:
-            doc["outdoor_rows"] = rows
         (folder / "current.json").write_text(json.dumps(doc))
         (folder / "forecast.json").write_text(json.dumps({"snow": {
             "forecast": {"day": "2026-12-28", "snow_in": 1.4},
@@ -658,7 +656,11 @@ class OutdoorPane(unittest.TestCase):
             {"time": 1798400000, "kind": "rain", "value_in": 0.2}]}))   # yesterday's: not shown
         values = names.gather(folder)
         values.update({"sky.sun_up": True, "sky.moon.emoji": "🌖"})
-        mp = display.load()
+        own = None
+        if rows:
+            own = configparser.ConfigParser(interpolation=None)
+            own.read_string("[outdoor_rows]\n" + "".join(f"{i} = {r}\n" for i, r in enumerate(rows, 1)))
+        mp = display.load(cfg=own)
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_outdoor",
                               "surface": "dashboard", "values": names.as_database(values), "now": cls.NOW})
 

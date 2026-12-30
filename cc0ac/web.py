@@ -25,14 +25,12 @@ from cc0ac.config import (
     read_text,
     to_namespace,
     CONFIG_MAX_BYTES,
-    LAYOUT,
     DEFAULT_TITLE,
     ROOT,
     Query,
     SensorNames,
     check_config,
     database_path,
-    layout,
     load_config,
     page_title,
     restart_soon,
@@ -118,8 +116,6 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
     page_dir = ROOT
     # The charts read the [units] choice from /history.json.
     shown_in = units.chosen(cfg) if cfg is not None else units.SYSTEMS["us"]
-    # ...and the [layout] choice of lines (SPEC.md section 2).
-    laid_out = layout(cfg) if cfg is not None else {k: list(v) for k, v in LAYOUT.items()}
 
     def read_data(name: str) -> dict | None:
         try:
@@ -207,16 +203,16 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             # 1.8: the display map and the values it draws (display.py).
             if path == "/display.js":
-                self._send(display.display_js(own_dir), PAGE_TYPES[".js"])
+                self._send(display.display_js(own_dir, cfg), PAGE_TYPES[".js"])
                 return
             if path == "/values.js":
-                self._send(display.values_js(write_path, own_dir), PAGE_TYPES[".js"])
+                self._send(display.values_js(write_path, own_dir, cfg), PAGE_TYPES[".js"])
                 return
             # The phone's widget: its cells for one sensor (?sensor=<radio id or name>).
             if path == "/widget.json":
                 query = dict(urllib.parse.parse_qsl(url.query))
                 try:
-                    cells = display.widget(write_path, query.get("sensor", ""), own_dir)
+                    cells = display.widget(write_path, query.get("sensor", ""), own_dir, cfg=cfg)
                 except Exception as e:   # the renderer failed: say so, the phone keeps its last copy
                     self._send_json_error(500, f"the station couldn't fill in the widget: {e}")
                     return
@@ -629,7 +625,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self.send_error(404, "No database yet")
                 return
             try:
-                data = {"title": title, "units": shown_in, "layout": laid_out, **answer(db_path, sensors or {}, q)}
+                data = {"title": title, "units": shown_in, **answer(db_path, sensors or {}, q)}
             except ValueError as e:
                 self.send_error(400, str(e))
                 return

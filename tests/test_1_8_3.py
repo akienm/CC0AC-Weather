@@ -27,7 +27,8 @@ def text(html):
     return re.sub(r"<span data-n=[^>]*>([^<]*)</span>", r"\1", html)
 
 
-def draw(root, current=None, **docs):
+def draw(root, current=None, settings="", **docs):
+    """settings: the station's config text, its display settings ([display.outdoor_card] high_low ...)."""
     folder = Path(tempfile.mkdtemp())
     doc = {"title": "T", "version": "1.8.3/1", "station": {"latitude": 40.44, "longitude": -80.0},
            "units": {"temperature": "f"}, "sensor_cards": {},
@@ -38,7 +39,7 @@ def draw(root, current=None, **docs):
     for name, d in docs.items():
         (folder / f"{name}.json").write_text(json.dumps(d))
     values = names.gather(folder)
-    mp = display.load()
+    mp = display.load(cfg=cfg(settings))
     return render.render({"files": mp["files"], "units": mp["units"], "root": root,
                           "surface": "dashboard", "values": names.as_database(values), "now": NOW})
 
@@ -122,19 +123,19 @@ class HighLow(unittest.TestCase):
         self.assertNotIn("high-low", out["html"])
 
     def test_on_beside_the_temperature(self):
-        out = draw("pane_outdoor", {"high_low": True}, climate=self.CLIMATE)
+        out = draw("pane_outdoor", climate=self.CLIMATE, settings="[display.outdoor_card]\nhigh_low = true\n")
         self.assertEqual(out["errors"], [])
         self.assertIn('<div class="high-low" title="Today\'s high and low"><div>▲ 61°</div><div>▼ 39°</div></div>',
                       text(out["html"]))
         self.assertIn('data-n="atlas.high_today"', out["html"])     # kept fresh between redraws
 
     def test_on_in_celsius(self):
-        out = draw("pane_outdoor", {"high_low": True, "units": {"temperature": "c"}}, climate=self.CLIMATE)
+        out = draw("pane_outdoor", {"units": {"temperature": "c"}}, climate=self.CLIMATE, settings="[display.outdoor_card]\nhigh_low = true\n")
         self.assertIn("<div>▲ 16°</div><div>▼ 4°</div>", text(out["html"]))
 
     def test_not_yesterdays(self):
         old = dict(self.CLIMATE, today="2000-01-01")
-        self.assertNotIn("high-low", draw("pane_outdoor", {"high_low": True}, climate=old)["html"])
+        self.assertNotIn("high-low", draw("pane_outdoor", climate=old, settings="[display.outdoor_card]\nhigh_low = true\n")["html"])
 
 
 if __name__ == "__main__":

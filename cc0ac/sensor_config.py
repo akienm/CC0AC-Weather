@@ -67,7 +67,10 @@ OWN_SOURCES = ("acurite-access", "console")
 
 
 def is_sensor(section: str) -> bool:
-    return section.strip().lower() not in SETTINGS
+    """A sensor's ID never has a dot in it: a dotted section is under a root ([display.outdoor_card],
+    an owner's [source.river])."""
+    s = section.strip().lower()
+    return s not in SETTINGS and "." not in s
 
 
 def table(cfg: configparser.ConfigParser) -> dict[str, dict]:

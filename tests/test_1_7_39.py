@@ -61,8 +61,11 @@ class WriteLayout(unittest.TestCase):
     def test_a_layout_is_written(self):
         text = wizard.layout_values("[station]\nname = x\n", {"dashboard": ["rooms", "outdoor"],
                                                                 "outdoor_chart": ["temp", "feels_like"]})
-        got = config.layout(cfg_of(text))
-        self.assertEqual(got, {"dashboard": ["rooms", "outdoor"], "outdoor_chart": ["temp", "feels_like"]})
+        # 1.8.6: kept as the display elements' properties, not in [layout] (SPEC 3.4.5).
+        self.assertIn("[display.page_dashboard]\npanes = rooms outdoor", text)
+        self.assertIn("[display.chart.outdoor]\nlines = temp feels_like", text)
+        got = wizard.laid_out(cfg_of(text))
+        self.assertEqual((got["dashboard"], got["outdoor_chart"]), (["rooms", "outdoor"], ["temp", "feels_like"]))
 
     def test_the_usual_layout_adds_no_section(self):
         text = "[station]\nname = x\n"
@@ -105,35 +108,48 @@ class Served(unittest.TestCase):
         store.open_db(self.db).close()
         self.cfg = cfg_of("[layout]\noutdoor_chart = temp, feels_like\ndashboard = rooms, outdoor\n")
 
-    def test_history_json_carries_the_lines(self):
+    # 1.8.6: the chart lines and the panes are the display elements' properties, so they come in
+    # display.js with every other one; the chart's data and current.json carry none of them.
+    def served(self, path):
         handler = web._make_web_handler(self.root, self.db, {}, cfg=self.cfg, mcp=False)
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/history.json?period=24h", timeout=10) as r:
-            got = json.load(r)
-        self.assertEqual(got["layout"]["outdoor_chart"], ["temp", "feels_like"])
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}", timeout=10) as r:
+            return r.read().decode()
 
-    def test_the_published_history_carries_it(self):
+    def units_of(self, js):
+        return json.loads(js[js.index("=") + 1:].strip().rstrip(";"))["units"]
+
+    def test_display_js_carries_the_lines_and_panes(self):
+        units = self.units_of(self.served("/display.js"))
+        self.assertEqual(units["chart.outdoor"]["lines"], "temp feels_like")
+        self.assertEqual(units["page_dashboard"]["panes"], "rooms outdoor")
+
+    def test_the_chart_data_carries_none(self):
+        self.assertNotIn("layout", json.loads(self.served("/history.json?period=24h")))
+
+    def test_the_published_copy_carries_it_in_display_js(self):
         out = self.root / "out"
         out.mkdir()
         cfg = cfg_of(f"[device]\nwrite_path = {self.root}\ndatabase = {self.db}\n"
                      "[layout]\noutdoor_chart = temp, feels_like\n")
         with mock.patch.object(publish, "database_path", return_value=self.db):
-            publish.compose(cfg, self.root, out, "charts")
-        got = json.loads((out / "history-24h.json").read_text())
-        self.assertEqual(got["layout"]["outdoor_chart"], ["temp", "feels_like"])
+            publish.compose(cfg, self.root, out, "both")
+        self.assertNotIn("layout", json.loads((out / "history-24h.json").read_text()))
+        self.assertEqual(self.units_of((out / "display.js").read_text())["chart.outdoor"]["lines"], "temp feels_like")
 
-    def test_the_dashboard_settings_carry_it(self):
+    def test_the_dashboard_settings_carry_none(self):
         src = (HERE / "cc0ac/capture.py").read_text()
-        self.assertIn('"layout": layout(cfg)', src)
+        self.assertNotIn('"layout": layout(cfg)', src)
+        self.assertNotIn('"high_low"', src)
 
 
 class Pages(unittest.TestCase):
     def test_the_dashboard_lays_out_its_panes(self):
         page = (HERE / "weather.html").read_text()
-        self.assertIn("applyLayout(data.layout && data.layout.dashboard)", page)
+        self.assertIn("applyLayout(displayList('page_dashboard', 'panes'))", page)
         self.assertIn("QUERY.get('panes')", page)
 
     def test_the_chart_starts_a_left_out_line_hidden(self):

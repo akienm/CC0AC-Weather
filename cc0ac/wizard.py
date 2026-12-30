@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import place, sensor_config
-from cc0ac.layout import LAYOUT, high_low, layout
+from cc0ac.layout import LAYOUT
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -466,9 +466,15 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
     return text
 
 
+# Where each of the setup page's layout choices is kept: a property of a display element
+# (SPEC 3.4.5), [display.<unit>] in display.ini. The older [layout] keys are removed as it saves.
+LAYOUT_HOMES = {"dashboard": ("display.page_dashboard", "panes"), "outdoor_chart": ("display.chart.outdoor", "lines"),
+                "high_low": ("display.outdoor_card", "high_low")}
+
+
 def layout_values(text: str, laid: dict) -> str:
-    """[layout] (SPEC.md section 2) from the setup page: {"dashboard": [...], "outdoor_chart": [...]},
-    each the names shown, in order, and high_low, true or false. A list that is the usual one is removed, not written,
+    """The setup page's layout: {"dashboard": [...], "outdoor_chart": [...]}, each the names shown,
+    in order, and high_low, true or false. A list that is the usual one is removed, not written,
     so a station left as it came picks up any pane a later version adds."""
     if not isinstance(laid, dict):
         raise ValueError("layout should be an object")
@@ -491,10 +497,29 @@ def layout_values(text: str, laid: dict) -> str:
             raise ValueError(f"layout {key}: show at least one")
         if len(set(picked)) != len(picked):
             raise ValueError(f"layout {key}: a name is listed twice")
-        values[key] = None if tuple(picked) == names else ", ".join(picked)
-    if not values or (all(v is None for v in values.values()) and not re.search(r"(?m)^\[layout\]", text)):
-        return text
-    return set_values(text, "layout", values)
+        values[key] = None if tuple(picked) == names else " ".join(picked)
+    spans = _section_spans(text.splitlines())
+    if "layout" in spans:
+        text = set_values(text, "layout", dict.fromkeys(values))
+    for key, value in values.items():
+        section, prop = LAYOUT_HOMES[key]
+        if value is not None or section in _section_spans(text.splitlines()):
+            text = set_values(text, section, {prop: value})
+    return text
+
+
+def laid_out(cfg: configparser.ConfigParser) -> dict:
+    """The layout as the setup page shows it: what the display map says, the station's settings in."""
+    from . import display
+    units = display.load(cfg=cfg)["units"]
+    out: dict = {}
+    for key, names in LAYOUT.items():
+        section, prop = LAYOUT_HOMES[key]
+        listed = [n for n in units.get(section[len("display."):], {}).get(prop, "").split() if n in names]
+        out[key] = listed or list(names)
+    section, prop = LAYOUT_HOMES["high_low"]
+    out["high_low"] = units.get(section[len("display."):], {}).get(prop, "").strip().lower() in ("true", "yes", "on", "1")
+    return out
 
 
 def button_values(text: str, buttons: list) -> dict[str, str | None]:
@@ -594,7 +619,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
         "sensor_outdoor": sorted(sensor_config.outdoor(cfg)),
-        "layout": {**layout(cfg), "high_low": high_low(cfg)},
+        "layout": laid_out(cfg),
         "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),

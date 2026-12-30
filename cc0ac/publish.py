@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import chart_cache, display, iolog, names, units, upkeep
-from cc0ac.config import ROOT, database_path, layout, page_title, sensor_map, strike_limit
+from cc0ac.config import ROOT, database_path, page_title, sensor_map, strike_limit
 
 log = logging.getLogger(__name__)
 
@@ -117,14 +117,14 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
                 _write(out / name, (write_path / name).read_bytes())
                 made.append(out / name)
         # 1.8: the display map and the named values the page draws its panes from.
-        for name, data in (("display.js", display.display_js(own_dir)), ("values.js", display.values_js(write_path, own_dir))):
+        for name, data in (("display.js", display.display_js(own_dir, cfg)), ("values.js", display.values_js(write_path, own_dir, cfg))):
             _write(out / name, data)
             made.append(out / name)
         # 1.8.4: the phone's widget, filled in for each sensor. A plain web server can't answer
         # /widget.json?sensor=, so each sensor gets its own file, the name the app 3.4 asks for.
         for sensor_id in names.Keys(write_path / "names.json").sensors:
             try:
-                cells = display.widget(write_path, sensor_id, own_dir)
+                cells = display.widget(write_path, sensor_id, own_dir, cfg=cfg)
             except Exception as e:   # noqa: BLE001 — the rest of the copy still goes out
                 log.warning("Couldn't fill in the widget for sensor %s: %s", sensor_id, e)
                 continue
@@ -142,7 +142,7 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
         db = database_path(cfg)
         if db.exists():
             labels, beyond = sensor_map(cfg), strike_limit(cfg)
-            head = {"title": page_title(cfg), "units": units.chosen(cfg), "layout": layout(cfg)}
+            head = {"title": page_title(cfg), "units": units.chosen(cfg)}
             for period in CHART_PERIODS:
                 target = out / f"history-{period}.json"
                 data = {**head, **chart_cache.history(db, labels, {"period": period}, beyond)}

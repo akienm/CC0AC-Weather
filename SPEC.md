@@ -264,7 +264,7 @@ A small mapping layer says `atlas.temperature` is the `temp_f` column of `readin
 sensor 1234. The summary tables and their speed stay as they are; a different storage
 layout can come later if it measures better.
 
-#### 3.4.5 The database is the only door (1.8.5)
+#### 3.4.5 The database is the only door (1.8.5, 1.8.6)
 
 **A display element talks to database elements, and to nothing else** (Akien, Dec 30:
 *"those ALWAYS come from the db, they never come directly from a source. because that is
@@ -300,12 +300,24 @@ source.atlas.temperature  →  database.atlas.temperature  →  display.dashboar
 - **Where a channel's history is kept** is the database's own business:
   `atlas.temperature.stored = readings.temp_f` (3.4.4), beside its `.kind`.
 
-**Still to move** (the next step, and the first thing the editor needs): a few display
-settings still travel as data, under `database.station.*`: the outdoor and room cards'
-rows (`outdoor_rows`, `sensor_rows`) and today's high and low (`high_low`). (The layout,
-which panes and in what order, already travels as `display.layout`.) They are properties of display elements, set in display.ini, and will become
-`display.*` settings on the elements themselves, where the editor's property panel edits
-them.
+**A display setting is a property of its display element** (1.8.6). How a thing is shown
+is never data: which panes the dashboard shows and in what order (`page_dashboard.panes`),
+the outdoor chart's lines (`chart.outdoor.lines`), today's high and low beside the outdoor
+temperature (`outdoor_card.high_low`), and the order of a card's rows (its `children`).
+They are kept on the units, and set in display.ini:
+
+- **`[display.<unit>]`, a property at a time**, over the shipped unit. This is every
+  station's own layer, the one the setup page writes and the editor will write;
+  `[display.outdoor_card]` `high_low = true` turns on the high and low. A unit's name may
+  have dots in it (`[display.chart.outdoor]`), and a dotted section is never read as a sensor.
+- **The older forms still count**, under it: `[layout] dashboard / outdoor_chart /
+  high_low` and `[outdoor_rows]` / `[sensor_rows]` (`1 = pressure`: listed rows first, the
+  rest after in their usual order). The setup page moves what it saves out of `[layout]`.
+- **A filelet reads its own unit's property** as `{{@name}}`, and tests one as
+  `{{if @high_low}}`: `false`, `no`, `off`, `0` and empty are off.
+- The pages read them from `display.js` (`CC0AC_DISPLAY.units`), like everything else
+  about how they are drawn. `current.json`, the chart data and `database.*` carry none of
+  them. Tests: `tests/test_1_8_6.py`.
 
 ### 3.5 Rendering
 

@@ -942,7 +942,7 @@ function drawCurrent() {
   const data = window.ACURITE_CURRENT;
   if (!data) return;
   showLowerPane(data.lower_buttons);
-  applyLayout(data.layout && data.layout.dashboard);
+  applyLayout(displayList('page_dashboard', 'panes'));
   if (data.version) document.getElementById('version').textContent = data.version;
   if (data.title) {
     document.getElementById('title').textContent = data.title;
@@ -1168,6 +1168,14 @@ if (QUERY.has('embed')) document.documentElement.classList.add('embed');
 // its own). The panes: outdoor, hourly, daily, sky, rooms, climate, air, quakes, maps. Listed
 // shows, in that order; the rest are hidden. A name not known here is skipped.
 let laidOut = null;
+// A display property that is a list of names (SPEC 3.4.5): the dashboard's panes. It comes
+// with the display map (display.js), never with the data.
+function displayList(unit, prop) {
+  const u = ((window.CC0AC_DISPLAY || {}).units || {})[unit];
+  const v = u && u[prop];
+  return v ? String(v).split(/[\s,]+/).filter(Boolean).map(n => n.toLowerCase()) : null;
+}
+
 function applyLayout(names) {
   const want = QUERY.get('panes') ? QUERY.get('panes').split(',').map(p => p.trim().toLowerCase()) : names;
   if (!want || !want.length || laidOut === want.join(',')) return;
