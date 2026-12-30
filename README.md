@@ -1936,6 +1936,16 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.9** · Dec 30, 2026
+- **The editor, third step: drag things into place.** In `/editor`, drag a name from the
+  database column into a card (or onto the row it should go before) and it becomes a row
+  there, made like its neighbours: a label, the value, a format guessed from the name. Drag
+  rows to move them, or take one out; the preview shows the whole pane as you go. The phone
+  widget works the same way: drop a name on it and it gets a line. Every slot also has a
+  list with ↑ ↓ × and a box to type a name into, if dragging isn't handy. Save keeps it all.
+- Rows you take out of every card wait in a "Not shown anywhere" list, to drag back in;
+  rows the editor made for you go away once nothing shows them.
+
 **1.8.8** · Dec 30, 2026
 - **The editor, second step: change things.** In `/editor`, pick any element and change its
   settings: a card's title, whether the outdoor card shows the day's high and low, what a

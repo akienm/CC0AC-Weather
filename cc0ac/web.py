@@ -432,11 +432,11 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                     ask = json.loads(text)
                     if not isinstance(ask, dict) or not isinstance(ask.get("units"), dict) or not ask["units"]:
                         raise ValueError("expected {\"units\": {element: {property: value}}}")
-                    came = display.editing(own_dir)["came"]
-                    text = read_text(config_path)
-                    for unit, props in ask["units"].items():
-                        text = wizard.element_values(text, unit, props, came)
-                except (ValueError, TypeError, OSError) as e:
+                    shipped = display.load(own_dir)
+                    own = display.editing(cfg=load_config(config_path))["own"]
+                    text = wizard.elements_values(read_text(config_path), ask["units"], shipped["units"], own,
+                                                  files=shipped["files"])
+                except (ValueError, TypeError, OSError, configparser.Error) as e:
                     self._answer(400, f"Not saved: {e}")
                     return
             elif target == "/config.cgi":

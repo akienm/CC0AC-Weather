@@ -44,7 +44,7 @@ class Saving(unittest.TestCase):
 
     def test_refusals(self):
         for unit, props in (("no_such_unit", {"title": "x"}), ("outdoor_card", {"kind": "row"}),
-                            ("outdoor_card", {"children": "row.wind"}), ("outdoor_card", {"Title": "x"}),
+                            ("outdoor_card", {"Title": "x"}),
                             ("outdoor_card", {"title": "a\nb"}), ("outdoor_card", {"title": "x" * 5000}),
                             ("outdoor_card", {}), ("outdoor_card", {"title": 3})):
             with self.subTest(unit=unit, props=props):

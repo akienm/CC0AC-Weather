@@ -484,12 +484,33 @@ only to the station's own network like setup, and never published.
        element came with (the shipped files and the owner's own) takes the station's
        setting away. A section left empty goes, and so does a setting's older home
        (`[layout] high_low`), or it would come back from there.
-     - **Not properties here:** `kind` (what an element is) and `children` (its slots: step 3).
+     - **Not properties here:** `kind` (what an element is) and `children` (its slots: step 3)
+       are shown, not typed.
      - **A template that can't be read says so as it is typed.** The renderer reports an
        `{{if}}` with no `{{end}}` (whichever way it goes), an `{{end}}` or `{{else}}` with
        no `{{if}}`, and a format that doesn't exist; before 1.8.8 it passed over all three.
-  3. **Slots:** drag a database name into a slot to make an element, move one, take one
-     out. The preview shows the slot's neighbours, since they shape it.
+  3. **Slots (1.8.9):** an element's `children` are its slots, in order. Drag a database
+     name into a slot to make an element, drag an element to move it, take one out; or do
+     the same from the picked element's slot list (↑ ↓ ×, and a name typed to put in), for
+     a hand that can't drag. The preview is the whole pane, so the neighbours show too.
+     - **A slot's neighbours shape what goes in it.** A name put in a slot becomes an
+       element of the kind most of its neighbours are, written the way they are: a row
+       (label, value, format) among rows, a line of text among the widget's lines; and if
+       they read their sensor's names (`.humidity`), a sensor's name goes in the same way,
+       so it follows the card to whichever sensor it shows. The format is a guess from
+       the name's last word, and the label from the name; both are properties to change
+       after. An element that already reads the same name the same way is used again.
+     - **An element the station makes is its own:** a `[display.<unit>]` section with its
+       kind, in display.ini beside the rest. When no slot shows it any more it goes (the
+       save takes its section away). A shipped element no slot shows stays as it came, in
+       the editor's "Not shown anywhere" list, to be dragged back.
+     - **The save holds the shape together** (it refuses, and nothing is saved): a slot
+       names an element or filelet that exists after the save; nothing ends up inside
+       itself; an element can't go while a slot still shows it; a shipped element's kind
+       is what it came as.
+     - **Not yet:** which panes the dashboard shows and in what order is the setup page's
+       (`[display.page_dashboard] panes`), not a slot here; a new pane or card is made in
+       a file, then filled here.
   4. **Wiring:** the sources, the database and the displays as boxes and arrows.
 
 ## 4. Step 3: the widget, built from the map

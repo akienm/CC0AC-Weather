@@ -25,7 +25,7 @@ import sys
 import time
 import urllib.request
 from datetime import datetime
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -473,35 +473,94 @@ LAYOUT_HOMES = {"dashboard": ("display.page_dashboard", "panes"), "outdoor_chart
 
 
 ELEMENT_PROP = re.compile(r"^[a-z][a-z0-9_]*$")
-# Set where they are, not here: what a unit is (kind) and what is inside it (children: the
-# slots, step 3 of the editor).
-NOT_A_PROPERTY = ("kind", "children")
+# An element's own name: row.atlas_uv, widget.name, outdoor_card.
+ELEMENT_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
+ELEMENT_NAME_MAX = 80
 ELEMENT_VALUE_MAX = 4000
 
 
+def elements_values(text: str, asked: Mapping[str, Mapping[str, str | None]],
+                    came: Mapping[str, Mapping[str, str]],
+                    own: Mapping[str, Mapping[str, str]] | None = None, files: Collection[str] = ()) -> str:
+    """The editor's save (SPEC 3.10): {element: {property: value, or None}} into display.ini,
+    every element at once or none. An element the files don't have is the station's own: made
+    with its kind, and gone when all it has is taken away. Its children (its slots) are elements
+    that exist after this save (an element, or a filelet in files), and nothing ends up inside
+    itself."""
+    own = own or {}
+    if not isinstance(asked, Mapping) or not asked:
+        raise ValueError("nothing to save")
+    after: dict[str, dict[str, str]] = {u: {**came.get(u, {}), **own.get(u, {})} for u in set(came) | set(own)}
+    for unit, props in asked.items():
+        if not isinstance(unit, str) or not ELEMENT_NAME.match(unit) or len(unit) > ELEMENT_NAME_MAX:
+            raise ValueError(f"{unit!r} isn't an element name (lower case words joined by .)")
+        if not isinstance(props, Mapping) or not props:
+            raise ValueError(f"nothing to save for {unit}")
+        if unit not in after and not (isinstance(props.get("kind"), str) and props["kind"].strip()):
+            raise ValueError(f"no display element named {unit} (a new one needs its kind)")
+        now = after.setdefault(unit, {})
+        for key, value in props.items():
+            if value is None:
+                now.pop(key, None)
+                if key in came.get(unit, {}):
+                    now[key] = came[unit][key]
+            elif isinstance(key, str) and isinstance(value, str):
+                now[key] = value
+    for unit, props in asked.items():
+        if isinstance(props.get("children"), str):
+            for child in props["children"].split():
+                if not after.get(child) and child not in files:
+                    raise ValueError(f"{unit} lists {child}, which isn't a display element")
+    gone = {u for u in asked if not after.get(u)}
+    for unit, now in after.items():
+        for child in now.get("children", "").split():
+            if child in gone and child not in files:
+                raise ValueError(f"{child} can't go while {unit} still shows it")
+
+    def inside(unit: str, seen: tuple[str, ...]) -> None:
+        if unit in seen:
+            raise ValueError("an element can't be inside itself: " + " → ".join(seen + (unit,)))
+        for child in after.get(unit, {}).get("children", "").split():
+            inside(child, seen + (unit,))
+    for unit in asked:
+        inside(unit, ())
+    for unit, props in asked.items():
+        text = element_values(text, unit, props, came, made=unit not in came)
+    return text
+
+
 def element_values(text: str, unit: str, props: Mapping[str, str | None],
-                   came: Mapping[str, Mapping[str, str]]) -> str:
-    """The editor's save (SPEC 3.10): properties of one display element, into its
-    [display.<unit>] section. A value that is the one the unit came with, or None, takes the
-    station's own setting away, so the element is back to how it came."""
+                   came: Mapping[str, Mapping[str, str]], made: bool = False) -> str:
+    """Properties of one display element, into its [display.<unit>] section. A value that is
+    the one the unit came with, or None, takes the station's own setting away, so the element
+    is back to how it came. made: the element is the station's own (the files don't have it)."""
     from . import config as station_config
-    if not isinstance(unit, str) or unit not in came:
+    if not isinstance(unit, str) or (unit not in came and not made):
         raise ValueError(f"no display element named {unit!r}")
     if station_config.internal_name("display." + unit) != "display." + unit:
         raise ValueError(f"{unit} is set in its own section, not as an element")
     if not isinstance(props, Mapping) or not props:
         raise ValueError("nothing to save")
+    had = came.get(unit, {})
     values: dict[str, str | None] = {}
     for key, value in props.items():
         if not isinstance(key, str) or not ELEMENT_PROP.match(key):
             raise ValueError(f"{key!r} isn't a property name (lower case letters, digits and _)")
-        if key in NOT_A_PROPERTY:
-            raise ValueError(f"{key} can't be set here")
         if value is not None and not isinstance(value, str):
             raise ValueError(f"{key} should be text")
+        # A list of names, however it is spaced (the shipped files put one per line).
+        if key == "children" and value is not None:
+            value = " ".join(value.split())
         if value is not None and ("\n" in value or "\r" in value or len(value) > ELEMENT_VALUE_MAX):
             raise ValueError(f"{key} should be one line, at most {ELEMENT_VALUE_MAX} characters")
-        values[key] = None if value is None or value == came[unit].get(key) else value
+        # What an element is, is what it came as: only one the station made itself has a kind here.
+        if key == "kind" and not made and value is not None and value != had.get("kind"):
+            raise ValueError(f"{unit} is a {had.get('kind') or 'filelet'}; its kind can't be changed")
+        if key == "children" and value is not None and not all(ELEMENT_NAME.match(c) for c in value.split()):
+            raise ValueError(f"{unit}'s children should be element names")
+        same = value == had.get(key) or (key == "children" and value is not None
+                                          and value.split() == had.get(key, "").split())
+        values[key] = None if value is None or same else value
     # The older home of the same setting goes, or it would come back from there.
     for old, (section, prop) in LAYOUT_HOMES.items():
         if section == "display." + unit and prop in values and old in _layout_keys(text):

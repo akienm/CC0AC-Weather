@@ -125,10 +125,6 @@ def layout(own_dir: Path | None = None, cfg: configparser.ConfigParser | None = 
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
 
-# The editor's live preview (SPEC 3.10): a page shown inside the editor, from the same station,
-# draws with the properties being edited, which the editor holds as window.CC0AC_PREVIEW. Any
-# other page, or a page on another site, has no such parent and draws as saved.
-
 def display_js(own_dir: Path | None = None, cfg: configparser.ConfigParser | None = None) -> bytes:
     doc = {**load(own_dir, cfg=cfg), "layout": layout(own_dir, cfg)}
     return ("window.CC0AC_DISPLAY = " + json.dumps(doc, ensure_ascii=False, separators=(",", ":"))

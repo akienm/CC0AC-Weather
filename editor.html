@@ -74,13 +74,30 @@
   #pending { color: #fd4; font-size: 12px; }
   .said { font-size: 12px; color: var(--muted); }
   .said.bad { color: var(--warn); }
+  /* Step 3: slots. An element is dragged by its row; a database name is dragged from the left. */
+  .node[draggable=true], .name[draggable=true] { cursor: grab; }
+  .node.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+  .node.drop-into { outline: 1px dashed var(--accent); }
+  .node.made span:first-child { color: #9f9; }
+  .slots { list-style: none; margin-bottom: 8px; }
+  .slots li { display: flex; gap: 6px; align-items: center; border-bottom: 1px dotted var(--border); padding: 2px 0; }
+  .slots li a { flex: 1; color: var(--text); cursor: pointer; }
+  .slots li button, .add2 button, .out button { background: none; border: 1px solid var(--border); color: var(--muted);
+    cursor: pointer; font: inherit; padding: 0 6px; }
+  .slots li button:hover, .out button:hover { color: var(--text); }
+  .add2 { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-bottom: 8px; }
+  .add2 input { background: #000; color: var(--text); border: 1px solid var(--border); padding: 3px 5px;
+    font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .out { margin: 4px 0 8px; }
+  .out a { color: var(--accent); cursor: pointer; margin-right: 6px; }
 </style>
 </head>
 <body>
 <h1>CC0AC WEATHER · EDITOR <a href="/">Dashboard</a><a href="/status">Status</a><a href="/setup">Setup</a></h1>
 <div class="lede">Every display element shows database names and nothing else (SPEC 3.4.5). Pick a name to see who
   shows it, or an element to see what it reads and how it looks, and to change its settings: the preview follows as you
-  type, and Save keeps them (the station restarts, about ten seconds). <span id="pending"></span></div>
+  type, and Save keeps them (the station restarts, about ten seconds). Drag a name from the database, or an element,
+  into a card or onto a neighbour to put it there. <span id="pending"></span></div>
 <div class="cols">
   <div class="col"><h2>Database</h2><input type="search" id="find" placeholder="Find a name or value"><div id="db"></div></div>
   <div class="col tree"><h2>Displays</h2><div id="tree"></div></div>
@@ -95,6 +112,8 @@
 "use strict";
 const MAP = window.CC0AC_DISPLAY || {units: {}, files: {}};
 const UNITS = MAP.units, FILES = MAP.files;
+// The units as they are drawn here: as saved, with what is typed and not saved yet over them.
+let VIEW = UNITS;
 const VALUES = Object.assign({}, window.CC0AC_VALUES || {});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const listOf = v => String(v || '').split(/[\s,]+/).filter(Boolean);
@@ -104,37 +123,40 @@ const canonical = n => /^(database|display)\./.test(n) ? n : 'database.' + n;
 
 // The surfaces and the elements each draws at its top, as their pages draw them.
 function surfaces() {
-  const dash = UNITS.page_dashboard || {};
-  const tops = Object.keys(UNITS).filter(u => u.startsWith('top_'));
+  const dash = VIEW.page_dashboard || {};
+  const tops = Object.keys(VIEW).filter(u => u.startsWith('top_'));
   return [
     {name: 'Dashboard', surface: 'dashboard', unit: 'page_dashboard',
-     roots: tops.concat(listOf(dash.panes).map(p => 'pane_' + p).filter(u => u in UNITS || u in FILES))},
-    {name: 'Status', surface: 'status', unit: 'page_status', roots: Object.keys(UNITS).filter(u => u.startsWith('status_'))},
-    {name: 'Phone widget', surface: 'widget', unit: 'widget', roots: listOf((UNITS.widget || {}).children), cells: true},
+     roots: tops.concat(listOf(dash.panes).map(p => 'pane_' + p).filter(u => u in VIEW || u in FILES))},
+    {name: 'Status', surface: 'status', unit: 'page_status', roots: Object.keys(VIEW).filter(u => u.startsWith('status_'))},
+    {name: 'Phone widget', surface: 'widget', unit: 'widget', roots: listOf((VIEW.widget || {}).children), cells: true},
     // Charts are drawn by the charts page's own code from the readings' history; their elements
     // hold only properties (the lines shown), so there is nothing to render here.
-    {name: 'Charts', surface: 'charts', unit: 'page_charts', roots: Object.keys(UNITS).filter(u => u.startsWith('chart.')), drawn: false},
+    {name: 'Charts', surface: 'charts', unit: 'page_charts', roots: Object.keys(VIEW).filter(u => u.startsWith('chart.')), drawn: false},
   ];
 }
 
 // The elements an element draws inside itself: its children, and its filelet's include and repeat.
 function inside(name) {
-  const unit = UNITS[name] || {}, out = listOf(unit.children);
+  const unit = VIEW[name] || {}, out = listOf(unit.children);
   const text = FILES[name] || FILES['kind:' + unit.kind] || '';
   for (const m of text.matchAll(/\{\{\s*(?:include\s+([\w.]+)|repeat\s+\S+\s+([\w.]+))\s*\}\}/g)) out.push(m[1] || m[2]);
-  return [...new Set(out)].filter(u => u in UNITS || u in FILES);
+  return [...new Set(out)].filter(u => u in VIEW || u in FILES);
 }
 
 // Who reads what: each surface drawn by the real renderer, which says which element read
 // which name itself (by_unit). Nothing here guesses from the filelets' text.
 const READS = {}, READERS = {}, SURFACE_OF = {}, ERRORS = {};
+let STATUS_VALUES = null;
 function measure(statusValues) {
+  STATUS_VALUES = statusValues;
+  for (const m of [READS, READERS, SURFACE_OF, ERRORS]) for (const k of Object.keys(m)) delete m[k];
   for (const s of surfaces()) {
     const values = s.surface === 'status' ? Object.assign({}, VALUES, statusValues || {}) : VALUES;
     const jobs = s.drawn === false ? [] : s.cells ? [{root: s.unit, cells: true, prefix: widgetPrefix()}] : s.roots.map(r => ({root: r}));
     for (const job of jobs) {
       let out;
-      try { out = CC0AC.render(Object.assign({files: FILES, units: UNITS, surface: s.surface, values, now: Date.now()}, job)); }
+      try { out = CC0AC.render(Object.assign({files: FILES, units: VIEW, surface: s.surface, values, now: Date.now()}, job)); }
       catch (e) { out = {by_unit: {}, errors: [String(e)]}; }
       if (out.errors && out.errors.length) ERRORS[job.root] = out.errors;
       for (const [unit, names] of Object.entries(out.by_unit || {})) {
@@ -177,7 +199,7 @@ function drawDatabase() {
   const html = Object.keys(groups).sort().map(g => {
     const rows = groups[g].map(n => {
       const r = READERS[n] ? READERS[n].size : 0;
-      return `<div class="name${r ? '' : ' unread'}" data-name="${esc(n)}" title="${esc(n)}">` +
+      return `<div class="name${r ? '' : ' unread'}" data-name="${esc(n)}" title="${esc(n)}" draggable="true">` +
              `<span class="n">${esc(n.slice(10 + g.length) || g)}${r ? `<span class="r">${r}</span>` : ''}</span>` +
              `<span class="v">${esc(shown(VALUES[n]))}</span></div>`;
     }).join('');
@@ -188,19 +210,28 @@ function drawDatabase() {
 }
 
 // ── The displays column
-function node(u, seen) {
-  const unit = UNITS[u] || {};
+// parent: the element whose slots (children) this one sits in, if it does: it can be moved, and
+// a name dropped on it goes in just before it.
+function node(u, seen, parent) {
+  const unit = VIEW[u] || {};
   const kids = seen.has(u) ? [] : inside(u);
   seen.add(u);
   const label = unit.title || unit.label || '';
-  return `<li><div class="node" data-unit="${esc(u)}"><span>${esc(u)}</span><span class="k">${esc(unit.kind || 'filelet')}</span>` +
+  const slot = parent && listOf((VIEW[parent] || {}).children).includes(u);
+  return `<li><div class="node${madeHere(u) ? ' made' : ''}" data-unit="${esc(u)}"${slot ? ` data-parent="${esc(parent)}" draggable="true"` : ''}>` +
+         `<span>${esc(u)}</span><span class="k">${esc(unit.kind || 'filelet')}</span>` +
          `<span class="t">${esc(label)}</span>${ERRORS[u] ? '<span class="err">●</span>' : ''}</div>` +
-         (kids.length ? `<ul>${kids.map(k => node(k, seen)).join('')}</ul>` : '') + '</li>';
+         (kids.length ? `<ul>${kids.map(k => node(k, seen, u)).join('')}</ul>` : '') + '</li>';
 }
 
 function drawTree() {
+  const out = notShown();
   document.getElementById('tree').innerHTML = surfaces().map(s =>
-    `<div class="surface node" data-unit="${esc(s.unit)}">${esc(s.name)}</div><ul>${s.roots.map(r => node(r, new Set())).join('')}</ul>`).join('');
+    `<div class="surface node" data-unit="${esc(s.unit)}">${esc(s.name)}</div><ul>${s.roots.map(r => node(r, new Set(), s.unit)).join('')}</ul>`).join('') +
+    (out.length ? `<div class="surface">Not shown anywhere</div><ul>${out.map(u =>
+      `<li><div class="node" data-unit="${esc(u)}" data-parent="" draggable="true"><span>${esc(u)}</span>` +
+      `<span class="k">${esc((VIEW[u] || {}).kind || '')}</span><span class="t">${esc((VIEW[u] || {}).label || (VIEW[u] || {}).title || '')}</span></div></li>`).join('')}</ul>` : '');
+  if (PICKED) light(new Set(readsOf(PICKED)), PICKED);
 }
 
 // ── The picked column
@@ -208,10 +239,10 @@ function readsOf(u) { return [...(READS[u] || [])].sort(); }
 
 // ── Editing (step 2): an element's properties, previewed as typed, saved into its
 // [display.<unit>] section. EDITS holds what is typed and not yet saved: unit → {property:
-// value, or null for as it came}. A page previewed below reads CC0AC_PREVIEW (display.js).
+// value, or null for as it came}. A page previewed below draws with CC0AC_PREVIEW (render.js).
 const EDITS = {};
 let ED = {came: {}, own: {}};
-const FIXED = ['kind', 'children', 'file'];     // what a unit is, and its slots (step 3)
+const FIXED = ['kind', 'children', 'file'];     // what a unit is, and its slots (below, step 3)
 window.CC0AC_PREVIEW = {};
 
 function came(u) { return ED.came[u] || {}; }
@@ -225,11 +256,13 @@ function effective(u) {
 function previewUnits() { return Object.assign({}, UNITS, window.CC0AC_PREVIEW); }
 function pendingCount() { return Object.values(EDITS).reduce((n, e) => n + Object.keys(e).length, 0); }
 function syncPreview() {
+  tidy();
   window.CC0AC_PREVIEW = {};
   for (const u of Object.keys(EDITS)) {
     if (!Object.keys(EDITS[u]).length) { delete EDITS[u]; continue; }
     window.CC0AC_PREVIEW[u] = effective(u);
   }
+  VIEW = previewUnits();
   const n = pendingCount();
   document.getElementById('pending').textContent = n ? `${n} change${n > 1 ? 's' : ''} not saved yet.` : '';
 }
@@ -254,7 +287,7 @@ function pickUnit(u) {
   const props = Object.entries(unit).filter(([k]) => !FIXED.includes(k)).map(([k, v]) => propRow(u, k, v)).join('');
   const reads = readsOf(u);
   const surface = SURFACE_OF[u] || (surfaces().find(s => s.unit === u) || {}).name || '';
-  const editable = u in ED.came;
+  const editable = u in ED.came || u in ED.own || u in EDITS;
   let html = `<div class="big">${esc(u)}</div>` +
     `<div class="note">${esc(unit.kind || 'a filelet')}${surface ? ' · on the ' + esc(surface) : ''}` +
     `${u in FILES ? ' · its own filelet' : unit.kind && FILES['kind:' + unit.kind] ? ' · drawn by its kind' : ''}</div>` +
@@ -264,6 +297,7 @@ function pickUnit(u) {
       `<div class="bar"><button class="save" id="save"${pendingCount() ? '' : ' disabled'}>Save</button>` +
       `<button id="undo"${EDITS[u] ? '' : ' disabled'}>Undo changes here</button><span class="said" id="said"></span></div>`
       : '<div class="note">Not a display element of its own, so nothing here to set.</div>') +
+    (editable ? slotsHtml(u) + shownInHtml(u) : '') +
     `<h3>Reads itself (${reads.length})</h3><div class="reads">${reads.map(n => `<a data-name="${esc(n)}">${esc(n)}</a>`).join('') ||
       '<span class="note">Nothing itself; what is inside it reads.</span>'}</div>` +
     `<div id="errs"></div>` + preview(u);
@@ -308,12 +342,204 @@ function edited(u, k, v) {
 }
 
 function refreshPreview(u) {
+  measure(STATUS_VALUES);
+  drawDatabase();
+  drawTree();
   showErrors(u);
   const frame = document.querySelector('#pick iframe');
   if (frame) { try { frame.contentWindow.location.reload(); } catch (e) { frame.src = frame.src; } }
   const cells = document.getElementById('cells');
   if (cells) cells.outerHTML = widgetCells(u);
 }
+
+// ── Slots (step 3): an element's children, in order. What sits in one is moved, taken out,
+// or put in by dragging, or from the list in the picked column. A database name put in a slot
+// becomes a new element, made like its neighbours there (SPEC 3.10): the slots around it say
+// what kind it is and how it reads its name.
+function childrenOf(u) { return listOf((VIEW[u] || {}).children); }
+function hasSlots(u) { return 'children' in (VIEW[u] || {}) || 'children' in came(u); }
+function madeHere(u) { return !(u in ED.came) && (u in EDITS || u in ED.own); }
+function parentsOf(u) { return Object.keys(VIEW).filter(p => childrenOf(p).includes(u)); }
+
+function setChildren(u, kids) {
+  const v = kids.join(' ');
+  EDITS[u] = EDITS[u] || {};
+  const saved = (UNITS[u] || {}).children;
+  if (saved !== undefined && listOf(saved).join(' ') === v) delete EDITS[u].children;
+  else EDITS[u].children = v;
+  VIEW = previewUnits();
+  VIEW[u] = effective(u);
+}
+
+// Put u into container's slots before `before` (or at the end); out of `from` first, if moved.
+function place(u, container, before, from) {
+  if (u === container || within(u, container)) { flash('An element can\'t go inside itself.'); return false; }
+  if (from) setChildren(from, childrenOf(from).filter(c => c !== u));
+  const kids = childrenOf(container).filter(c => c !== u);
+  const at = before ? kids.indexOf(before) : -1;
+  kids.splice(at < 0 ? kids.length : at, 0, u);
+  setChildren(container, kids);
+  return true;
+}
+// Is `inner` anywhere inside `outer`?
+function within(outer, inner) {
+  const seen = new Set(), stack = [outer];
+  while (stack.length) { const x = stack.pop(); if (seen.has(x)) continue; seen.add(x);
+    for (const c of inside(x)) { if (c === inner) return true; stack.push(c); } }
+  return false;
+}
+
+// The kind most of the neighbours are: a new element is made like them.
+function neighbours(container) {
+  const kids = childrenOf(container).map(c => VIEW[c] || {}).filter(k => k.kind);
+  const count = {};
+  kids.forEach(k => { count[k.kind] = (count[k.kind] || 0) + 1; });
+  const kind = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || 'row';
+  const alike = kids.filter(k => k.kind === kind);
+  const relative = alike.some(k => /^\./.test(k.value || '') || /\{\{=?\s*\./.test(k.text || ''));
+  return {kind, alike, relative};
+}
+
+// A format from what the name is: its last word.
+const FORMAT_OF = [[/(temperature|dew_point|feels_like|heat_index|wind_chill|temp_f)$/, 'degrees'], [/humidity$/, 'pct'],
+  [/(gust|wind|wind_speed)$/, 'wind:1'], [/pressure$/, 'pressure'], [/(rain_rate|rain_hour)$/, 'rain_rate'],
+  [/rain/, 'rain'], [/snow/, 'snow'], [/(lux|light)$/, 'lux'], [/uv$/, 'uv_level']];
+function guessFormat(n) { const hit = FORMAT_OF.find(([re]) => re.test(n)); return hit ? hit[1] : ''; }
+const words = n => n.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+
+// The element a database name becomes in this container. One that already reads the same name
+// the same way is used again rather than made twice.
+function elementFor(name, container) {
+  const nb = neighbours(container), parts = name.replace(/^database\./, '').split('.');
+  // A neighbour that reads ".humidity" reads its sensor's: a sensor's name goes in the same way.
+  const sensor = parts.length > 1 && Object.keys(VALUES).some(k => /^database\.sensors\./.test(k) && VALUES[k] === parts[0]);
+  const ref = nb.relative && sensor ? '.' + parts.slice(1).join('.') : name;
+  const fmt = guessFormat(parts[parts.length - 1]);
+  const textual = nb.alike.length > 0 && nb.alike.every(k => 'text' in k && !('value' in k));
+  const text = `{{=${ref}${fmt ? '|' + fmt : ''}}}`;
+  const same = Object.keys(VIEW).find(u => VIEW[u].kind === nb.kind && (textual ? VIEW[u].text === text : VIEW[u].value === ref));
+  if (same) return same;
+  const props = {kind: nb.kind};
+  if (textual) props.text = text;
+  else { props.label = words(parts[parts.length - 1]); props.value = ref; if (fmt) props.format = fmt; }
+  const stem = (textual ? container.split('.')[0] : nb.kind) + '.' + (ref.startsWith('.') ? ref.slice(1) : parts.join('.')).replace(/\./g, '_');
+  let u = stem, i = 2;
+  while (u in VIEW || u in ED.came || u in FILES || u in EDITS) u = stem + '_' + i++;
+  EDITS[u] = props;
+  VIEW = previewUnits();
+  VIEW[u] = effective(u);
+  return u;
+}
+
+// An element the station made that no slot shows any more is gone: one not saved yet just goes,
+// one saved has all of its own taken away (the save drops its section).
+function tidy() {
+  const all = Object.assign({}, UNITS), shownIn = new Set();
+  for (const u of Object.keys(EDITS)) all[u] = effective(u);
+  for (const u of Object.keys(all)) listOf(all[u].children).forEach(c => shownIn.add(c));
+  for (const u of new Set([...Object.keys(EDITS), ...Object.keys(ED.own)])) {
+    if (u in ED.came || shownIn.has(u) || !all[u] || !all[u].kind) continue;
+    if (u in ED.own) { EDITS[u] = {}; Object.keys(ED.own[u]).forEach(k => { EDITS[u][k] = null; }); }
+    else delete EDITS[u];
+  }
+}
+
+// Shipped elements that sat in a slot and sit in none now: dragged back in from here.
+function notShown() {
+  const slotted = new Set(), shownNow = new Set();
+  for (const u of Object.keys(ED.came)) listOf(ED.came[u].children).forEach(c => slotted.add(c));
+  Object.keys(VIEW).forEach(u => childrenOf(u).forEach(c => shownNow.add(c)));
+  return [...slotted].filter(u => u in VIEW && !shownNow.has(u)).sort();
+}
+
+function slotsHtml(u) {
+  if (!hasSlots(u)) return '';
+  const kids = childrenOf(u);
+  return `<h3>Slots (${kids.length})</h3><ul class="slots">${kids.map((c, i) =>
+    `<li><a data-unit="${esc(c)}">${esc(c)}</a><span class="note">${esc((VIEW[c] || {}).label || (VIEW[c] || {}).title || '')}</span>` +
+    `<button data-up="${i}" title="Earlier"${i ? '' : ' disabled'}>↑</button>` +
+    `<button data-down="${i}" title="Later"${i < kids.length - 1 ? '' : ' disabled'}>↓</button>` +
+    `<button data-out="${esc(c)}" title="Take it out">×</button></li>`).join('')}</ul>` +
+    `<div class="add2"><input id="put-name" list="put-names" placeholder="a database name, or an element, to put at the end">` +
+    `<button id="put">Put in</button></div><datalist id="put-names">${Object.keys(VALUES).filter(k => k.startsWith('database.'))
+      .concat(notShown()).map(k => `<option value="${esc(k)}">`).join('')}</datalist>`;
+}
+
+function shownInHtml(u) {
+  const ps = parentsOf(u);
+  if (!ps.length) return '';
+  return `<div class="out note">In the slots of ${ps.map(p => `<a data-unit="${esc(p)}">${esc(p)}</a>`).join(', ')}` +
+    ` <button id="take-out">Take it out</button></div>`;
+}
+
+function flash(text) { say(text, true); }
+
+function changedSlots(u) { syncPreview(); pickUnit(PICKED || u); refreshPreview(PICKED || u); }
+
+function putIn(what, container, before) {
+  if (what.startsWith('database.')) {
+    if (!(what in VALUES)) { flash(`The database has no ${what}.`); return false; }
+    what = elementFor(what, container);
+  } else if (!(what in VIEW) && !(what in FILES)) { flash(`No element named ${what}.`); return false; }
+  return place(what, container, before);
+}
+
+// Dragging: a database name (made into an element), or an element from its slot.
+let DRAG = null;
+document.addEventListener('dragstart', e => {
+  const t = e.target.closest && e.target.closest('[draggable=true]');
+  if (!t) return;
+  DRAG = t.dataset.name ? {name: t.dataset.name} : {unit: t.dataset.unit, from: t.dataset.parent};
+  e.dataTransfer.setData('text/plain', t.dataset.name || t.dataset.unit);
+  e.dataTransfer.effectAllowed = 'copyMove';
+});
+// Where a drop lands: on an element with slots, at their end; on one sitting in a slot, just before it.
+function target(e) {
+  const t = e.target.closest && e.target.closest('.tree .node[data-unit]');
+  if (!t || !DRAG) return null;
+  const u = t.dataset.unit;
+  if (u === DRAG.unit) return null;
+  if (hasSlots(u)) return {el: t, container: u, before: null};
+  if (t.dataset.parent) return {el: t, container: t.dataset.parent, before: u};
+  return null;
+}
+function unmark() { document.querySelectorAll('.drop-before, .drop-into').forEach(x => x.classList.remove('drop-before', 'drop-into')); }
+document.addEventListener('dragover', e => {
+  unmark();
+  const at = target(e);
+  if (!at) return;
+  e.preventDefault();
+  at.el.classList.add(at.before ? 'drop-before' : 'drop-into');
+});
+document.addEventListener('drop', e => {
+  unmark();
+  const at = target(e);
+  if (!at) return;
+  e.preventDefault();
+  const ok = DRAG.name ? putIn(DRAG.name, at.container, at.before) : place(DRAG.unit, at.container, at.before, DRAG.from);
+  DRAG = null;
+  if (ok) changedSlots(at.container);
+});
+document.addEventListener('dragend', () => { DRAG = null; unmark(); });
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!PICKED || !t.dataset) return;
+  const u = PICKED, kids = childrenOf(u);
+  if (t.dataset.up !== undefined || t.dataset.down !== undefined) {
+    const i = Number(t.dataset.up !== undefined ? t.dataset.up : t.dataset.down), j = t.dataset.up !== undefined ? i - 1 : i + 1;
+    [kids[i], kids[j]] = [kids[j], kids[i]];
+    setChildren(u, kids); changedSlots(u);
+  } else if (t.dataset.out) {
+    setChildren(u, kids.filter(c => c !== t.dataset.out)); changedSlots(u);
+  } else if (t.id === 'put') {
+    const what = document.getElementById('put-name').value.trim();
+    if (what && putIn(what, u, null)) changedSlots(u);
+  } else if (t.id === 'take-out') {
+    parentsOf(u).forEach(p => setChildren(p, childrenOf(p).filter(c => c !== u)));
+    changedSlots(u);
+  }
+});
 
 document.addEventListener('input', e => {
   const t = e.target;
@@ -437,7 +663,7 @@ function light(names, unit, readers) {
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-name], [data-unit]');
-  if (!t || t.closest('.props')) return;
+  if (!t || t.closest('.props') || e.target.closest('button')) return;
   if (t.dataset.unit) pickUnit(t.dataset.unit); else pickName(t.dataset.name);
   history.replaceState(null, '', t.dataset.unit ? '#unit=' + t.dataset.unit : '#name=' + t.dataset.name);
 });
