@@ -11,7 +11,8 @@ user / password / key_file    as [backup]'s (upkeep.destination)
 
 What is composed is only what the station already shows outsiders (web.OUTSIDE_PATHS): the
 pages, their data files, and for the charts one history-<period>.json per button, since a
-plain web server can't answer /history.json's questions. The charts' Range button needs those
+plain web server can't answer /history.json's questions, and one widget-<sensor>.json per
+sensor for the phone's widget, as it can't answer /widget.json's either. The charts' Range button needs those
 questions, so a published copy leaves it out. The charts' answers are the ones the web server
 keeps for its own visitors (chart_cache.py), made again only past their pace, so a history file
 changes, and goes out, at most once per pace. The composition lands in <write_path>/published,
@@ -24,12 +25,13 @@ import configparser
 import hashlib
 import json
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
 from typing import Any
 
-from cc0ac import chart_cache, display, iolog, units, upkeep
+from cc0ac import chart_cache, display, iolog, names, units, upkeep
 from cc0ac.config import ROOT, database_path, layout, page_title, sensor_map, strike_limit
 
 log = logging.getLogger(__name__)
@@ -41,6 +43,12 @@ FLOOR_S = 10
 CHART_PERIODS = ("today", "24h", "week", "month", "year", "all")
 DASHBOARD_DATA = ("current.js", "forecast.js", "climate.js", "air.js", "quakes.js", "alerts.js", "measured.js")
 ASSETS = ("theme.css", "units.js", "render.js", "sky.js", "manifest.webmanifest", "icon-192.png", "icon-512.png")
+
+
+def widget_file(sensor_id: str) -> str:
+    """widget-<radio id>.json, the published widget for one sensor. Anything but letters,
+    digits, '-', '_' and '.' becomes '_' (the app's Station.widgetFile does the same)."""
+    return "widget-" + re.sub(r"[^A-Za-z0-9_.-]", "_", sensor_id) + ".json"
 
 
 def settings(cfg: configparser.ConfigParser) -> dict | None:
@@ -112,6 +120,18 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
         for name, data in (("display.js", display.display_js(own_dir)), ("values.js", display.values_js(write_path, own_dir))):
             _write(out / name, data)
             made.append(out / name)
+        # 1.8.4: the phone's widget, filled in for each sensor. A plain web server can't answer
+        # /widget.json?sensor=, so each sensor gets its own file, the name the app 3.4 asks for.
+        for sensor_id in names.Keys(write_path / "names.json").sensors:
+            try:
+                cells = display.widget(write_path, sensor_id, own_dir)
+            except Exception as e:   # noqa: BLE001 — the rest of the copy still goes out
+                log.warning("Couldn't fill in the widget for sensor %s: %s", sensor_id, e)
+                continue
+            if cells is not None:
+                target = out / widget_file(sensor_id)
+                _write(target, json.dumps(cells, separators=(",", ":")).encode())
+                made.append(target)
     if charts:
         html = _stamped(_page("charts.html", own_dir).read_text(encoding="utf-8"), mark).encode()
         _write(out / "charts.html", html)
@@ -121,11 +141,11 @@ def compose(cfg: configparser.ConfigParser, write_path: Path, out: Path, pages: 
             made.append(out / "index.html")
         db = database_path(cfg)
         if db.exists():
-            names, beyond = sensor_map(cfg), strike_limit(cfg)
+            labels, beyond = sensor_map(cfg), strike_limit(cfg)
             head = {"title": page_title(cfg), "units": units.chosen(cfg), "layout": layout(cfg)}
             for period in CHART_PERIODS:
                 target = out / f"history-{period}.json"
-                data = {**head, **chart_cache.history(db, names, {"period": period}, beyond)}
+                data = {**head, **chart_cache.history(db, labels, {"period": period}, beyond)}
                 _write(target, json.dumps(data, separators=(",", ":")).encode())
                 made.append(target)
     for old in out.iterdir():

@@ -6,8 +6,8 @@
      app, so this one has no device-admin or home-screen parts for Play to ask about. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.cc0ac.weather"
-    android:versionCode="8"
-    android:versionName="3.3">
+    android:versionCode="9"
+    android:versionName="3.4">
     <!-- 26: the widget's times are java.time. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />

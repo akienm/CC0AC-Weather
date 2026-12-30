@@ -75,6 +75,11 @@ final class Station {
     }
 
     /** The JSON object inside "window.ACURITE_CURRENT = {...};". */
+    /** A published copy's widget for one sensor; the same name as cc0ac/publish.py widget_file. */
+    static String widgetFile(String sensorId) {
+        return "widget-" + sensorId.replaceAll("[^A-Za-z0-9_.-]", "_") + ".json";
+    }
+
     static JSONObject fetchJs(String base, String file) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(base + file).openConnection();
         http.setConnectTimeout(10000);
@@ -137,9 +142,17 @@ final class Station {
         }
         // 1.8 and later: the widget's cells, filled in by the station (display/widget.ini).
         // A station that answers but has none (1.7) is drawn from current.js as before.
+        // 3.4: a published copy (1.8.4 and later) can't answer ?sensor=, so it carries one
+        // widget-<sensor>.json per sensor, filled in by the station that sent it.
         try {
-            e.putString(key(id, "cells"), fetchJs(base, "widget.json?sensor="
-                    + java.net.URLEncoder.encode(sensor(c, id), "UTF-8")).toString());
+            JSONObject cells;
+            try {
+                cells = fetchJs(base, "widget.json?sensor="
+                        + java.net.URLEncoder.encode(sensor(c, id), "UTF-8"));
+            } catch (Exception station) {
+                cells = fetchJs(base, widgetFile(sensor(c, id)));
+            }
+            e.putString(key(id, "cells"), cells.toString());
         } catch (Exception ex) {
             if (reached) e.remove(key(id, "cells"));   // offline: keep the last copy, as current.js
         }

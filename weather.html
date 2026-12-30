@@ -1401,7 +1401,7 @@ function reloadIfStale() {
 // The Android apps: the link shows in an Android browser, never inside the apps themselves
 // (their web views add CC0AC-App to the user agent). ANDROID_RELEASE names the release the
 // APKs are attached to; it moves with each Android release, which isn't GitHub's "latest".
-const ANDROID_RELEASE = 'android-v3.3';
+const ANDROID_RELEASE = 'android-v3.4';
 const APK = name => `https://github.com/akienm/CC0AC-Weather/releases/download/${ANDROID_RELEASE}/${name}`;
 (() => {
   const link = document.getElementById('android-app'), box = document.getElementById('android-app-box');

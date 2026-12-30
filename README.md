@@ -291,7 +291,7 @@ That's it: the dashboard is at the same address, and the charts are linked from 
 
 ## On Android: the weather app, and the kiosk
 
-There are two Android apps, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.3)
+There are two Android apps, both on the [app release](https://github.com/akienm/CC0AC-Weather/releases/tag/android-v3.4)
 ([android/README.md](android/README.md) has the details):
 
 - **CC0AC Weather** (`cc0ac-weather.apk`), for your own phone. It opens on your
@@ -1935,6 +1935,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.4** · Dec 30, 2026 · with the Android apps 3.4
+- **The phone's widget works from a published copy too, `widget.ini` included.** The
+  station fills in the widget, sensor by sensor, from `display/widget.ini` (yours, in your
+  own `display/` folder in `[web] pages`, replaces the shipped one). A plain web server
+  can't do that, so publishing now sends one `widget-<sensor>.json` per sensor, already
+  filled in, and CC0AC Weather 3.4 reads it when its address is the published copy. Edit
+  `widget.ini` on the station, never on the web server: the next sending carries it. One
+  file covers every widget; to treat sensors differently, use
+  `{{if .sensor_id = 00001234}}…{{else}}…{{end}}` or `.display_name`. An older app, or an
+  older copy, draws the widget from `current.js` as before. Measured on the Android 16
+  emulator against a published copy on a plain web server.
 
 **1.8.3** · Dec 30, 2026
 - **A Maps pane on the dashboard** (issue #14). In the US it shows, a tab for each: the

@@ -407,6 +407,10 @@ Anthony's ask, and the Travel Kit's widget, from one piece of code.
 - The widget's size decides how many cells fit; the rest are left off, in layout order.
 - **The Travel Kit's widget is the same widget,** reading its layout and values from the
   phone instead of a station.
+- **A published copy carries the widget (1.8.4).** A plain web server can't answer
+  `widget.json?sensor=`, so publishing writes one `widget-<sensor>.json` per sensor,
+  filled in by the station; the app (3.4) asks the station's way first, then for that file,
+  then draws from current.js.
 
 **Open:** whether the Play Store copy and the sideloaded one differ here (Anthony can't
 sideload, and the Play listing is still waiting on Akien's account).
