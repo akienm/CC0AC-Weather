@@ -34,6 +34,7 @@
 //
 // qjs:     qjs --std render.js < {"files", "units", "values", "root", "surface", "now"}  →  {"html", "used", "errors"}
 //          and "status": /status.json, read as database.status.* names, for the status page
+//          by_unit: {unit: the names it read itself}, for the editor's "who reads what"
 //          now: the time to show ages against, in ms; the station's clock, the browser's
 // browser: CC0AC.render({...}) the same; CC0AC.format(value, format, values) for one value.
 
@@ -827,7 +828,14 @@
     });
     var surface = input.surface ? String(input.surface).split(".") : [];
     var now = isNum(input.now) ? input.now : Date.now();
-    var used = {}, errors = [];
+    // used: every name read; by_unit: unit → the names it read itself (not its children's),
+    // what the editor shows as "who reads what" (SPEC 3.10).
+    var used = {}, byUnit = {}, drawing = [], errors = [];
+    function use(name) {
+      used[name] = true;
+      var u = drawing.length ? drawing[drawing.length - 1] : "";
+      (byUnit[u] = byUnit[u] || {})[name] = true;
+    }
     if (outside.length) errors.push("not from the database, so not shown: " + outside.slice(0, 5).join(", ") +
                                     (outside.length > 5 ? " and " + (outside.length - 5) + " more" : ""));
     // The station's time zone, as the offsets it keeps (names.py): station.zone.N.from/.offset.
@@ -849,6 +857,15 @@
       if (pick !== null) values = Object.assign({}, values, { "climate.picked.count": 1, "climate.picked.0": "climate.sensors." + pick });
     }
 
+    // What a format reads for itself (the map gallery's pictures, the owner's units) is read
+    // too: formats are handed the values through this, which says each name they touch.
+    var watched = typeof Proxy === "undefined" ? values : new Proxy(values, {
+      get: function (t, k) {
+        if (typeof k === "string" && Object.prototype.hasOwnProperty.call(t, k)) use(k);
+        return t[k];
+      }
+    });
+
     function lookup(name) {
       if (name.indexOf("database.") === 0) return values[name.slice(9)];
       for (var n = surface.length; n >= 0; n--) {
@@ -858,6 +875,14 @@
       return values[name];
     }
 
+    function byUnitSorted() {
+      var out = {};
+      // Spelled as the contract spells them (SPEC 3.4.5): a database name with its root.
+      function canonical(n) { return /^(database|display)\./.test(n) ? n : "database." + n; }
+      Object.keys(byUnit).sort().forEach(function (u) { out[u] = Object.keys(byUnit[u]).map(canonical).sort(); });
+      return out;
+    }
+
     function fail(msg) {
       errors.push(msg);
       return '<span class="render-error">' + esc(msg) + "</span>";
@@ -865,10 +890,10 @@
 
     function tagged(name, fmt) {
       if (SECRET.test(name)) return fail("not shown: " + name + " is a secret");
-      used[name] = true;
+      use(name);
       var v = lookup(name), f = split(fmt);
-      if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
-      var shown = format(v, fmt, values, name);
+      if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, watched, name, now);
+      var shown = format(v, fmt, watched, name);
       return '<span data-n="' + esc(name) + '"' + (fmt ? ' data-f="' + esc(fmt) + '"' : "") +
         (shown === MISSING ? ' class="missing"' : "") + ">" + esc(shown) + "</span>";
     }
@@ -876,6 +901,11 @@
     function unitOf(name) { return Object.prototype.hasOwnProperty.call(units, name) ? units[name] : null; }
 
     function draw(name, ctx) {
+      drawing.push(name);
+      try { return drawUnit(name, ctx); } finally { drawing.pop(); }
+    }
+
+    function drawUnit(name, ctx) {
       if (ctx.stack.indexOf(name) >= 0) return fail("include loop: " + ctx.stack.concat([name]).join(" → "));
       var unit = unitOf(name);
       // A unit small enough to carry its filelet in a setting (text = ...) needs no file.
@@ -934,7 +964,7 @@
         var name = word && word !== ".#" && !own ? full(word, ctx) : null, v = name === null ? undefined : lookup(name), ok;
         if (own) v = ctx.unit ? switched(ctx.unit[word.slice(1)]) : undefined;
         if (word === ".#") v = ctx.index === undefined ? undefined : ctx.index + 1;
-        if (name !== null) used[name] = true;
+        if (name !== null) use(name);
         if (/^(=|!=|>|<)$/.test(words[i] || "")) {
           var op = words[i++], want = words[i++] || "";
           var a = Number(v), b = Number(want), numeric = has(v) && want !== "" && isFinite(a) && isFinite(b);
@@ -983,7 +1013,7 @@
           var list = full(words[1], ctx);
           if (list === null) return fail(words[1] + " is only for inside a repeat");
           var count = lookup(list + ".count");
-          used[list + ".count"] = true;
+          use(list + ".count");
           // upcoming=start+3600: leave out the items whose start is more than 3600 s past.
           // limit=page.hours (a name) or limit=24: at most that many.
           var upcoming = null, limit = Infinity;
@@ -992,7 +1022,7 @@
             if (m) upcoming = { field: m[1], ms: Number(m[2]) * 1000 };
             else if (l) {
               limit = /^\d+$/.test(l[1]) ? Number(l[1]) : lookup(l[1]);
-              if (!/^\d+$/.test(l[1])) used[l[1]] = true;
+              if (!/^\d+$/.test(l[1])) use(l[1]);
               if (!isNum(limit)) limit = Infinity;
             } else return fail("can't read {{" + token + "}}");
           }
@@ -1002,7 +1032,7 @@
             var item = lookup(list + "." + i);
             var prefix = typeof item === "string" && NAME.test(item) ? item : list + "." + i;
             if (upcoming) {
-              used[prefix + "." + upcoming.field] = true;
+              use(prefix + "." + upcoming.field);
               if (new Date(lookup(prefix + "." + upcoming.field)).getTime() + upcoming.ms <= now) continue;
             }
             // {{.#}} counts the items shown: the first one shown is 1.
@@ -1025,10 +1055,10 @@
         if (!NAME.test(name)) return fail("not a name: " + token);
         if (raw) {
           if (SECRET.test(name)) return fail("not shown: " + name + " is a secret");
-          used[name] = true;
+          use(name);
           var v = lookup(name), f = split(fmt);
-          if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, values, name, now);
-          var shown = format(v, fmt, values, name);
+          if (HTML_FORMATS[f.name]) return HTML_FORMATS[f.name](v, f.arg, watched, name, now);
+          var shown = format(v, fmt, watched, name);
           return shown === MISSING ? "" : esc(shown);
         }
         return tagged(name, fmt);
@@ -1065,13 +1095,14 @@
       String(top.children || "").split(/[\s,]+/).filter(Boolean).forEach(function (child) {
         var u = unitOf(child);
         if (!u) { errors.push("no unit named " + child); return; }
+        drawing = [child];
         var cell = { name: child, kind: u.kind || "line" };
         ["size", "min_width", "min_height"].forEach(function (k) { if (has(u[k])) cell[k] = isFinite(Number(u[k])) ? Number(u[k]) : u[k]; });
         var ctx = { stack: base.stack.concat([child]), unit: u, prefix: base.prefix, index: 0 };
         if (has(u.of)) {
           var list = full(u.of, ctx), items = [];
           var count = list === null ? 0 : lookup(list + ".count");
-          if (list !== null) used[list + ".count"] = true;
+          if (list !== null) use(list + ".count");
           var m = /^([a-z0-9_]+)\+(\d+)$/.exec(u.upcoming || "");
           var most = has(u.limit) && isFinite(Number(u.limit)) ? Number(u.limit) : Infinity;
           for (var i = 0; i < (isNum(count) ? count : 0) && items.length < most; i++) {
@@ -1085,11 +1116,11 @@
         }
         cells.push(cell);
       });
-      return { cells: cells, used: Object.keys(used).sort(), errors: errors };
+      return { cells: cells, used: Object.keys(used).sort(), by_unit: byUnitSorted(), errors: errors };
     }
 
     var html = draw(input.root, { stack: [], unit: null, prefix: "", index: 0 });
-    return { html: html, used: Object.keys(used).sort(), errors: errors };
+    return { html: html, used: Object.keys(used).sort(), by_unit: byUnitSorted(), errors: errors };
   }
 
   // ── The status page (status.html): the station's own state, from /status.json.

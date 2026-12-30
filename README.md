@@ -1936,6 +1936,14 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.7** · Dec 30, 2026
+- **The editor, first step: look.** A new page on the station, `/editor` (linked from the
+  dashboard's footer and the status page, from home only), shows every database name with
+  its value and who shows it, and every surface (the dashboard, the status page, the phone
+  widget, the charts) as a tree of its elements. Pick an element to see its settings, what
+  it reads and a live preview; pick a name to see everything that shows it. It changes
+  nothing yet: changing settings, then dragging names into place, come next (SPEC.md 3.10).
+
 **1.8.6** · Dec 30, 2026
 - **How things are shown is kept on the things shown.** Which panes the dashboard shows,
   the outdoor chart's lines, the outdoor card's high and low and the order of a card's rows

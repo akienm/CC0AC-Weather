@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC0AC Weather Editor</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* The editor (SPEC 3.10). Step 1: look, don't touch. On the left, the database: every name
+     the station has a value for, the only things a display may show (SPEC 3.4.5). In the
+     middle, the displays: each surface's elements, inside each other. On the right, what is
+     picked: an element's properties, what it reads, and how it looks; or a name, its value,
+     and who reads it. */
+  :root { --bg: #000; --surface: #111; --border: #333; --text: #e8e8e8; --muted: #888; --accent: #4af; --warn: #f44;
+          --font: "Helvetica Neue", Helvetica, Arial, Roboto, "Liberation Sans", sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; padding: 12px;
+         font-variant-numeric: tabular-nums; }
+  h1 { font-size: 16px; color: var(--muted); letter-spacing: 1px; margin-bottom: 4px; }
+  h1 a { color: var(--accent); text-decoration: none; font-size: 13px; margin-left: 12px; letter-spacing: 0; }
+  .lede { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .cols { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(240px, 1fr) minmax(320px, 1.4fr); gap: 10px;
+          align-items: start; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  .col { background: var(--surface); border: 1px solid var(--border); padding: 10px; max-height: calc(100vh - 80px);
+         overflow: auto; }
+  .col h2 { font-size: 12px; color: var(--accent); font-weight: normal; margin-bottom: 8px; }
+  input[type=search] { width: 100%; background: #000; color: var(--text); border: 1px solid var(--border);
+                       padding: 5px 7px; margin-bottom: 8px; font: inherit; }
+  details { margin-bottom: 2px; }
+  summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
+  summary b { color: var(--text); font-weight: normal; }
+  .name { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 14px; cursor: pointer;
+          border-left: 2px solid transparent; }
+  .name:hover, .node:hover { background: #1a1a1a; }
+  .name .v { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+  .name.unread .n { color: var(--muted); }
+  .name .r { color: var(--accent); font-size: 11px; margin-left: 4px; }
+  .picked { border-left-color: var(--accent) !important; background: #16202a !important; }
+  .lit { border-left-color: #fd4; }
+  .tree ul { list-style: none; padding-left: 14px; }
+  .tree > ul { padding-left: 0; }
+  .node { cursor: pointer; padding: 2px 4px; border-left: 2px solid transparent; display: flex; gap: 6px; }
+  .node .k { color: var(--muted); font-size: 11px; }
+  .node .t { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .surface { color: var(--accent); margin: 8px 0 2px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 10px; }
+  td { border-bottom: 1px dotted var(--border); padding: 3px 4px; vertical-align: top; word-break: break-word; }
+  td:first-child { color: var(--muted); white-space: nowrap; width: 1%; }
+  .reads a, .readers a { color: var(--accent); text-decoration: none; cursor: pointer; display: inline-block; margin: 0 8px 3px 0; }
+  .note { color: var(--muted); font-size: 12px; margin: 6px 0; }
+  .err { color: var(--warn); }
+  h3 { font-size: 13px; font-weight: normal; margin: 10px 0 4px; color: var(--muted); }
+  h3:first-child { margin-top: 0; }
+  .big { font-size: 15px; color: var(--text); margin-bottom: 6px; word-break: break-all; }
+  iframe { width: 100%; height: 520px; border: 1px solid var(--border); background: #000; }
+  .cells div { border-bottom: 1px dotted var(--border); padding: 3px 0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>CC0AC WEATHER · EDITOR <a href="/">Dashboard</a><a href="/status">Status</a><a href="/setup">Setup</a></h1>
+<div class="lede">Step 1: look, don't touch. Every display element shows database names and nothing else (SPEC 3.4.5);
+  pick a name to see who shows it, or an element to see what it reads and how it looks.</div>
+<div class="cols">
+  <div class="col"><h2>Database</h2><input type="search" id="find" placeholder="Find a name or value"><div id="db"></div></div>
+  <div class="col tree"><h2>Displays</h2><div id="tree"></div></div>
+  <div class="col"><h2 id="pick-head">Picked</h2><div id="pick"><div class="note">Pick a name or an element.</div></div></div>
+</div>
+<script src="units.js"></script>
+<script src="sky.js"></script>
+<script src="render.js"></script>
+<script src="display.js"></script>
+<script src="values.js"></script>
+<script>
+"use strict";
+const MAP = window.CC0AC_DISPLAY || {units: {}, files: {}};
+const UNITS = MAP.units, FILES = MAP.files;
+const VALUES = Object.assign({}, window.CC0AC_VALUES || {});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const listOf = v => String(v || '').split(/[\s,]+/).filter(Boolean);
+
+// A name as the database holds it: one written without a root is the database's (SPEC 3.4.5).
+const canonical = n => /^(database|display)\./.test(n) ? n : 'database.' + n;
+
+// The surfaces and the elements each draws at its top, as their pages draw them.
+function surfaces() {
+  const dash = UNITS.page_dashboard || {};
+  const tops = Object.keys(UNITS).filter(u => u.startsWith('top_'));
+  return [
+    {name: 'Dashboard', surface: 'dashboard', unit: 'page_dashboard',
+     roots: tops.concat(listOf(dash.panes).map(p => 'pane_' + p).filter(u => u in UNITS || u in FILES))},
+    {name: 'Status', surface: 'status', unit: 'page_status', roots: Object.keys(UNITS).filter(u => u.startsWith('status_'))},
+    {name: 'Phone widget', surface: 'widget', unit: 'widget', roots: listOf((UNITS.widget || {}).children), cells: true},
+    // Charts are drawn by the charts page's own code from the readings' history; their elements
+    // hold only properties (the lines shown), so there is nothing to render here.
+    {name: 'Charts', surface: 'charts', unit: 'page_charts', roots: Object.keys(UNITS).filter(u => u.startsWith('chart.')), drawn: false},
+  ];
+}
+
+// The elements an element draws inside itself: its children, and its filelet's include and repeat.
+function inside(name) {
+  const unit = UNITS[name] || {}, out = listOf(unit.children);
+  const text = FILES[name] || FILES['kind:' + unit.kind] || '';
+  for (const m of text.matchAll(/\{\{\s*(?:include\s+([\w.]+)|repeat\s+\S+\s+([\w.]+))\s*\}\}/g)) out.push(m[1] || m[2]);
+  return [...new Set(out)].filter(u => u in UNITS || u in FILES);
+}
+
+// Who reads what: each surface drawn by the real renderer, which says which element read
+// which name itself (by_unit). Nothing here guesses from the filelets' text.
+const READS = {}, READERS = {}, SURFACE_OF = {}, ERRORS = {};
+function measure(statusValues) {
+  for (const s of surfaces()) {
+    const values = s.surface === 'status' ? Object.assign({}, VALUES, statusValues || {}) : VALUES;
+    const jobs = s.drawn === false ? [] : s.cells ? [{root: s.unit, cells: true, prefix: widgetPrefix()}] : s.roots.map(r => ({root: r}));
+    for (const job of jobs) {
+      let out;
+      try { out = CC0AC.render(Object.assign({files: FILES, units: UNITS, surface: s.surface, values, now: Date.now()}, job)); }
+      catch (e) { out = {by_unit: {}, errors: [String(e)]}; }
+      if (out.errors && out.errors.length) ERRORS[job.root] = out.errors;
+      for (const [unit, names] of Object.entries(out.by_unit || {})) {
+        const u = unit || job.root;
+        for (const n of names) {
+          const c = canonical(n);
+          (READS[u] = READS[u] || new Set()).add(c);
+          (READERS[c] = READERS[c] || new Set()).add(u);
+        }
+      }
+    }
+    const walk = (u, seen) => { if (seen.has(u)) return; seen.add(u); SURFACE_OF[u] = SURFACE_OF[u] || s.name; inside(u).forEach(c => walk(c, seen)); };
+    s.roots.forEach(r => walk(r, new Set()));
+  }
+}
+
+// The widget shows one sensor: the first outdoor one, as the phone would for most stations.
+function widgetPrefix() {
+  const first = VALUES['database.sensors.outdoor.0'] || VALUES['database.sensors.indoor.0'];
+  return first ? String(first) : '';
+}
+
+// ── The database column
+function shown(v) {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+function drawDatabase() {
+  const want = document.getElementById('find').value.trim().toLowerCase();
+  const names = Object.keys(VALUES).filter(k => k.startsWith('database.')).sort();
+  const groups = {};
+  for (const n of names) {
+    const v = VALUES[n];
+    if (want && !n.toLowerCase().includes(want) && !shown(v).toLowerCase().includes(want)) continue;
+    const g = n.slice(9).split('.')[0];
+    (groups[g] = groups[g] || []).push(n);
+  }
+  const html = Object.keys(groups).sort().map(g => {
+    const rows = groups[g].map(n => {
+      const r = READERS[n] ? READERS[n].size : 0;
+      return `<div class="name${r ? '' : ' unread'}" data-name="${esc(n)}" title="${esc(n)}">` +
+             `<span class="n">${esc(n.slice(10 + g.length) || g)}${r ? `<span class="r">${r}</span>` : ''}</span>` +
+             `<span class="v">${esc(shown(VALUES[n]))}</span></div>`;
+    }).join('');
+    const read = groups[g].filter(n => READERS[n]).length;
+    return `<details${want ? ' open' : ''}><summary><b>${esc(g)}</b> · ${groups[g].length} names, ${read} shown</summary>${rows}</details>`;
+  }).join('');
+  document.getElementById('db').innerHTML = html || '<div class="note">No name matches.</div>';
+}
+
+// ── The displays column
+function node(u, seen) {
+  const unit = UNITS[u] || {};
+  const kids = seen.has(u) ? [] : inside(u);
+  seen.add(u);
+  const label = unit.title || unit.label || '';
+  return `<li><div class="node" data-unit="${esc(u)}"><span>${esc(u)}</span><span class="k">${esc(unit.kind || 'filelet')}</span>` +
+         `<span class="t">${esc(label)}</span>${ERRORS[u] ? '<span class="err">●</span>' : ''}</div>` +
+         (kids.length ? `<ul>${kids.map(k => node(k, seen)).join('')}</ul>` : '') + '</li>';
+}
+
+function drawTree() {
+  document.getElementById('tree').innerHTML = surfaces().map(s =>
+    `<div class="surface node" data-unit="${esc(s.unit)}">${esc(s.name)}</div><ul>${s.roots.map(r => node(r, new Set())).join('')}</ul>`).join('');
+}
+
+// ── The picked column
+function readsOf(u) { return [...(READS[u] || [])].sort(); }
+
+function pickUnit(u) {
+  const unit = UNITS[u] || {};
+  const props = Object.entries(unit).filter(([k]) => k !== 'file')
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+  const reads = readsOf(u);
+  const surface = SURFACE_OF[u] || (surfaces().find(s => s.unit === u) || {}).name || '';
+  let html = `<div class="big">${esc(u)}</div>` +
+    `<div class="note">${esc(unit.kind || 'a filelet')}${surface ? ' · on the ' + esc(surface) : ''}` +
+    `${u in FILES ? ' · its own filelet' : unit.kind && FILES['kind:' + unit.kind] ? ' · drawn by its kind' : ''}</div>` +
+    `<h3>Properties</h3>${props ? `<table>${props}</table>` : '<div class="note">None of its own.</div>'}` +
+    `<h3>Reads itself (${reads.length})</h3><div class="reads">${reads.map(n => `<a data-name="${esc(n)}">${esc(n)}</a>`).join('') ||
+      '<span class="note">Nothing itself; what is inside it reads.</span>'}</div>`;
+  if (ERRORS[u]) html += `<h3>Errors drawing it</h3>${ERRORS[u].map(e => `<div class="err">${esc(e)}</div>`).join('')}`;
+  html += preview(u);
+  show(`Element`, html);
+  light(new Set(reads), u);
+}
+
+function pane(u) {
+  // The dashboard pane an element is drawn inside, for the preview.
+  const dash = surfaces()[0];
+  if (dash.roots.includes(u)) return u;
+  return dash.roots.find(r => { const seen = new Set(), stack = [r];
+    while (stack.length) { const x = stack.pop(); if (x === u) return true; if (!seen.has(x)) { seen.add(x); stack.push(...inside(x)); } }
+    return false; });
+}
+
+function preview(u) {
+  const s = SURFACE_OF[u];
+  if (s === 'Dashboard' || u === 'page_dashboard') {
+    const p = u === 'page_dashboard' ? null : pane(u);
+    if (p && !p.startsWith('pane_')) return '<h3>Looks like</h3><div class="note">Drawn at the top of the dashboard.</div>';
+    return `<h3>Looks like${p ? ' (its pane)' : ''}</h3><iframe src="weather.html${p ? '?panes=' + encodeURIComponent(p.slice(5)) : ''}"></iframe>`;
+  }
+  if (s === 'Status' || u === 'page_status') return '<h3>Looks like</h3><iframe src="/status"></iframe>';
+  if (s === 'Charts' || u === 'page_charts') return '<h3>Looks like</h3><iframe src="charts.html"></iframe>';
+  if (s === 'Phone widget' || u === 'widget') {
+    let out;
+    try { out = CC0AC.render({files: FILES, units: UNITS, surface: 'widget', values: VALUES, now: Date.now(),
+                              root: 'widget', cells: true, prefix: widgetPrefix()}); } catch (e) { out = {cells: []}; }
+    const cells = (out.cells || []).filter(c => u === 'widget' || c.name === u);
+    return `<h3>Looks like (for ${esc(widgetPrefix() || 'no sensor')})</h3><div class="cells">` +
+      cells.map(c => `<div>${esc(c.text !== undefined ? c.text : (c.items || []).join('\n'))}</div>`).join('') + '</div>';
+  }
+  return '';
+}
+
+function pickName(n) {
+  const key = n, readers = [...(READERS[n] || [])].sort();
+  const meta = ['kind', 'stored'].filter(m => (key + '.' + m) in VALUES)
+    .map(m => `<tr><td>${m}</td><td>${esc(shown(VALUES[key + '.' + m]))}</td></tr>`).join('');
+  show('Database name', `<div class="big">${esc(n)}</div><table><tr><td>value</td><td>${esc(shown(VALUES[key]))}</td></tr>${meta}</table>` +
+    `<h3>Shown by (${readers.length})</h3><div class="readers">${readers.map(u =>
+      `<a data-unit="${esc(u)}">${esc(u)}</a> <span class="note">${esc(SURFACE_OF[u] || '')}</span><br>`).join('') ||
+      '<span class="note">No display shows it yet.</span>'}</div>`);
+  light(new Set([n]), null, new Set(readers));
+}
+
+function show(head, html) {
+  document.getElementById('pick-head').textContent = head;
+  document.getElementById('pick').innerHTML = html;
+}
+
+// What is picked, marked in both columns: its names, or its readers.
+function light(names, unit, readers) {
+  document.querySelectorAll('.picked, .lit').forEach(e => e.classList.remove('picked', 'lit'));
+  document.querySelectorAll('.name').forEach(e => {
+    if (!names.has(e.dataset.name)) return;
+    e.classList.add(unit ? 'lit' : 'picked');
+    if (!unit) { e.closest('details').open = true; e.scrollIntoView({block: 'nearest'}); }
+  });
+  document.querySelectorAll('.node').forEach(e => {
+    if (e.dataset.unit === unit) e.classList.add('picked');
+    else if (readers && readers.has(e.dataset.unit)) e.classList.add('lit');
+  });
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-name], [data-unit]');
+  if (!t) return;
+  if (t.dataset.unit) pickUnit(t.dataset.unit); else pickName(t.dataset.name);
+  history.replaceState(null, '', t.dataset.unit ? '#unit=' + t.dataset.unit : '#name=' + t.dataset.name);
+});
+
+// A pick can be linked to: editor#unit=outdoor_card, editor#name=database.atlas.temperature.
+function pickFromHash() {
+  const m = /^#(unit|name)=(.+)$/.exec(decodeURIComponent(location.hash));
+  if (m) (m[1] === 'unit' ? pickUnit : pickName)(m[2]);
+}
+document.getElementById('find').addEventListener('input', drawDatabase);
+
+function start(statusValues) {
+  measure(statusValues);
+  drawDatabase();
+  drawTree();
+  pickFromHash();
+}
+// The status page's values come from /status.json (the station's own state); without it the
+// rest still draws.
+fetch('/status.json').then(r => r.ok ? r.json() : null).then(d => start(d ? CC0AC.statusValues(d) : null), () => start(null));
+</script>
+</body>
+</html>

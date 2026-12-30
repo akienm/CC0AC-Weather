@@ -180,6 +180,11 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 if self._config_allowed():
                     self._send(json.dumps(release.newest()).encode(), "application/json")
                 return
+            if path in ("/editor", "/editor.html"):
+                # The editor (SPEC 3.10): from home only, like the settings it will one day save.
+                if self._config_allowed():
+                    self._send((page_dir / "editor.html").read_bytes(), PAGE_TYPES[".html"])
+                return
             if path in ("/status", "/status.json", "/log", "/diagnostics") and cfg is not None:
                 self._status(path, dict(urllib.parse.parse_qsl(url.query)))
                 return

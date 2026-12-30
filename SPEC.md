@@ -403,7 +403,8 @@ screenshot.** Only then does anything new get added.
 7. **Then step 3,** the widget.
 
 **The editor comes after the structure works** (Akien, Dec 28: *"make the structure work
-first. then we can think about nice editors."*). Until then, units and filelets are files.
+first. then we can think about nice editors."*). The structure worked by 1.8.6; the editor
+is 3.10.
 
 ### 3.9 Open
 
@@ -445,6 +446,38 @@ first. then we can think about nice editors."*). Until then, units and filelets 
   the station refuses such a filelet.
 - **Name spelling:** lower case, letters, digits and underscore per segment; a clash
   when naming today's sensors gets a number (`livingroom2`).
+
+### 3.10 The editor (1.8.7 on)
+
+**Everything shown is editable in one place, and the place speaks only the contract**
+(Akien, Dec 30: *"the widget should be in the same form as everything else, and everything
+should be editable by an editor"*). The editor is the station's own page, `/editor`, served
+only to the station's own network like setup, and never published.
+
+- **Two views, layout first.** Layout places display elements in **slots**: a pane holds
+  cards, a card holds rows, in order, and each surface (a desktop, a phone, a Kindle, the
+  widget) flows them to fit. Free x/y placement was the other choice; it is right on one
+  screen and wrong on the rest. *"Slots are easier. tho slots will be determined in part by
+  the neighbors… we just have to be aware about them."* The wiring view (sources →
+  database → display, as boxes and arrows) comes after.
+- **The palette is the database.** You start from database names and drag them into place
+  (*"we start with database names, drag them into place, and then start specifying things
+  about them"*). The editor offers nothing else, so the boundary of 3.4.5 holds by
+  construction: a display element made in the editor can only read `database.*`.
+- **What an element reads is measured, not declared.** The renderer says, for every unit
+  it draws, the names that unit read itself (`by_unit`), including what a format reads on
+  its own (the map gallery's pictures). The editor's "who shows this" and "what does this
+  read" are that measurement over every surface, with the station's live values.
+- **Built in steps, each released on its own:**
+  1. **Look (1.8.7):** every database name with its value and who shows it; every surface
+     as a tree of its elements, each with its properties, what it reads and a live
+     preview. Nothing is written. A pick is a link (`/editor#unit=row.wind`,
+     `/editor#name=database.atlas.temperature`).
+  2. **Properties:** change an element's properties with a live preview; saving writes its
+     `[display.<unit>]` section, the station's own layer, as the setup page does.
+  3. **Slots:** drag a database name into a slot to make an element, move one, take one
+     out. The preview shows the slot's neighbours, since they shape it.
+  4. **Wiring:** the sources, the database and the displays as boxes and arrows.
 
 ## 4. Step 3: the widget, built from the map
 
