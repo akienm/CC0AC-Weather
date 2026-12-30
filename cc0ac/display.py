@@ -8,7 +8,7 @@ replaces the shipped one (SPEC 3.6).
 
 The page loads both as scripts, so it works the same from the station, from a published
 copy and from a file: display.js (window.CC0AC_DISPLAY = {units, files}) and values.js
-(window.CC0AC_VALUES = every name the station has a value for, names.gather).
+(window.CC0AC_VALUES = every name the station has a value for, under database.*: names.database).
 """
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ def display_js(own_dir: Path | None = None) -> bytes:
 
 
 def values_js(write_path: Path, own_dir: Path | None = None) -> bytes:
-    values = {**names.gather(write_path), "station.layout": layout(own_dir)}
+    values = {**names.database(write_path), "display.layout": layout(own_dir)}
     return ("window.CC0AC_VALUES = " + json.dumps(values, ensure_ascii=False, separators=(",", ":"))
             + ";\n").encode("utf-8")
 
@@ -78,14 +78,14 @@ def widget(write_path: Path, sensor_id: str, own_dir: Path | None = None, unit: 
     the station has no such sensor (a widget set up for one since retired)."""
     from . import render as renderer
     keys = names.Keys(write_path / "names.json")
-    values = {**names.gather(write_path, keys), "station.layout": layout(own_dir)}
+    values = {**names.database(write_path, keys), "display.layout": layout(own_dir)}
     key = keys.sensors.get(sensor_id)
     if key is None and sensor_id in set(keys.sensors.values()):
         key = sensor_id                     # asked for by its name rather than its radio id
-    if key is None or not any(k.startswith(key + ".") for k in values):
+    if key is None or not any(k.startswith(f"database.{key}.") for k in values):
         return None
     out = (run or renderer.render)({**load(own_dir), "values": values, "root": unit,
                                     "cells": True, "prefix": key})
-    return {"layout": values["station.layout"], "sensor": key, "sensor_id": values.get(key + ".sensor_id"),
-            "updated": values.get(key + ".updated"), "cells": out.get("cells") or [],
+    return {"layout": values["display.layout"], "sensor": key, "sensor_id": values.get(f"database.{key}.sensor_id"),
+            "updated": values.get(f"database.{key}.updated"), "cells": out.get("cells") or [],
             "errors": out.get("errors") or []}

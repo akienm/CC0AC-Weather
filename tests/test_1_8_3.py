@@ -40,7 +40,7 @@ def draw(root, current=None, **docs):
     values = names.gather(folder)
     mp = display.load()
     return render.render({"files": mp["files"], "units": mp["units"], "root": root,
-                          "surface": "dashboard", "values": values, "now": NOW})
+                          "surface": "dashboard", "values": names.as_database(values), "now": NOW})
 
 
 class MapsSettings(unittest.TestCase):

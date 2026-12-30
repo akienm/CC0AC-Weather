@@ -77,10 +77,12 @@ BUILT_IN: dict[str, dict[str, Any]] = {
                 "about": "the station's own facts and checks, and its sensors in display order"},
     "status": {"type": PROGRAMMED, "parser": "status", "writes": ["status.*"],
                "about": "how the station itself is doing (the Status page)"},
+    "maps": {"type": PROGRAMMED, "parser": "maps", "writes": ["maps.*"],
+             "about": "the pictures the Maps pane shows: their addresses, from your [maps] and the forecast's radar"},
 }
 
-# Names a surface sets for itself (the page's own state: hours shown, what is open);
-# no source writes them.
+# Names a surface sets for itself (the page's own state: hours shown, what is open), given
+# to the renderer as display.page.*; no source writes them.
 SURFACE = ("page",)
 
 OWN_PARSERS = ("json",)

@@ -216,7 +216,7 @@ links them: `atlas.temperature` is one thing, seen five ways.
   misread as a thing called "dashboard".
 - **Short names resolve by where they're written.** Inside a dashboard filelet,
   `{{atlas.temperature}}` means `display.dashboard.atlas.temperature` if that's set, and
-  otherwise the channel (3.4.2).
+  otherwise `database.atlas.temperature` (3.4.2, 3.4.5).
 - "For now" (Akien, Dec 28): five roots until building shows a sixth is needed.
 
 #### 3.4.1 A name is for ever
@@ -263,6 +263,49 @@ draw it. That is the Travel Kit's display layer, for free.
 A small mapping layer says `atlas.temperature` is the `temp_f` column of `readings` for
 sensor 1234. The summary tables and their speed stay as they are; a different storage
 layout can come later if it measures better.
+
+#### 3.4.5 The database is the only door (1.8.5)
+
+**A display element talks to database elements, and to nothing else** (Akien, Dec 30:
+*"those ALWAYS come from the db, they never come directly from a source. because that is
+the contract boundary. display elements only ever talk to database elements."* And:
+*"encapsulation is what will make this system extensable."*).
+
+```
+source.atlas.temperature  →  database.atlas.temperature  →  display.dashboard.atlas.temperature
+   (the radio writes it)          (the contract)                (the dashboard reads it)
+```
+
+- **Why:** each side changes without the others. A new source (a phone's barometer, a
+  different radio) writes the same database names and every surface shows it; a new
+  surface (an editor, a kiosk) reads the same names and needs no source code. The editor's
+  palette is the database's names, and nothing else can be dragged in.
+- **Data is a database element even when it is only an address.** The Maps pane's
+  pictures are `database.maps.0.url` and so on, written by the `maps` source from `[maps]`
+  and the forecast's radar; the pane draws whatever the database holds, and the browser
+  fetches it. An animated map, a webcam, a picture of anything: the same.
+- **What a display may be given:** `database.*` (every value the station holds, the
+  station's own facts included: `database.station.name`) and `display.*` (how the surface
+  shows things, and the page's own state as `display.page.*`: the hours shown, what is
+  open). `values.js`, the widget's values and the status page's values are all of this
+  shape and no other.
+- **Enforced by the renderer, not by care:** render.js takes in only those two roots.
+  Anything else it is given is left out and said in its errors, so a display can't read a
+  source even by naming one: `{{source.quakes.host}}` reads `database.source.quakes.host`,
+  what the database holds about that source, or nothing. Tests: `tests/test_1_8_5.py`
+  (the values handed over, the renderer's door, the pages' own reads, the maps).
+- **The files people already have keep working:** a name written without a root is the
+  database's, so `{{atlas.temperature}}` in an owner's filelet or widget.ini is
+  `database.atlas.temperature`, as before. `{{database.atlas.temperature}}` works too.
+- **Where a channel's history is kept** is the database's own business:
+  `atlas.temperature.stored = readings.temp_f` (3.4.4), beside its `.kind`.
+
+**Still to move** (the next step, and the first thing the editor needs): a few display
+settings still travel as data, under `database.station.*`: the outdoor and room cards'
+rows (`outdoor_rows`, `sensor_rows`) and today's high and low (`high_low`). (The layout,
+which panes and in what order, already travels as `display.layout`.) They are properties of display elements, set in display.ini, and will become
+`display.*` settings on the elements themselves, where the editor's property panel edits
+them.
 
 ### 3.5 Rendering
 

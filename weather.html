@@ -489,7 +489,7 @@ function renderWarnings(data) {
   const box = document.getElementById('warnings');
   const list = (data && data.advisories) || ((data && data.warnings) || []).map(w => ({ what: w, short: w, fix: '' }));
   const open = !!box.querySelector('details[open]');
-  const unit = drawUnit('top_system_advisories', {'page.open': open});
+  const unit = drawUnit('top_system_advisories', {'display.page.open': open});
   if (unit !== null) { fill(box, unit); return; }
   if (!list.length) { fill(box, ''); return; }
   const title = list.length === 1 ? `System advisory: ${esc(list[0].short)}`
@@ -510,10 +510,10 @@ const cancelled = () => { try { return JSON.parse(localStorage.getItem(CANCELLED
 function renderStationAlerts() {
   const gone = cancelled();
   const list = ((window.ACURITE_ALERTS && window.ACURITE_ALERTS.alerts) || []).filter(a => !gone.includes(a.id));
-  const key = JSON.stringify(list) + (window.CC0AC_VALUES || {})['station.written'];
+  const key = JSON.stringify(list) + (window.CC0AC_VALUES || {})['database.station.written'];
   if (drawn.station === key) return;
   drawn.station = key;
-  fill(document.getElementById('station-alerts'), drawUnit('top_station_alerts', {'page.cancelled': gone}) ?? list.map(a =>
+  fill(document.getElementById('station-alerts'), drawUnit('top_station_alerts', {'display.page.cancelled': gone}) ?? list.map(a =>
     `<div class="alert${a.kind === 'lightning' || a.kind === 'nws' ? ' severe' : ''}">`
     + (a.id ? `<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="${esc(a.id)}">✕</button>` : '')
     + (a.since ? `<span class="when" title="${esc(new Date(a.since * 1000).toLocaleString())}">${esc(when(a.since))}</span>` : '')
@@ -539,7 +539,7 @@ const isSevere = a => a.severity === 'Extreme' || a.severity === 'Severe';
 function renderAlerts(fc) {
   const box = document.getElementById('alerts');
   const list = [...((fc && fc.alerts) || [])].sort((a, b) => isSevere(b) - isSevere(a));
-  const unit = drawUnit('top_weather_alerts', {'page.open': !!box.querySelector('details.group[open]')});
+  const unit = drawUnit('top_weather_alerts', {'display.page.open': !!box.querySelector('details.group[open]')});
   if (unit !== null) { fill(box, unit); return; }
   const one = a => {
     const s = span(a.onset, a.ends);
@@ -953,9 +953,9 @@ function drawCurrent() {
   const sensors = data.sensors;   // in display order ([sensor_order] in config.ini)
   const fc = window.ACURITE_FORECAST || {}, mine = window.ACURITE_MEASURED || {};
   pane('p-outdoor', [data.written, JSON.stringify(fc.snow), mine.written, dayOf(), Units.key(),
-                     (window.CC0AC_VALUES || {})['station.written'], sk && sk.up].join('|'),
+                     (window.CC0AC_VALUES || {})['database.station.written'], sk && sk.up].join('|'),
        drawUnit('pane_outdoor') ?? sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
-  pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+  pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
        drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
   const w = document.getElementById('written');
   fill(w, drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`);
@@ -982,8 +982,8 @@ function showMap(box) {
 }
 function drawMaps() {
   const v = window.CC0AC_VALUES || {}, box = document.getElementById('p-maps');
-  const maps = Object.keys(v).filter(k => k.startsWith('station.maps.')).sort().map(k => k + '=' + v[k]).join(',');
-  pane('p-maps', [maps, v['station.map_radar'], v['forecast.radar'], Math.floor(Date.now() / 600000)].join('|'),
+  const maps = Object.keys(v).filter(k => k.startsWith('database.maps.')).sort().map(k => k + '=' + v[k]).join(',');
+  pane('p-maps', [maps, v['database.maps.radar'], v['database.forecast.radar'], Math.floor(Date.now() / 600000)].join('|'),
        drawUnit('pane_maps') ?? '');
   showMap(box);
 }
@@ -1003,7 +1003,7 @@ function drawForecast() {
   // Hours that have passed drop off the strip, so the first hour shown is in its key.
   const now = Date.now();
   const first = fc.hourly && fc.hourly.periods.find(h => new Date(h.start).getTime() + 3600000 > now);
-  const vw = (window.CC0AC_VALUES || {})['station.written'];
+  const vw = (window.CC0AC_VALUES || {})['database.station.written'];
   pane('p-hourly', [fc.hourly?.updated, err.forecast, first?.start, showHours, moonEmoji, Units.key(), vw].join('|'),
        drawUnit('pane_hourly') ?? hourlyCard(fc, moonEmoji));
   pane('p-daily', [fc.daily?.updated, JSON.stringify(fc.local), err.forecast, moonEmoji, Units.key(), vw].join('|'),
@@ -1095,7 +1095,7 @@ function climateCard(cl) {
 
 function drawClimate() {
   const cl = window.ACURITE_CLIMATE;
-  pane('p-climate', [JSON.stringify(cl || null), Units.key(), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+  pane('p-climate', [JSON.stringify(cl || null), Units.key(), (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
        drawUnit('pane_climate') ?? climateCard(cl));
 }
 
@@ -1153,7 +1153,7 @@ function airCard(a) {
 
 function drawAir() {
   const a = window.ACURITE_AIR;
-  pane('p-air', [JSON.stringify(a || null), (window.CC0AC_VALUES || {})['station.written']].join('|'),
+  pane('p-air', [JSON.stringify(a || null), (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
        drawUnit('pane_air') ?? airCard(a));
 }
 
@@ -1209,7 +1209,7 @@ function drawUnit(root, extra) {
   if (!window.CC0AC || !map || !values || !(root in map.files || root in map.units)) return null;
   // The sun and the moon: render.js works them out from the station's place (sky.js).
   const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
-                            values: {...values, 'station.stale_minutes': STALE_MINUTES, 'page.hours': showHours, ...extra}});
+                            values: {...values, 'display.station.stale_minutes': STALE_MINUTES, 'display.page.hours': showHours, ...extra}});
   for (const e of out.errors) console.error('[display]', root, e);
   return out.html;
 }
@@ -1227,7 +1227,7 @@ function loadCurrent() {
 // The station was updated, or its display files edited, while this page stayed open (a
 // kiosk, a tab left up): load the new page. Once per layout, so a stale cache can't loop.
 function newLayout() {
-  const now = (window.CC0AC_VALUES || {})['station.layout'], had = (window.CC0AC_DISPLAY || {}).layout;
+  const now = (window.CC0AC_VALUES || {})['display.layout'], had = (window.CC0AC_DISPLAY || {}).layout;
   if (!now || !had || now === had) return false;
   try { if (sessionStorage.getItem('layout') === now) return false; sessionStorage.setItem('layout', now); } catch (e) {}
   rememberFullScreen();
@@ -1377,7 +1377,7 @@ function drawQuakes() {
   const line = drawUnit('quake_line') ?? quakeLine(q), box = document.getElementById('quake-line');
   fill(box, line);
   pane('p-quakes', [JSON.stringify(q || null), Math.floor(Date.now() / 60000), Units.key(),
-                    (window.CC0AC_VALUES || {})['station.written']].join('|'),
+                    (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
        drawUnit('pane_quakes') ?? quakeCard(q));
 }
 // Missing quakes.js is fine: [quakes] is off, and the line and the card stay empty.

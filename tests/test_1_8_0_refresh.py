@@ -94,8 +94,8 @@ class Refresh(unittest.TestCase):
           new MutationObserver(ms => ms.forEach(m => { added += m.addedNodes.length; removed += m.removedNodes.length; }))
             .observe(document.getElementById('grid'), { childList: true, subtree: true });
           const cur = window.ACURITE_CURRENT, v = window.CC0AC_VALUES;
-          cur.written = v['station.written'] = '2026-12-28T20:19:38Z';
-          v['atlas.temperature'] += 3.2; cur.sensors[0].fields.temp_f += 3.2;
+          cur.written = v['database.station.written'] = '2026-12-28T20:19:38Z';
+          v['database.atlas.temperature'] += 3.2; cur.sensors[0].fields.temp_f += 3.2;
           drawCurrent(); drawForecast();
           r.after = temp().textContent;
           r.sameNode = temp() === was; r.added = added; r.removed = removed;
@@ -125,10 +125,10 @@ class Refresh(unittest.TestCase):
     def test_a_page_left_open_loads_an_updated_station_once(self):
         r = self.page("""
           const had = sessionStorage.getItem('layout');
-          r.layoutsMatch = window.CC0AC_VALUES['station.layout'] === window.CC0AC_DISPLAY.layout;
+          r.layoutsMatch = window.CC0AC_VALUES['display.layout'] === window.CC0AC_DISPLAY.layout;
           r.reloaded = had;
-          if (!had) { window.CC0AC_VALUES['station.layout'] = 'updated1'; afterCurrent(); r.stayed = true; }
-          else { window.CC0AC_VALUES['station.layout'] = had; r.second = newLayout(); }""")
+          if (!had) { window.CC0AC_VALUES['display.layout'] = 'updated1'; afterCurrent(); r.stayed = true; }
+          else { window.CC0AC_VALUES['display.layout'] = had; r.second = newLayout(); }""")
         self.assertTrue(r["layoutsMatch"])
         self.assertEqual(r["reloaded"], "updated1")   # this report is from the page after the reload
         self.assertNotIn("stayed", r)
@@ -144,7 +144,7 @@ class Layout(unittest.TestCase):
         (own / "display").mkdir()
         (own / "display" / "room_card.html").write_text("<b>mine</b>\n")
         self.assertNotEqual(display.layout(own), shipped)
-        self.assertIn(b'"station.layout":"' + display.layout(own).encode(), display.values_js(own, own))
+        self.assertIn(b'"display.layout":"' + display.layout(own).encode(), display.values_js(own, own))
 
     def test_the_layout_follows_the_release(self):
         before = display.layout(None)

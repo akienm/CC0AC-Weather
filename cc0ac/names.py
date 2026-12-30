@@ -244,9 +244,10 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     # The rows of each kind of card, in the order [outdoor_rows] / [sensor_rows] give (config.card_rows).
     _flat("station.outdoor_rows", current.get("outdoor_rows") or [], out)
     _flat("station.sensor_rows", current.get("sensor_rows") or [], out)
-    # The Maps pane's pictures ([maps], config.map_list) and today's high and low on the outdoor card.
-    _flat("station.maps", current.get("maps") or [], out)
-    out["station.map_radar"] = current.get("map_radar") or None
+    # The Maps pane's pictures ([maps], config.map_list): data like any other, so under their own
+    # root (maps.0.url, maps.radar), the radar the owner chose. And the outdoor card's high/low.
+    _flat("maps", current.get("maps") or [], out)
+    out["maps.radar"] = current.get("map_radar") or None
     out["station.high_low"] = bool(current.get("high_low"))
     _flat("advisories", current.get("advisories") or [], out)
     _flat("warnings", current.get("warnings") or [], out)
@@ -272,13 +273,13 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
         out[f"{key}.updated"] = sensor.get("updated")
         out[f"{key}.channel"] = sensor.get("channel")
         out[f"{key}.icon"] = (cards.get(sid.lower()) or {}).get("icon")
-        out[f"source.{key}.sensor_id"] = sid
         for field, value in (sensor.get("fields") or {}).items():
             channel, kind = CHANNELS.get(field, (field, None))
             out[f"{key}.{channel}"] = value
-            out[f"database.{key}.{channel}"] = f"readings.{field}"
+            # Where the channel's history is kept, and what kind of value it is (its units).
+            out[f"{key}.{channel}.stored"] = f"readings.{field}"
             if kind:
-                out[f"database.{key}.{channel}.kind"] = kind
+                out[f"{key}.{channel}.kind"] = kind
 
     for name, items in lists.items():
         _flat(f"sensors.{name}", items, out)
@@ -315,13 +316,25 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     return {k: v for k, v in out.items() if v is not None}
 
 
+def database(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
+    """What a display may read (SPEC 3.4.5): gather's names, each under the database root
+    (database.atlas.temperature). The pages and the widget are given these and nothing else."""
+    return as_database(gather(write_path, keys))
+
+
+def as_database(values: dict[str, Any]) -> dict[str, Any]:
+    """Names to the database root: atlas.temperature to database.atlas.temperature. A name
+    already under database or display stays as it is."""
+    return {k if k.startswith(("database.", "display.")) else f"database.{k}": v for k, v in values.items()}
+
+
 def where(name: str, values: dict[str, Any]) -> tuple[str, str, str] | None:
     """Where a sensor channel's history lives: (table, column, sensor_id), or None."""
     parts = name.split(".")
     if len(parts) != 2:
         return None
     key, channel = parts
-    sid, stored = values.get(f"source.{key}.sensor_id"), values.get(f"database.{key}.{channel}")
+    sid, stored = values.get(f"{key}.sensor_id"), values.get(f"{key}.{channel}.stored")
     if not sid or not stored:
         return None
     table, column = stored.split(".", 1)

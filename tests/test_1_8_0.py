@@ -86,7 +86,7 @@ class Gather(unittest.TestCase):
 
     def test_where_a_channel_is_stored(self):
         self.assertEqual(names.where("atlas.temperature", self.v), ("readings", "temp_f", "1"))
-        self.assertEqual(self.v["database.atlas.temperature.kind"], "temperature")
+        self.assertEqual(self.v["atlas.temperature.kind"], "temperature")
         self.assertIsNone(names.where("atlas.nothing", self.v))
 
     def test_every_name_is_well_formed(self):
@@ -176,7 +176,7 @@ class ClimatePane(unittest.TestCase):
             values["station.units." + k] = v
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_climate",
-                              "surface": "dashboard", "values": values})
+                              "surface": "dashboard", "values": names.as_database(values)})
 
     def rows(self, html):
         return [re.sub(r"<[^>]+>", "", r).strip() for r in re.findall(r'<div class="row">(.*?)</div>', html)]
@@ -268,7 +268,7 @@ class AirPane(unittest.TestCase):
         station(folder, [ATLAS], air=air)
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_air",
-                              "surface": "dashboard", "values": names.gather(folder), "now": self.NOW})
+                              "surface": "dashboard", "values": names.database(folder), "now": self.NOW})
 
     def rows(self, html):
         return [re.sub(r"<[^>]+>", "", r).strip() for r in re.findall(r'<div class="row">(.*?)</div>', html, re.S)]
@@ -355,7 +355,7 @@ class QuakesPane(unittest.TestCase):
             values["station.units.distance"] = units
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": root,
-                              "surface": "dashboard", "values": values, "now": self.NOW})
+                              "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
 
     def doc(self, week, felt=(), **kw):
         d = {"source": "USGS", "miles": 100.0, "min_magnitude": 2.5, "felt_mmi": 2.5, "errors": {},
@@ -438,7 +438,7 @@ class TopOfThePage(unittest.TestCase):
         values.update(extra or {})
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": root,
-                             "surface": "dashboard", "values": values, "now": self.NOW})
+                             "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
         self.assertEqual(out["errors"], [])
         return out["html"]
 
@@ -450,7 +450,7 @@ class TopOfThePage(unittest.TestCase):
         self.assertRegex(one, r'<div class="item">Porch battery low <span class="when">since 1:10 PM</span></div></details>$')
         two = self.draw("top_system_advisories", {"advisories": [{"what": "Disk <sda>", "short": "Disk", "fix": "Replace it"},
                                                                   {"what": "Backup", "short": "Backup", "fix": ""}]},
-                        extra={"page.open": True})
+                        extra={"display.page.open": True})
         self.assertTrue(two.startswith('<details class="warning" open><summary>🛠️ System advisories (Disk, Backup)</summary>'), two)
         self.assertIn('<div class="item">Disk &lt;sda&gt;<div class="fix">👉 Replace it</div></div>', two)
 
@@ -465,7 +465,7 @@ class TopOfThePage(unittest.TestCase):
                                         'aria-label="Cancel this alert" data-id="x1">✕</button><span class="when" title="'), html)
         self.assertIn("<b>🔔 Lightning nearby</b><div class=\"text\">Strike &lt;3 mi&gt;</div>", html)
         self.assertIn('<div class="alert"><b>🔔 No id</b>', html)
-        html = self.draw("top_station_alerts", alerts=alerts, extra={"page.cancelled": ["x1", "x2"]})
+        html = self.draw("top_station_alerts", alerts=alerts, extra={"display.page.cancelled": ["x1", "x2"]})
         self.assertEqual(html.count('<div class="alert'), 1)
         self.assertNotIn("Lightning", html)
 
@@ -485,7 +485,7 @@ class TopOfThePage(unittest.TestCase):
              "ends": "2026-12-30T09:00:00-07:00", "headline": "c"},
             {"event": "Wind Advisory", "severity": "Moderate", "onset": "2026-12-30T10:00:00-07:00", "ends": "2026-12-30T18:00:00-07:00",
              "headline": "w2"}]}
-        html = self.draw("top_weather_alerts", forecast=fc, extra={"page.open": True})
+        html = self.draw("top_weather_alerts", forecast=fc, extra={"display.page.open": True})
         self.assertRegex(html, r'^<details class="alert group severe" open><summary>⚠️ Weather advisories '
                                r'\(Cold Weather, Wind ×2\) · until .+</summary><details class="alert severe">')
         self.assertLess(html.index(">c</div>"), html.index(">w1</div>"))
@@ -497,7 +497,7 @@ class TopOfThePage(unittest.TestCase):
         self.assertTrue(html.startswith('<details class="alert group"><summary>⚠️ Weather alerts (Flood Watch, Red Flag Warning) · from '), html)
 
     def test_the_updated_line(self):
-        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"station.stale_minutes": 10})
+        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"display.station.stale_minutes": 10})
         self.assertTrue(html.startswith('<span class="ts" data-age="2026-12-28T20:17:38Z" data-prefix="updated "\n    '
                                         'data-stale="10">updated 2 min ago</span> · '), html)
 
@@ -556,7 +556,7 @@ class RoomsPane(unittest.TestCase):
         values = names.gather(station(Path(tempfile.mkdtemp()), [ATLAS, HELD, GAUGE]))
         mp = display.load()
         cls.out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_rooms",
-                                 "surface": "dashboard", "values": values,
+                                 "surface": "dashboard", "values": names.as_database(values),
                                  "now": 1798489200000})   # 2026-12-28T20:20:00Z
 
     def test_no_errors_and_one_card_per_indoor_sensor(self):
@@ -625,7 +625,7 @@ class DisplayMap(unittest.TestCase):
         cfg.read_string(f"[device]\nwrite_path = {d}\n[station]\nname = Test\n")
         made = {f.name for f in publish.compose(cfg, d, d / "published", "dashboard")}
         self.assertTrue({"render.js", "display.js", "values.js"} <= made)
-        self.assertIn('"atlas.temperature":50.5', (d / "published" / "values.js").read_text())
+        self.assertIn('"database.atlas.temperature":50.5', (d / "published" / "values.js").read_text())
 
 
 class OutdoorPane(unittest.TestCase):
@@ -660,7 +660,7 @@ class OutdoorPane(unittest.TestCase):
         values.update({"sky.sun_up": True, "sky.moon.emoji": "🌖"})
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_outdoor",
-                              "surface": "dashboard", "values": values, "now": cls.NOW})
+                              "surface": "dashboard", "values": names.as_database(values), "now": cls.NOW})
 
     @classmethod
     def setUpClass(cls):
@@ -735,10 +735,10 @@ class HourlyPane(unittest.TestCase):
             fc["errors"]["forecast"] = error
         station(folder, [ATLAS], forecast=fc)
         values = names.gather(folder)
-        values.update({"sky.moon.emoji": "🌖", "page.hours": hours})
+        values.update({"sky.moon.emoji": "🌖", "display.page.hours": hours})
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_hourly",
-                              "surface": "dashboard", "values": values, "now": now or cls.NOW})
+                              "surface": "dashboard", "values": names.as_database(values), "now": now or cls.NOW})
 
     @classmethod
     def setUpClass(cls):
@@ -828,7 +828,7 @@ class DailyPane(unittest.TestCase):
             values["station.units.temperature"] = units
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
-                             "surface": "dashboard", "values": values, "now": cls.NOW})
+                             "surface": "dashboard", "values": names.as_database(values), "now": cls.NOW})
         return out, values
 
     def test_halves_paired_by_date_with_their_corrections(self):
@@ -873,7 +873,7 @@ class DailyPane(unittest.TestCase):
         values["station.units.wind"] = "kmh"
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
-                             "surface": "dashboard", "values": values, "now": self.NOW})
+                             "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
         self.assertIn("NE winds 8 to 16 km/h", out["html"])
 
     def test_rain_here_only_with_five_days_behind_it(self):
@@ -923,7 +923,7 @@ class SkyPane(unittest.TestCase):
         values.update(extra or {})
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_sky",
-                              "surface": "dashboard", "values": values, "now": now})
+                              "surface": "dashboard", "values": names.as_database(values), "now": now})
 
     @staticmethod
     def sky_values(now, lat, lon):
@@ -1090,7 +1090,7 @@ class StationClock(unittest.TestCase):
         self.zone("America/Denver")
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
-                             "surface": "dashboard", "values": values, "now": self.NOW})
+                             "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
         self.assertEqual(out["errors"], [])
         self.assertIn("12/29/2026, 7:17:38 AM", out["html"])
 
@@ -1121,5 +1121,5 @@ class StationClock(unittest.TestCase):
         (folder / "current.json").write_text(json.dumps(doc))
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
-                             "surface": "dashboard", "values": names.gather(folder), "now": self.NOW})
+                             "surface": "dashboard", "values": names.database(folder), "now": self.NOW})
         self.assertIn("12/28/2026, 13:17:38<", out["html"] + "<")

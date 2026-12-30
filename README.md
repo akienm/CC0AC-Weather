@@ -1936,6 +1936,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.5** · Dec 30, 2026
+- **The pages read only from the database.** Everything a page or the phone's widget
+  shows now comes through one door: the station hands them its values as `database.*`
+  names (`database.atlas.temperature`), and the renderer takes in nothing else, so a
+  display can never reach a source directly. This is the groundwork for the editor, whose
+  palette will be exactly those names. Nothing you see changes, and your own display files
+  keep working: a name written without a root, like `{{atlas.temperature}}`, means the
+  database's. The Maps pane's pictures are now `maps.*` names (`maps.0.url`, `maps.radar`)
+  rather than `station.maps.*`. SPEC.md 3.4.5 has the rule.
+- **Saving settings sets the restart going before it answers.** It made no difference to
+  a station, but the other order let the test suite end itself in the middle, now and then,
+  reporting success.
+
 **1.8.4** · Dec 30, 2026 · with the Android apps 3.4
 - **The phone's widget works from a published copy too, `widget.ini` included.** The
   station fills in the widget, sensor by sensor, from `display/widget.ini` (yours, in your

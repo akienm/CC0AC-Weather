@@ -46,7 +46,7 @@ class StatusPage(unittest.TestCase):
         time.tzset()
         names._ZONES.clear()
         cls.zone = {}
-        names._flat("station.zone", [{"from": f, "offset": o} for f, o in names.zone_offsets(NOW / 1000)], cls.zone)
+        names._flat("database.station.zone", [{"from": f, "offset": o} for f, o in names.zone_offsets(NOW / 1000)], cls.zone)
         if saved is None:
             os.environ.pop("TZ")
         else:
@@ -120,7 +120,7 @@ class StatusPage(unittest.TestCase):
     def test_a_24_hour_station(self):
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "status_written", "surface": "status",
-                             "values": {**self.zone, "station.units.clock": "24"}, "status": STATUS, "now": NOW})
+                             "values": {**self.zone, "database.station.units.clock": "24"}, "status": STATUS, "now": NOW})
         self.assertEqual(out["html"], "version 1.8.0/1 · as of 12/28/2026, 17:18:39 (MST)")
 
 

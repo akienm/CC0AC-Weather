@@ -440,9 +440,13 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._answer(500, f"Not saved: {e}")
                 return
             log.info("Settings saved from %s; restarting", self.client_address[0])
-            self._answer(200, "Saved; restarting.")
+            # The restart is set going before the answer, never after: it waits its second
+            # either way, and a caller that has its answer has the whole of what it asked
+            # for. Answered first, a test's stand-in for restart_soon could already be gone,
+            # and the real one ended the test run in the middle, with exit code 0.
             alerts.mark_restart()
             restart_soon()
+            self._answer(200, "Saved; restarting.")
 
         def _measured(self) -> None:
             """Something you measured, from the dashboard: {kind, value_in, time, note} adds it,

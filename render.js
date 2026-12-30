@@ -26,8 +26,14 @@
 // its kind's filelet, "kind:<kind>". A surface ("dashboard", "kiosk.bedroom") reads
 // display.<surface>.<name> before <name>: the most specific name wins (SPEC 3.4.2).
 //
+// The database is the only door (SPEC 3.4.5): the values given are database.* names (the
+// readings, the forecast, the station's own facts) and display.* names (how a surface
+// shows them, and the page's own state, display.page.*). A name a filelet writes without
+// a root is the database's: {{atlas.temperature}} is database.atlas.temperature. Anything
+// else given is left out, and said once in the errors: a display can't reach a source.
+//
 // qjs:     qjs --std render.js < {"files", "units", "values", "root", "surface", "now"}  →  {"html", "used", "errors"}
-//          and "status": /status.json, read as status.* names, for the status page
+//          and "status": /status.json, read as database.status.* names, for the status page
 //          now: the time to show ages against, in ms; the station's clock, the browser's
 // browser: CC0AC.render({...}) the same; CC0AC.format(value, format, values) for one value.
 
@@ -401,9 +407,9 @@
   // {radar} needs the station's radar ([maps] radar, else the forecast's nearest), {lat} and
   // {lon} its place, and a "us" one (the shipped ones) the Weather Service forecasting here.
   // Each picture's address carries the ten minutes it was drawn in, so the page fetches it
-  // again as the service redraws it. {{=station.maps.count|map_gallery}}
+  // again as the service redraws it. {{=maps.count|map_gallery}}
   HTML_FORMATS.map_gallery = function (count, arg, values, name, now) {
-    var radar = values["station.map_radar"] || values["forecast.radar"], lat = values["station.latitude"],
+    var radar = values["maps.radar"] || values["forecast.radar"], lat = values["station.latitude"],
       lon = values["station.longitude"], nws = !!values["forecast.radar"], shown = [];
     function fill(url) {
       if (!url) return url;
@@ -413,7 +419,7 @@
         .replace(/\{lon\}/g, isNum(lon) ? lon.toFixed(4) : "");
     }
     for (var i = 0; i < (count || 0); i++) {
-      var m = function (k) { return values["station.maps." + i + "." + k]; };
+      var m = function (k) { return values["maps." + i + "." + k]; };
       if (m("us") && !nws) continue;
       var url = fill(m("url")), link = m("link") ? fill(m("link")) : url;
       if (url && m("label")) shown.push({ label: m("label"), url: url, link: link || url });
@@ -484,7 +490,7 @@
     if (!items.length) return "";
     var title = items.length === 1 ? "System advisory: " + esc(items[0].short)
       : "System advisories (" + items.map(function (a) { return esc(a.short); }).join(", ") + ")";
-    return '<details class="warning"' + (values["page.open"] ? " open" : "") + "><summary>🛠️ " + title + "</summary>" +
+    return '<details class="warning"' + (values["display.page.open"] ? " open" : "") + "><summary>🛠️ " + title + "</summary>" +
       items.map(function (a) {
         return '<div class="item">' + esc(a.what) + (a.since ? ' <span class="when">since ' + esc(when(a.since, null, now)) + "</span>" : "") +
           (a.fix ? '<div class="fix">👉 ' + esc(a.fix) + "</div>" : "") + "</div>";
@@ -518,14 +524,14 @@
     var ends = items.map(function (a) { return ms(a.ends); }).filter(function (x) { return !isNaN(x); });
     var whole = span(starts.length ? new Date(Math.min.apply(null, starts)).toISOString() : null,
                      ends.length === items.length ? new Date(Math.max.apply(null, ends)).toISOString() : null, now);
-    return '<details class="alert group' + (items.some(severe) ? " severe" : "") + '"' + (values["page.open"] ? " open" : "") + ">" +
+    return '<details class="alert group' + (items.some(severe) ? " severe" : "") + '"' + (values["display.page.open"] ? " open" : "") + ">" +
       "<summary>⚠️ " + kind + " (" + names.map(function (x) { return esc(x.name) + (x.n > 1 ? " ×" + x.n : ""); }).join(", ") + ")" +
       (whole ? " · " + esc(whole) : "") + "</summary>" + items.map(one).join("") + "</details>";
   };
   // The station's own alerts aimed at the dashboard (alerts.json), less those this browser
   // cancelled (page.cancelled, a list of ids).
   HTML_FORMATS.station_alerts = function (v, arg, values, name, now) {
-    var gone = values["page.cancelled"] || [];
+    var gone = values["display.page.cancelled"] || [];
     return list(values, "alerts.alerts", ["id", "kind", "since", "title", "message"]).filter(function (a) {
       return gone.indexOf(a.id) < 0;
     }).map(function (a) {
@@ -550,7 +556,7 @@
 
   HTML_FORMATS.age = function (iso, prefix, values, name, now) {
     if (!has(iso)) return "";
-    var stale = isNum(values["station.stale_minutes"]) ? values["station.stale_minutes"] : 10;
+    var stale = isNum(values["display.station.stale_minutes"]) ? values["display.station.stale_minutes"] : 10;
     var mins = (now - new Date(iso).getTime()) / 60000;
     return '<span class="' + (mins > stale ? "stale" : "ts") + '" data-age="' + esc(iso) + '" data-prefix="' +
       esc(prefix || "") + '"\n    data-stale="' + stale + '">' + esc(prefix || "") + ago(mins) + "</span>";
@@ -811,10 +817,19 @@
   }
 
   function render(input) {
-    var files = input.files || {}, units = input.units || {}, values = input.values || {};
+    var files = input.files || {}, units = input.units || {}, values = {}, given = input.values || {}, outside = [];
+    // Inside, a database name is kept by its tail (database.atlas.temperature as
+    // atlas.temperature) and a display name whole; nothing else comes in at all.
+    Object.keys(given).forEach(function (k) {
+      if (k.indexOf("database.") === 0 && k.indexOf("database.display.") !== 0) values[k.slice(9)] = given[k];
+      else if (k.indexOf("display.") === 0) values[k] = given[k];
+      else outside.push(k);
+    });
     var surface = input.surface ? String(input.surface).split(".") : [];
     var now = isNum(input.now) ? input.now : Date.now();
     var used = {}, errors = [];
+    if (outside.length) errors.push("not from the database, so not shown: " + outside.slice(0, 5).join(", ") +
+                                    (outside.length > 5 ? " and " + (outside.length - 5) + " more" : ""));
     // The station's time zone, as the offsets it keeps (names.py): station.zone.N.from/.offset.
     var offsets = [];
     for (var z = 0; z < (values["station.zone.count"] || 0); z++)
@@ -835,8 +850,9 @@
     }
 
     function lookup(name) {
-      for (var n = surface.length; n > 0; n--) {
-        var here = "display." + surface.slice(0, n).join(".") + "." + name;
+      if (name.indexOf("database.") === 0) return values[name.slice(9)];
+      for (var n = surface.length; n >= 0; n--) {
+        var here = "display." + (n ? surface.slice(0, n).join(".") + "." : "") + name;
         if (Object.prototype.hasOwnProperty.call(values, here)) return values[here];
       }
       return values[name];
@@ -1182,7 +1198,7 @@
       o.avg_s = s.made ? s.made_s / s.made : null;
       return o;
     });
-    return flatten("status", doc);
+    return flatten("database.status", doc);
   }
   HTML_FORMATS.span_since = function (iso, arg, values, name, now) {
     return has(iso) ? esc(stretch((now - new Date(iso).getTime()) / 1000)) : MISSING;
