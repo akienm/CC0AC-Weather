@@ -65,26 +65,19 @@ To be clear there are two other excellent choices for this right now. We each do
 
 ## Pictures
 
-Real readings, with a made-up station name, room names and location.
+[![CC0AC Weather: the dashboard, charts, phone, setup, status, sun angles and the NOAA summary](reddit_announcement/hero.png)](reddit_announcement/hero.png)
 
-<table>
-<tr>
-<td width="50%"><a href="reddit_announcement/dashboard.png"><img src="reddit_announcement/dashboard.png" alt="The dashboard: outdoor readings, the hourly and 7-day forecast, sun and moon, and a card for every room"></a><br><b>The dashboard</b></td>
-<td width="50%"><a href="reddit_announcement/charts.png"><img src="reddit_announcement/charts.png" alt="The charts page over one week: outdoor temperature, wind, pressure, rain, UV and light, indoor temperature and humidity"></a><br><b>Charts</b>, one week</td>
-</tr>
-<tr>
-<td><a href="reddit_announcement/setup.png"><img src="reddit_announcement/setup.png" alt="The setup page: the hub found, the sensors named, the station's place, alerts, updates and backup"></a><br><b>Setup</b>: the whole of it</td>
-<td><a href="reddit_announcement/status.png"><img src="reddit_announcement/status.png" alt="The status page: every sensor's battery and reception, every receiver, and every service it sends to"></a><br><b>Status</b>: batteries, reception, where it sends</td>
-</tr>
-<tr>
-<td><a href="reddit_announcement/log.png"><img src="reddit_announcement/log.png" alt="The service log, one reading per line"></a><br><b>Logs</b>: the service log, from the status page</td>
-<td><a href="reddit_announcement/noaa.png"><img src="reddit_announcement/noaa.png" alt="A NOAA-style monthly climate summary"></a><br><b>NOAA climate summary</b>, one month</td>
-</tr>
-<tr>
-<td><a href="reddit_announcement/phone.png"><img src="reddit_announcement/phone.png" alt="The dashboard at phone width" width="60%"></a><br><b>On a phone</b></td>
-<td><a href="reddit_announcement/custom-theme.png"><img src="reddit_announcement/custom-theme.png" alt="The dashboard restyled by one theme.css file"></a><br><b>Your own look</b>: one <code>theme.css</code></td>
-</tr>
-</table>
+Real readings, with a made-up station name, room names and location, taken
+December 29, 2026 on 1.8.2. Each one full size:
+[dashboard](reddit_announcement/dashboard.png) ·
+[on a phone](reddit_announcement/phone.png) ·
+[charts, one week](reddit_announcement/charts.png) ·
+[setup](reddit_announcement/setup.png) ·
+[status](reddit_announcement/status.png) ·
+[NOAA climate summary](reddit_announcement/noaa.png).
+Older shots, from 1.5: [the service log](reddit_announcement/log.png) ·
+[your own look with one `theme.css`](reddit_announcement/custom-theme.png) ·
+[a Kindle as the weather screen](reddit_announcement/kindle.png).
 
 **Which stations and services it can work with:** [SUPPORTED.md](SUPPORTED.md)
 lists every station, sensor, console and service it knows how to talk to,

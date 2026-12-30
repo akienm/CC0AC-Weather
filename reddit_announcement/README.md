@@ -7,15 +7,16 @@ The revised announcement that followed it is in
 
 | File | Shows |
 |---|---|
-| `dashboard.png` | The dashboard on a desktop browser |
-| `charts.png` | The charts page, one week |
-| `phone.png` | The dashboard at phone width |
-| `setup.png` | The setup page, the whole of it |
-| `status.png` | The status page: batteries, reception, receivers, where it sends |
-| `log.png` | The service log, opened from the status page |
-| `noaa.png` | A NOAA-style monthly climate summary |
-| `custom-theme.png` | The dashboard restyled with a single `theme.css` |
-| `kindle.png` | A jailbroken Kindle as the weather screen (`examples/kindle/`) |
+| `hero.png` | **Post this first.** All the current shots in one picture, 2400 × 1500 (Dec 29, 1.8.2) |
+| `dashboard.png` | The dashboard on a desktop browser (Dec 29, 1.8.2) |
+| `phone.png` | The dashboard at phone width (Dec 29, 1.8.2) |
+| `charts.png` | The charts page, one week (Dec 29, 1.8.2) |
+| `setup.png` | The top of the setup page: hub, radio, naming the sensors (Dec 29, 1.8.2) |
+| `status.png` | The status page: batteries, reception, receivers, where it sends (Dec 29, 1.8.2) |
+| `noaa.png` | A NOAA-style monthly climate summary (Dec 29, 1.8.2) |
+| `log.png` | The service log, opened from the status page (Oct, 1.3) |
+| `custom-theme.png` | The dashboard restyled with a single `theme.css` (Oct, 1.3) |
+| `kindle.png` | A jailbroken Kindle as the weather screen (`examples/kindle/`) (Nov, 1.5) |
 | `revised-announcement.md` | The revised announcement, as posted to r/AcuRite |
 | `last-version-announcement.md` | Draft: the 1.3.20 "last version for a while" post, never posted; replaced by the next row |
 | `20261120_reddit_announcement.md` | Draft: the 1.5.2 post, written for newcomers, then what's new. Not yet posted |
@@ -30,6 +31,11 @@ next. Check each subreddit's rules on self-promotion first.
 3. **r/selfhosted**: for the "your data stays on your own machine" angle. Its
    rules ask that AI-built projects say so; the post does.
 4. **r/raspberry_pi**: lead with the Pi setup; use the project flair.
+
+**How to post the pictures.** Reddit has no clickable image maps, so the hero
+can't open the shot you click. Use a gallery post instead: `hero.png` first,
+then the six current shots in the order above. Reddit lets each gallery image
+carry its own caption and link, so each one is a tap away from the hero.
 
 Post screenshots, not a link to a live dashboard: a live link gives out the
 home's IP address, and the dashboard shows the station's location and the room
