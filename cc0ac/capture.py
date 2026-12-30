@@ -69,7 +69,10 @@ from cc0ac.config import (
     apply_timezone,
     button_list,
     card_rows,
+    high_low,
     layout,
+    map_list,
+    map_radar,
     database_path,
     load_config,
     page_title,
@@ -264,7 +267,9 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             "units": units.chosen(cfg),
             "outdoor_rows": card_rows(cfg, "outdoor_rows"),
             "sensor_rows": card_rows(cfg, "sensor_rows"),
-            "layout": layout(cfg),
+            "layout": layout(cfg), "high_low": high_low(cfg),
+            # The Maps pane (issue #14): its pictures, and the radar named in place of the nearest.
+            "maps": map_list(cfg), "map_radar": map_radar(cfg),
             "sensor_cards": sensor_config.cards(cfg), "sun_moon_icon": sensor_config.sun_moon_icon(cfg)}
     db_path = database_path(cfg)
     recorder = Recorder(strike_limit(cfg), reception_window_s(cfg), receiver_names(cfg))

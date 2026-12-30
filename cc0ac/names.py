@@ -244,6 +244,10 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     # The rows of each kind of card, in the order [outdoor_rows] / [sensor_rows] give (config.card_rows).
     _flat("station.outdoor_rows", current.get("outdoor_rows") or [], out)
     _flat("station.sensor_rows", current.get("sensor_rows") or [], out)
+    # The Maps pane's pictures ([maps], config.map_list) and today's high and low on the outdoor card.
+    _flat("station.maps", current.get("maps") or [], out)
+    out["station.map_radar"] = current.get("map_radar") or None
+    out["station.high_low"] = bool(current.get("high_low"))
     _flat("advisories", current.get("advisories") or [], out)
     _flat("warnings", current.get("warnings") or [], out)
 
@@ -298,6 +302,16 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
             _flat(doc, data, out)
             if doc == "forecast":
                 _flat("forecast.days", forecast_days(data), out)
+    # Each outdoor sensor's high and low so far today (climate.json), on its own names; none
+    # from a climate.json written yesterday (just after midnight, before it is written again).
+    by_id = {str(v): k[:-len(".sensor_id")] for k, v in out.items()
+             if k.endswith(".sensor_id") and k.count(".") == 1}
+    today = out.get("climate.today") == date.today().isoformat()
+    for i in range((out.get("climate.sensors.count") or 0) if today else 0):
+        key = by_id.get(str(out.get(f"climate.sensors.{i}.id")))
+        if key:
+            out[f"{key}.high_today"] = out.get(f"climate.sensors.{i}.high")
+            out[f"{key}.low_today"] = out.get(f"climate.sensors.{i}.low")
     return {k: v for k, v in out.items() if v is not None}
 
 

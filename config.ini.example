@@ -65,11 +65,14 @@ write_path = ~/AcuRite
 [layout]
 ; What the dashboard shows and in what order (the setup page sets it too). Listed
 ; shows, in that order; left out is hidden. Unset is everything, in this order:
-;   outdoor, hourly, daily, sky, rooms, climate, air, quakes
+;   outdoor, hourly, daily, sky, rooms, climate, air, quakes, maps
 ; dashboard = rooms, outdoor, hourly, daily, sky
 ; The Outdoor temperature chart's lines; unset is all of them:
 ;   temp, low, high, dew_point, feels_like, sensors (the ones marked outdoor = yes)
+;
 ; outdoor_chart = temp, low, high, feels_like, sensors
+; Today's high and low, small, beside the Outdoor card's temperature (▲ and ▼):
+; high_low = true
 
 [outdoor_rows]
 ; The order of the rows on the outdoor (Atlas, 5-in-1) card: number = row.
@@ -268,6 +271,19 @@ password =
 button1 =
 button2 =
 button3 =
+
+[maps]
+; The dashboard's Maps pane: pictures other services draw, one at a time with a tab
+; for each; tap one to open its page there. mapN = Label | picture URL, in number
+; order; add  | Link=<URL>  to open a page other than the picture itself. In either
+; URL, {lat} and {lon} are the station's place and {radar} its nearest Weather Service
+; radar (from the forecast). None set: in the US, the Weather Service's radar loop,
+; the GOES satellite picture, the 12 to 48 hour forecast maps and the day 1 to 3
+; national forecast charts; elsewhere nothing, until you set your own.
+; map1 = none hides the pane's pictures (so does leaving maps off [layout] dashboard).
+; radar = KPBZ uses that radar in place of the nearest one.
+;   map1 = Radar | https://radar.weather.gov/ridge/standard/{radar}_loop.gif | Link=https://radar.weather.gov/station/{radar}/standard
+;   map2 = Webcam | https://example.com/cam.jpg
 
 [station]
 ; The station's name, shown in the heading and browser tab of every page.

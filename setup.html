@@ -252,6 +252,10 @@
   <p style="margin-top:14px">The lines on the <b>Outdoor temperature</b> chart. A line left off can still be
      shown for a look: click its name under the chart.</p>
   <div class="row" id="outdoorlines"></div>
+  <p style="margin-top:14px"><label><input type="checkbox" id="highlow"> Today's high and low beside the
+     temperature on the Outdoor card</label> (▲ and ▼; Records &amp; normals shows them too).</p>
+  <p class="help">The <b>Maps</b> pane shows the Weather Service's radar, satellite and forecast maps where it
+     forecasts; set your own pictures in <code>[maps]</code> in display.ini (config.ini.example shows how).</p>
 </section>
 
 <section>
@@ -521,7 +525,8 @@ $("addbutton").onclick = () => {
 // [layout] (cc0ac/config.py LAYOUT, SPEC.md section 2): the panes in order, each shown or not,
 // and the Outdoor temperature chart's lines.
 const PANE_NAMES = {outdoor: "Outdoor", hourly: "Hourly forecast", daily: "Daily forecast", sky: "Sun & moon",
-                    rooms: "Your sensors", climate: "Records & normals", air: "Air quality", quakes: "Earthquakes"};
+                    rooms: "Your sensors", climate: "Records & normals", air: "Air quality", quakes: "Earthquakes",
+                    maps: "Maps"};
 const LINE_NAMES = {temp: "Temp", low: "Low", high: "High", dew_point: "Dew point", feels_like: "Feels like",
                     sensors: "Sensors marked Outdoor"};
 let panes = [], lines = [];
@@ -550,13 +555,14 @@ function readLayout(laid) {
     .map(name => ({name, show: shown.includes(name)}));
   const on = laid.outdoor_chart || Object.keys(LINE_NAMES);
   lines = Object.keys(LINE_NAMES).map(name => ({name, show: on.includes(name)}));
+  $("highlow").checked = !!laid.high_low;
   drawPanes();
 }
 function layoutAnswer() {
   const dashboard = panes.filter(p => p.show).map(p => p.name), outdoor_chart = lines.filter(l => l.show).map(l => l.name);
   if (!dashboard.length) throw new Error("Show at least one pane on the dashboard.");
   if (!outdoor_chart.length) throw new Error("Show at least one line on the Outdoor temperature chart.");
-  return {dashboard, outdoor_chart};
+  return {dashboard, outdoor_chart, high_low: $("highlow").checked};
 }
 
 async function load() {

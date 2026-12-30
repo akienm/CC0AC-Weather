@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict
 
 from cc0ac import private, sensor_config, wizard
-from cc0ac.layout import LAYOUT, layout  # noqa: F401  (the pages' settings read it from here)
+from cc0ac.layout import LAYOUT, high_low, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
 
@@ -212,6 +212,53 @@ def page_title(cfg: configparser.ConfigParser) -> str:
     return cfg.get("station", "name", fallback="").strip() or DEFAULT_TITLE
 
 
+# The dashboard's Maps pane (issue #14): pictures that other services draw, fetched by the
+# browser straight from them. With no [maps] of its own, a station the Weather Service covers
+# gets these, the ones Daniel Weeks' own page shows: NOAA's, public domain. {radar} is the
+# station's nearest Weather Service radar, from the forecast's point (forecast.radar);
+# "us" ones show only where the Weather Service forecasts.
+DEFAULT_MAPS = [
+    {"label": "Radar", "url": "https://radar.weather.gov/ridge/standard/{radar}_loop.gif",
+     "link": "https://radar.weather.gov/station/{radar}/standard", "us": True},
+    {"label": "Satellite", "url": "https://cdn.star.nesdis.noaa.gov/GOES19/ABI/CONUS/GEOCOLOR/1250x750.jpg",
+     "link": "https://www.star.nesdis.noaa.gov/GOES/conus.php?sat=G19", "us": True},
+    *({"label": f"{h} hours", "url": f"https://www.wpc.ncep.noaa.gov/basicwx/{code}fndfd.gif",
+       "link": "https://www.wpc.ncep.noaa.gov/basicwx/basicwx_ndfd.php", "us": True}
+      for h, code in ((12, 92), (24, 94), (36, 96), (48, 98))),
+    *({"label": f"Day {d}", "url": f"https://www.wpc.ncep.noaa.gov/NationalForecastChart/staticmaps/noaad{d}.png",
+       "link": "https://www.wpc.ncep.noaa.gov/national_forecast/natfcst.php", "us": True} for d in (1, 2, 3)),
+]
+
+
+def map_list(cfg: configparser.ConfigParser) -> list[dict]:
+    """[maps] mapN = Label | picture URL | Link=<page a tap opens>, in number order: the
+    dashboard's Maps pane, one picture at a time with a tab for each. {lat}, {lon} and
+    {radar} in either URL are filled in on the page. None set: DEFAULT_MAPS. `map1 = none`
+    and nothing else: no maps. A blank one, or one missing its label or picture, is left out."""
+    if not cfg.has_section("maps") or not any(k.startswith("map") and k[3:].isdigit() for k in cfg.options("maps")):
+        return [dict(m) for m in DEFAULT_MAPS]
+    numbered = []
+    for key, value in cfg.items("maps"):
+        if not (key.startswith("map") and key[3:].isdigit()):
+            continue
+        label, url, *rest = [part.strip() for part in value.split("|")] + [""]
+        if not (label and url) or label.lower() == "none":
+            continue
+        one = {"label": label, "url": url}
+        for part in rest:
+            name, eq, link = part.partition("=")
+            if eq and name.strip().lower() == "link" and link.strip():
+                one["link"] = link.strip()
+        numbered.append((int(key[3:]), one))
+    return [m for _, m in sorted(numbered, key=lambda n: n[0])]
+
+
+def map_radar(cfg: configparser.ConfigParser) -> str:
+    """[maps] radar = KXXX: the radar {radar} means, in place of the nearest one."""
+    radar = cfg.get("maps", "radar", fallback="").strip().upper()
+    return radar if re.fullmatch(r"[A-Z0-9]{4}", radar) else ""
+
+
 def button_list(cfg: configparser.ConfigParser) -> list[dict]:
     """[buttons] button1..buttonN = Label | URL, in number order, for the row at the dashboard's foot.
     A third part, Target=<window name>, names the browser window it opens in
@@ -360,7 +407,7 @@ ROOT_OF = {
     **dict.fromkeys(("calibration", "sanity", "alerts", "alert_rules", "reports", "publish", "backup",
                      "weather_underground", "mqtt", "webhook", "influxdb", "windy", "pwsweather",
                      "weathercloud", "cwop"), "process"),
-    **dict.fromkeys(("layout", "sensor_order", "outdoor_rows", "sensor_rows", "sun_moon", "buttons"), "display"),
+    **dict.fromkeys(("layout", "sensor_order", "outdoor_rows", "sensor_rows", "sun_moon", "buttons", "maps"), "display"),
 }
 
 FILE_HEADS = {
@@ -371,7 +418,7 @@ FILE_HEADS = {
     "process": "; process.ini: what works things out and sends them on: calibration, the\n"
                "; sanity checks, alerts, reports, uploads, publishing and backups.",
     "display": "; display.ini: what the pages show and in what order: the layout, rows, the\n"
-               "; Sun & moon icon and the buttons. (The pages' templates are in display/.)",
+               "; Sun & moon icon, the buttons and the maps. (The pages' templates are in display/.)",
 }
 
 MOVED_NOTE = ("; ── Not read since 1.8 ──────────────────────────────────────────────────────\n"

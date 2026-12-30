@@ -396,6 +396,43 @@
       '<text x="' + c + '" y="10" font-size="10" fill="var(--muted)" text-anchor="middle">N</text>\n    ' + dots +
       '<circle cx="' + c + '" cy="' + c + '" r="3" fill="var(--accent)"><title>The station</title></circle></svg>';
   };
+  // ── Maps (issue #14): pictures other services draw, fetched by the browser from them ──
+  // The whole card, one picture at a time and a tab for each, or nothing when none can show:
+  // {radar} needs the station's radar ([maps] radar, else the forecast's nearest), {lat} and
+  // {lon} its place, and a "us" one (the shipped ones) the Weather Service forecasting here.
+  // Each picture's address carries the ten minutes it was drawn in, so the page fetches it
+  // again as the service redraws it. {{=station.maps.count|map_gallery}}
+  HTML_FORMATS.map_gallery = function (count, arg, values, name, now) {
+    var radar = values["station.map_radar"] || values["forecast.radar"], lat = values["station.latitude"],
+      lon = values["station.longitude"], nws = !!values["forecast.radar"], shown = [];
+    function fill(url) {
+      if (!url) return url;
+      if (/\{radar\}/.test(url) && !radar) return null;
+      if (/\{(lat|lon)\}/.test(url) && !(isNum(lat) && isNum(lon))) return null;
+      return url.replace(/\{radar\}/g, radar || "").replace(/\{lat\}/g, isNum(lat) ? lat.toFixed(4) : "")
+        .replace(/\{lon\}/g, isNum(lon) ? lon.toFixed(4) : "");
+    }
+    for (var i = 0; i < (count || 0); i++) {
+      var m = function (k) { return values["station.maps." + i + "." + k]; };
+      if (m("us") && !nws) continue;
+      var url = fill(m("url")), link = m("link") ? fill(m("link")) : url;
+      if (url && m("label")) shown.push({ label: m("label"), url: url, link: link || url });
+    }
+    if (!shown.length) return "";
+    var bucket = Math.floor((now || Date.now()) / 600000);
+    var tabs = shown.map(function (m, i) {
+      return '<button type="button" data-map="' + i + '"' + (i ? "" : ' class="on"') + ">" + esc(m.label) + "</button>";
+    }).join("");
+    var pictures = shown.map(function (m, i) {
+      var host = (/^https?:\/\/([^\/:?#]+)/.exec(m.url) || [])[1] || "";
+      return '<figure data-map="' + i + '"' + (i ? " hidden" : "") + '><a href="' + esc(m.link) +
+        '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(m.url + (m.url.indexOf("?") < 0 ? "?" : "&") + "t=" + bucket) +
+        '" alt="' + esc(m.label) + '"></a><figcaption class="ts">' + esc(m.label) + (host ? " · " + esc(host) : "") +
+        " · tap to open it there</figcaption></figure>";
+    }).join("");
+    return '<div class="card outdoor maps">\n    <div class="name"><span>🗺️ Maps</span></div>\n    <div class="map-tabs">' + tabs +
+      "</div>\n    " + pictures + "\n  </div>";
+  };
   // The line at the top: the quake today most likely felt here, and how many more. {{=quakes.felt|quake_line}}
   HTML_FORMATS.quake_line = function (v, arg, values, name, now) {
     var n = values["quakes.felt.count"] || 0, top = -1;

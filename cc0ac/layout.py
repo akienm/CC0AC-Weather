@@ -13,9 +13,19 @@ log = logging.getLogger(__name__)
 # [layout] (SPEC.md section 2): what the dashboard shows, in what order, and the
 # Outdoor temperature chart's lines. The first, simplest form of the display map.
 LAYOUT = {
-    "dashboard": ("outdoor", "hourly", "daily", "sky", "rooms", "climate", "air", "quakes"),
+    "dashboard": ("outdoor", "hourly", "daily", "sky", "rooms", "climate", "air", "quakes", "maps"),
     "outdoor_chart": ("temp", "low", "high", "dew_point", "feels_like", "sensors"),
 }
+
+
+def high_low(cfg: configparser.ConfigParser) -> bool:
+    """[layout] high_low = true: today's high and low beside the outdoor card's temperature
+    (issue #14). Off unless asked for."""
+    try:
+        return cfg.getboolean("layout", "high_low", fallback=False)
+    except ValueError:
+        log.warning("[layout] high_low: true or false, not %r", cfg.get("layout", "high_low"))
+        return False
 
 
 def layout(cfg: configparser.ConfigParser) -> dict[str, list[str]]:

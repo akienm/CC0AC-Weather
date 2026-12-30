@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import place, sensor_config
-from cc0ac.layout import LAYOUT, layout
+from cc0ac.layout import LAYOUT, high_low, layout
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -468,11 +468,15 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
 
 def layout_values(text: str, laid: dict) -> str:
     """[layout] (SPEC.md section 2) from the setup page: {"dashboard": [...], "outdoor_chart": [...]},
-    each the names shown, in order. A list that is the usual one is removed, not written,
+    each the names shown, in order, and high_low, true or false. A list that is the usual one is removed, not written,
     so a station left as it came picks up any pane a later version adds."""
     if not isinstance(laid, dict):
         raise ValueError("layout should be an object")
     values: dict[str, str | None] = {}
+    if "high_low" in laid:
+        if not isinstance(laid["high_low"], bool):
+            raise ValueError("layout high_low should be true or false")
+        values["high_low"] = "true" if laid["high_low"] else None    # off is the usual: removed
     for key, names in LAYOUT.items():
         if key not in laid:
             continue
@@ -590,7 +594,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
         "sensor_outdoor": sorted(sensor_config.outdoor(cfg)),
-        "layout": layout(cfg),
+        "layout": {**layout(cfg), "high_low": high_low(cfg)},
         "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),

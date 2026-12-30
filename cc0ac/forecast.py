@@ -171,6 +171,8 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         def get_point() -> None:
             nonlocal point, stations
             point = _nws_get(f"{NWS_API}/points/{lat:.4f},{lon:.4f}", contact)["properties"]
+            # The nearest radar, for the Maps pane's {radar} (config.DEFAULT_MAPS).
+            out["radar"] = point.get("radarStation")
             stations = _nws_get(point["observationStations"], contact)["features"]
         changed = fetch("point", get_point)
         if point:

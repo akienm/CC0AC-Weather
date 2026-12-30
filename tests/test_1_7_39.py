@@ -31,7 +31,7 @@ def cfg_of(text):
     return cfg
 
 
-ALL_PANES = ["outdoor", "hourly", "daily", "sky", "rooms", "climate", "air", "quakes"]
+ALL_PANES = ["outdoor", "hourly", "daily", "sky", "rooms", "climate", "air", "quakes", "maps"]   # maps: 1.8.3
 ALL_LINES = ["temp", "low", "high", "dew_point", "feels_like", "sensors"]
 
 

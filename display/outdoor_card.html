@@ -3,6 +3,7 @@
     <div class="hero">
       <div><div class="name">{{.|card_name:outdoor}}</div><div class="icon">{{.icon|card_icon:sky}}</div></div>
       <div class="temp" style="color:{{=.temperature|temp_color}}">{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small></div>
+      {{if station.high_low and .high_today}}<div class="high-low" title="Today's high and low"><div>▲ {{.high_today|number:temperature:0}}°</div><div>▼ {{.low_today|number:temperature:0}}°</div></div>{{end}}
     </div>
     <div class="rows">{{@children}}</div>
     {{.|foot}}

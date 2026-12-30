@@ -102,6 +102,8 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 - Data: Climate summary for month or year
 - Data: Earthquakes near you (USGS), a record of what happened, never a warning
 - Data: Evapotranspiration
+- Data: Maps on the dashboard: radar loop, satellite and NOAA forecast maps (US); your own pictures anywhere
+- Data: Today's high and low beside the outdoor temperature (off unless you turn it on)
 - Data: Lightning (Still calibrating), with a strikes-by-distance chart and a distance past which strikes are ignored
 - Data: Daily, weekly and monthly reports by email, also on a web page
 - Pages: Charts
@@ -1933,6 +1935,19 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.3** · Dec 30, 2026
+- **A Maps pane on the dashboard** (issue #14). In the US it shows, a tab for each: the
+  Weather Service's radar loop from the radar nearest the station, the GOES satellite
+  picture, the 12 to 48 hour forecast maps and the day 1 to 3 national forecast charts,
+  all from NOAA, fetched by your browser straight from them. Tap one to open it at its
+  source. Outside the US it shows nothing until you set your own: `[maps]` in display.ini
+  takes `mapN = Label | picture URL`, with `{lat}`, `{lon}` and `{radar}` filled in (the
+  settings file's example shows how). It is on for a station that left its pane list as it
+  came; if you chose your own panes, tick **Maps** on the setup page.
+- **Today's high and low beside the outdoor temperature,** small, with ▲ and ▼ (issue #14).
+  Off unless you turn it on: the setup page's "What the dashboard shows", or
+  `high_low = true` under `[layout]`.
 
 **1.8.2** · Dec 28, 2026
 - **Windows: a start-up task from another account no longer stops the install.** A
