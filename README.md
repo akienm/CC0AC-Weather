@@ -1936,6 +1936,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.10** · Dec 30, 2026
+- **The editor, fourth step: the wiring.** `/editor` has a Wiring button: every source on the
+  left, the database's groups of names in the middle, every display on the right, with an
+  arrow wherever one feeds the next. Pick a box to follow it: a source lights everything it
+  ends up on, a display lights everything it comes from. Sources that are turned off are
+  dashed. A display's box leads back to the layout, to change it there.
+
 **1.8.9** · Dec 30, 2026
 - **The editor, third step: drag things into place.** In `/editor`, drag a name from the
   database column into a card (or onto the row it should go before) and it becomes a row

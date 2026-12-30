@@ -90,14 +90,42 @@
     font: 12px ui-monospace, Menlo, Consolas, monospace; }
   .out { margin: 4px 0 8px; }
   .out a { color: var(--accent); cursor: pointer; margin-right: 6px; }
+  /* The wiring (step 4): sources → database → displays, as boxes and arrows. */
+  [hidden] { display: none !important; }
+  .views { display: inline-flex; margin-left: 18px; gap: 2px; }
+  .views button { background: #000; color: var(--muted); border: 1px solid var(--border); padding: 2px 10px; font: inherit;
+                  font-size: 12px; cursor: pointer; letter-spacing: 0; }
+  .views button.on { color: var(--text); border-color: var(--accent); }
+  .wgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 1.2fr); gap: 10px; align-items: start; }
+  @media (max-width: 900px) { .wgrid { grid-template-columns: 1fr; } }
+  #wsvg { background: var(--surface); border: 1px solid var(--border); padding: 10px; overflow: auto;
+          max-height: calc(100vh - 80px); }
+  #wsvg svg { display: block; }
+  #wsvg .box rect { fill: #000; stroke: #555; }
+  #wsvg .box { cursor: pointer; }
+  #wsvg .box text { fill: var(--text); font-size: 12px; }
+  #wsvg .box text.k { fill: var(--muted); font-size: 10px; }
+  #wsvg .box.off rect { stroke-dasharray: 3 3; } #wsvg .box.off text { fill: var(--muted); }
+  #wsvg .box.self rect { stroke-dasharray: 1 3; }
+  #wsvg .colhead { fill: var(--accent); font-size: 12px; } #wsvg .surfhead { fill: var(--muted); font-size: 11px; }
+  #wsvg path { fill: none; stroke: #3a5a7a; stroke-width: 1.2; }
+  #wsvg path.off { stroke-dasharray: 4 4; stroke: #444; } #wsvg path.history { stroke-dasharray: 2 3; }
+  #wsvg.picking path { stroke: #222; } #wsvg.picking .box { opacity: .35; }
+  #wsvg.picking path.lit { stroke: #fd4; stroke-width: 1.8; } #wsvg.picking .box.lit { opacity: 1; }
+  #wsvg .box.picked rect { stroke: #fd4; stroke-width: 2; }
 </style>
 </head>
 <body>
-<h1>CC0AC WEATHER · EDITOR <a href="/">Dashboard</a><a href="/status">Status</a><a href="/setup">Setup</a></h1>
+<h1>CC0AC WEATHER · EDITOR <a href="/">Dashboard</a><a href="/status">Status</a><a href="/setup">Setup</a><span class="views"><button data-view="layout" class="on">Layout</button><button data-view="wiring">Wiring</button></span></h1>
 <div class="lede">Every display element shows database names and nothing else (SPEC 3.4.5). Pick a name to see who
   shows it, or an element to see what it reads and how it looks, and to change its settings: the preview follows as you
   type, and Save keeps them (the station restarts, about ten seconds). Drag a name from the database, or an element,
   into a card or onto a neighbour to put it there. <span id="pending"></span></div>
+<div class="lede" id="wlede" hidden>Where every name comes from and where it goes: each source writes into
+  the database, and each display reads the database, never a source (SPEC 3.4.5). Pick a box to follow its arrows both ways.
+  A dashed source is turned off (the setup page turns sources on and off).</div>
+<div id="wiring" hidden><div class="wgrid"><div id="wsvg"></div><div class="col"><h2>Picked</h2><div id="wpick">
+  <div class="note">Pick a source, a group of database names, or a display.</div></div></div></div></div>
 <div class="cols">
   <div class="col"><h2>Database</h2><input type="search" id="find" placeholder="Find a name or value"><div id="db"></div></div>
   <div class="col tree"><h2>Displays</h2><div id="tree"></div></div>
@@ -668,9 +696,140 @@ document.addEventListener('click', e => {
   history.replaceState(null, '', t.dataset.unit ? '#unit=' + t.dataset.unit : '#name=' + t.dataset.name);
 });
 
-// A pick can be linked to: editor#unit=outdoor_card, editor#name=database.atlas.temperature.
+
+// ── The wiring (step 4): sources → database → displays. The arrows come from the station's own
+// word on both sides: what each source says it writes, and what the renderer says each display
+// read (CC0AC.wiring). Two kinds of arrow and only two: a display never meets a source.
+let WIRING = null, WPICK = null;
+function displaysForWiring() {
+  const out = [];
+  for (const s of surfaces()) for (const r of s.roots) {
+    const reads = new Set(), seen = new Set();
+    const walk = u => { if (seen.has(u)) return; seen.add(u); (READS[u] || []).forEach(n => reads.add(n)); inside(u).forEach(walk); };
+    walk(r);
+    if (s.cells) (READS[s.unit] || []).forEach(n => reads.add(n));
+    const unit = VIEW[r] || {};
+    out.push({surface: s.surface, name: s.name, root: r, label: unit.title || unit.label || '', reads: [...reads],
+              history: s.drawn === false});
+  }
+  return out;
+}
+function measureWiring() {
+  WIRING = CC0AC.wiring({values: Object.assign({}, VALUES, STATUS_VALUES || {}), displays: displaysForWiring()});
+}
+const WBOX = {w: 210, h: 22, gap: 5, col: 330};
+function drawWiring() {
+  measureWiring();
+  const pos = {}, parts = [];
+  const box = (id, x, y, text, kind, cls) => {
+    pos[id] = {x, y};
+    const t = text.length > 26 ? text.slice(0, 25) + '…' : text;
+    parts.push(`<g class="box ${cls || ''}" data-wid="${esc(id)}" transform="translate(${x},${y})"><title>${esc(id)}</title>` +
+               `<rect width="${WBOX.w}" height="${WBOX.h}" rx="3"></rect><text x="7" y="15">${esc(t)}</text>` +
+               `<text class="k" x="${WBOX.w - 6}" y="15" text-anchor="end">${esc(kind)}</text></g>`);
+  };
+  let y = 22;
+  parts.push(`<text class="colhead" x="0" y="12">Sources</text>`);
+  for (const s of WIRING.sources) { box(s.id, 0, y, s.name, s.type, s.on ? '' : 'off'); y += WBOX.h + WBOX.gap; }
+  let h = y; y = 22;
+  parts.push(`<text class="colhead" x="${WBOX.col}" y="12">Database</text>`);
+  for (const g of WIRING.groups) { box(g.id, WBOX.col, y, g.name, g.count + (g.count === 1 ? ' name' : ' names'), g.itself ? 'self' : ''); y += WBOX.h + WBOX.gap; }
+  h = Math.max(h, y); y = 22;
+  parts.push(`<text class="colhead" x="${2 * WBOX.col}" y="12">Displays</text>`);
+  let last = '';
+  for (const d of WIRING.displays) {
+    if (d.name !== last) { y += 4; parts.push(`<text class="surfhead" x="${2 * WBOX.col}" y="${y + 9}">${esc(d.name)}</text>`); y += 14; last = d.name; }
+    box(d.id, 2 * WBOX.col, y, d.label ? d.root + ' · ' + d.label : d.root, '', ''); y += WBOX.h + WBOX.gap;
+  }
+  h = Math.max(h, y);
+  const paths = WIRING.edges.map((e, i) => {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) return '';
+    const x1 = a.x + WBOX.w, y1 = a.y + WBOX.h / 2, x2 = b.x, y2 = b.y + WBOX.h / 2, m = (x1 + x2) / 2;
+    const cls = e.on === false ? 'off' : e.history ? 'history' : '';
+    return `<path class="${cls}" data-e="${i}" d="M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}"></path>`;
+  }).join('');
+  document.getElementById('wsvg').innerHTML =
+    `<svg width="${2 * WBOX.col + WBOX.w + 2}" height="${h}" xmlns="http://www.w3.org/2000/svg">${paths}${parts.join('')}</svg>`;
+  if (WPICK) pickWire(WPICK);
+}
+// The boxes a pick reaches: a source, downstream; a display, upstream; a group, both ways.
+function reached(id) {
+  const lit = new Set([id]), edges = new Set();
+  const follow = (start, forward) => {
+    const todo = [start];
+    while (todo.length) {
+      const at = todo.pop();
+      WIRING.edges.forEach((e, i) => {
+        const [from, to] = forward ? [e.from, e.to] : [e.to, e.from];
+        if (from === at && !edges.has(i)) { edges.add(i); lit.add(to); todo.push(to); }
+      });
+    }
+  };
+  if (!id.startsWith('display.')) follow(id, true);
+  if (!id.startsWith('source.')) follow(id, false);
+  return {lit, edges};
+}
+function pickWire(id) {
+  WPICK = id;
+  const svg = document.getElementById('wsvg'), {lit, edges} = reached(id);
+  svg.classList.add('picking');
+  svg.querySelectorAll('.box').forEach(b => { b.classList.toggle('lit', lit.has(b.dataset.wid)); b.classList.toggle('picked', b.dataset.wid === id); });
+  svg.querySelectorAll('path').forEach(p => p.classList.toggle('lit', edges.has(+p.dataset.e)));
+  const into = WIRING.edges.filter(e => e.to === id), out = WIRING.edges.filter(e => e.from === id);
+  const link = (x, text) => `<a data-wid="${esc(x)}">${esc(text || x)}</a>`;
+  let html = '';
+  const src = WIRING.sources.find(s => s.id === id), grp = WIRING.groups.find(g => g.id === id), dsp = WIRING.displays.find(d => d.id === id);
+  if (src) {
+    html = `<h3>${esc(src.name)}</h3><div class="note">${esc(src.about)}</div>` +
+      `<div>${esc(src.type)}${src.host ? ' · from ' + esc(src.host) : ''} · ${src.on ? 'on' : 'turned off (<a href="/setup">setup</a>)'}</div>` +
+      `<h3>Writes</h3>` + (out.map(e => `<div>${link(e.to)}.${esc(e.what)}</div>`).join('') ||
+        `<div class="note">${src.writes.length ? 'Nothing it says it writes is in the database yet: ' + esc(src.writes.join(', ')) : 'It says it writes nothing.'}</div>`);
+  } else if (grp) {
+    html = `<h3>${esc(grp.id)}</h3><div class="note">${grp.count} names${grp.sensor ? ', a sensor' : ''}.</div>` +
+      `<h3>Written by</h3>` + (grp.itself ? `<div class="note">Each source writes its own description here.</div>` :
+        into.map(e => `<div>${link(e.from)} <span class="note">${esc(e.what)}</span></div>`).join('') ||
+        `<div class="err">No source says it writes these.</div>`) +
+      `<h3>Read by</h3>` + (out.map(e => `<div>${link(e.to)} <span class="note">${e.history ? 'its history' :
+        e.names.length + ' name' + (e.names.length === 1 ? '' : 's')}</span></div>`).join('') || `<div class="note">No display reads these.</div>`) +
+      `<p><button data-names="${esc(grp.id)}.">Show its names</button></p>`;
+  } else if (dsp) {
+    html = `<h3>${esc(dsp.root)}</h3><div class="note">${esc(dsp.label)} · on the ${esc(dsp.name)}</div>` +
+      `<h3>Reads</h3>` + (into.map(e => `<div>${link(e.from)}${e.history ? ' <span class="note">its history</span>' :
+        e.names.map(n => `<div class="note">&nbsp;&nbsp;${esc(n)}</div>`).join('')}</div>`).join('') ||
+        `<div class="note">No database names.</div>`) +
+      `<p><button data-layout="${esc(dsp.root)}">Change it in the layout</button></p>`;
+  }
+  document.getElementById('wpick').innerHTML = html;
+}
+function showView(view) {
+  const wiring = view === 'wiring';
+  document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  document.getElementById('wiring').hidden = !wiring;
+  document.getElementById('wlede').hidden = !wiring;
+  document.querySelector('.cols').hidden = wiring;
+  document.querySelector('.lede:not(#wlede)').hidden = wiring;
+  if (wiring) drawWiring();
+}
+document.addEventListener('click', e => {
+  const v = e.target.closest('.views button');
+  if (v) { showView(v.dataset.view); history.replaceState(null, '', v.dataset.view === 'wiring' ? '#view=wiring' : location.pathname); return; }
+  const w = e.target.closest('[data-wid]');
+  if (w) { pickWire(w.dataset.wid); history.replaceState(null, '', '#wire=' + w.dataset.wid); return; }
+  const n = e.target.closest('[data-names]');
+  if (n) { showView('layout'); const f = document.getElementById('find'); f.value = n.dataset.names; drawDatabase(); return; }
+  const l = e.target.closest('[data-layout]');
+  if (l) { showView('layout'); pickUnit(l.dataset.layout); history.replaceState(null, '', '#unit=' + l.dataset.layout); }
+});
+
+// A pick can be linked to: editor#unit=outdoor_card, editor#name=database.atlas.temperature,
+// editor#view=wiring, editor#wire=database.atlas.
 function pickFromHash() {
-  const m = /^#(unit|name)=(.+)$/.exec(decodeURIComponent(location.hash));
+  const h = decodeURIComponent(location.hash);
+  if (h === '#view=wiring') return showView('wiring');
+  const w = /^#wire=(.+)$/.exec(h);
+  if (w) { showView('wiring'); return pickWire(w[1]); }
+  const m = /^#(unit|name)=(.+)$/.exec(h);
   if (m) (m[1] === 'unit' ? pickUnit : pickName)(m[2]);
 }
 window.addEventListener('hashchange', pickFromHash);

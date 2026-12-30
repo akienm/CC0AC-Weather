@@ -511,7 +511,20 @@ only to the station's own network like setup, and never published.
      - **Not yet:** which panes the dashboard shows and in what order is the setup page's
        (`[display.page_dashboard] panes`), not a slot here; a new pane or card is made in
        a file, then filled here.
-  4. **Wiring:** the sources, the database and the displays as boxes and arrows.
+  4. **Wiring (1.8.10):** the sources, the database and the displays as boxes and arrows,
+     in the editor's Wiring view (`/editor#view=wiring`). The arrows are the station's own
+     word on both sides: what each source says it writes (`database.source.<name>.writes.*`,
+     where `<sensor>` is every sensor's group), and what the renderer says each display
+     read (`by_unit`, the same measure the layout view uses). There are two kinds of arrow
+     and only two, a source to a database group and a group to a display, so a display
+     never meets a source: SPEC 3.4.5 is the drawing's shape, not a rule checked after
+     (`CC0AC.wiring` in render.js, tested through qjs). A chart reads every sensor's
+     history. Picking a box follows its arrows: a source downstream, a display upstream, a
+     group both ways. A source turned off is dashed; a group no source says it writes is
+     said so out loud (`source`, the catalog, is each source describing itself).
+     - **Look only, for now.** Which sources are on is the setup page's; a display's
+       reads change in the layout view (the wiring's display boxes lead there). Wiring a
+       new source into the database is the next thing to design.
 
 ## 4. Step 3: the widget, built from the map
 

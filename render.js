@@ -1252,7 +1252,69 @@
     return has(iso) ? esc(stretch((now - new Date(iso).getTime()) / 1000)) : MISSING;
   };
 
-  var api = { render: render, format: format, escape: esc, flatten: flatten, statusValues: statusValues, KINDS: KINDS, FORMATS: FORMATS, HTML_FORMATS: HTML_FORMATS };
+
+  // ── The wiring (SPEC 3.10, editor step 4): sources → database → displays, and no other way.
+  // A source says what it writes (database.source.<name>.writes.*: "air.*", "<sensor>.*",
+  // "<sensor>.dew_point"); a display reads what the renderer said it read (by_unit). So the
+  // arrows are the station's own word on both sides, and there are two kinds and only two:
+  // a source to a database group, and a database group to a display. A display never meets a
+  // source (SPEC 3.4.5); that is the shape of this, not a rule checked after.
+  //   input:  { values: {database names}, displays: [{surface, name, root, label, reads: [names],
+  //             history: bool}] }   (history: drawn from the readings' history, every sensor's)
+  //   output: { sources: [...], groups: [...], displays: [...], edges: [{from, to, ...}] }
+  function wiring(input) {
+    var values = input.values || {};
+    var groupSet = {}, counts = {};
+    Object.keys(values).forEach(function (k) {
+      var m = /^database\.([^.]+)\./.exec(k);
+      if (m) { groupSet[m[1]] = true; counts[m[1]] = (counts[m[1]] || 0) + 1; }
+    });
+    var sensors = [];
+    for (var i = 0; i < (Number(values["database.sensors.all.count"]) || 0); i++) {
+      var sn = values["database.sensors.all." + i];
+      if (sn !== undefined && sn !== null) sensors.push(String(sn));
+    }
+    var srcNames = {};
+    Object.keys(values).forEach(function (k) { var m = /^database\.source\.([^.]+)\./.exec(k); if (m) srcNames[m[1]] = true; });
+    var edges = [], writers = {}, readers = {};
+    var sources = Object.keys(srcNames).sort().map(function (n) {
+      var g = function (f) { return values["database.source." + n + "." + f]; };
+      var writes = [];
+      for (var w = 0; w < (Number(g("writes.count")) || 0); w++) if (g("writes." + w) !== undefined) writes.push(String(g("writes." + w)));
+      var on = !(g("enabled") === false || g("enabled") === "false");
+      writes.forEach(function (pattern) {
+        var dot = pattern.indexOf("."), head = dot < 0 ? pattern : pattern.slice(0, dot), what = dot < 0 ? "*" : pattern.slice(dot + 1);
+        (head === "<sensor>" ? sensors : [head]).forEach(function (grp) {
+          if (!groupSet[grp]) return;   // nothing there yet: no arrow to a box that isn't
+          edges.push({ from: "source." + n, to: "database." + grp, what: what, on: on });
+          (writers[grp] = writers[grp] || []).push(n);
+        });
+      });
+      return { id: "source." + n, name: n, about: g("about") || "", type: g("type") || "", host: g("host") || "", on: on, writes: writes };
+    });
+    var displays = (input.displays || []).map(function (d) {
+      var id = "display." + d.surface + "." + d.root, by = {};
+      (d.reads || []).forEach(function (name) {
+        var m = /^database\.([^.]+)\./.exec(name);
+        if (m && groupSet[m[1]]) (by[m[1]] = by[m[1]] || []).push(name);
+      });
+      if (d.history) sensors.forEach(function (grp) { if (groupSet[grp] && !by[grp]) by[grp] = []; });
+      Object.keys(by).sort().forEach(function (grp) {
+        edges.push({ from: "database." + grp, to: id, names: by[grp].sort(), history: !!d.history && !by[grp].length });
+        (readers[grp] = readers[grp] || []).push(id);
+      });
+      return { id: id, surface: d.surface, name: d.name || d.surface, root: d.root, label: d.label || "", history: !!d.history };
+    });
+    var groups = Object.keys(groupSet).sort().map(function (grp) {
+      return { id: "database." + grp, name: grp, count: counts[grp], sensor: sensors.indexOf(grp) >= 0,
+               writers: writers[grp] || [], readers: readers[grp] || [],
+               // The catalog: each source writes its own description here, so it has no one writer.
+               itself: grp === "source" };
+    });
+    return { sources: sources, groups: groups, displays: displays, edges: edges };
+  }
+
+  var api = { render: render, wiring: wiring, format: format, escape: esc, flatten: flatten, statusValues: statusValues, KINDS: KINDS, FORMATS: FORMATS, HTML_FORMATS: HTML_FORMATS };
   root.CC0AC = api;
 
   // Run by qjs on the station: the input on stdin, the result on stdout.
@@ -1262,7 +1324,7 @@
       var job = JSON.parse(std.in.readAsString());
       // A status page: /status.json as it is, under status.* names (statusValues).
       if (job.status) job.values = Object.assign({}, job.values || {}, statusValues(job.status));
-      out = render(job);
+      out = job.wiring ? wiring(job.wiring) : render(job);
     }
     catch (e) { out = { html: "", used: [], errors: ["the renderer stopped: " + e] }; }
     std.out.puts(JSON.stringify(out) + "\n");
