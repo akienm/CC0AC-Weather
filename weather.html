@@ -957,6 +957,10 @@ function drawCurrent() {
        drawUnit('pane_outdoor') ?? sensors.filter(s => OUTDOOR.includes(s.type)).map(s => outdoorCard(s, data, sk)).join(''));
   pane('p-rooms', [data.written, Units.key(), (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
        drawUnit('pane_rooms') ?? sensors.filter(s => !OUTDOOR.includes(s.type)).map(s => sensorCard(s, data, sk)).join(''));
+  for (const n of madePanes(QUERY.get('panes') ? QUERY.get('panes').split(',').map(p => p.trim().toLowerCase())
+                                                : displayList('page_dashboard', 'panes')))
+    pane('p-' + n, [data.written, Units.key(), (window.CC0AC_VALUES || {})['database.station.written']].join('|'),
+         drawUnit('pane_' + n) ?? '');
   const w = document.getElementById('written');
   fill(w, drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`);
   document.getElementById('error').textContent = '';
@@ -1170,16 +1174,41 @@ if (QUERY.has('embed')) document.documentElement.classList.add('embed');
 let laidOut = null;
 // A display property that is a list of names (SPEC 3.4.5): the dashboard's panes. It comes
 // with the display map (display.js), never with the data.
+// The display's units; inside the editor, with what is typed there and not saved yet over them
+// (render.js draws with the same).
+function displayUnits() {
+  const units = (window.CC0AC_DISPLAY || {}).units || {};
+  try {
+    const p = window.parent !== window && window.parent.CC0AC_PREVIEW;
+    return p ? Object.assign({}, units, p) : units;
+  } catch (e) { return units; }
+}
+
 function displayList(unit, prop) {
-  const u = ((window.CC0AC_DISPLAY || {}).units || {})[unit];
+  const u = displayUnits()[unit];
   const v = u && u[prop];
   return v ? String(v).split(/[\s,]+/).filter(Boolean).map(n => n.toLowerCase()) : null;
 }
+
+// A pane the station made in the editor (pane_<name>, SPEC 3.10) has no place of its own in
+// this page: it gets one, and is drawn from its unit like the rest.
+function madePanes(names) {
+  const units = displayUnits(), grid = document.getElementById('grid');
+  return (names || []).filter(n => /^[a-z0-9_]+$/.test(n) && ('pane_' + n) in units).filter(n => {
+    if (document.getElementById('p-' + n)) return !BUILT_IN.includes(n);
+    const p = document.createElement('div');
+    p.className = 'pane'; p.id = 'p-' + n; p.style.display = 'none';
+    grid.appendChild(p);
+    return true;
+  });
+}
+const BUILT_IN = ['outdoor', 'hourly', 'daily', 'sky', 'rooms', 'climate', 'air', 'quakes', 'maps'];
 
 function applyLayout(names) {
   const want = QUERY.get('panes') ? QUERY.get('panes').split(',').map(p => p.trim().toLowerCase()) : names;
   if (!want || !want.length || laidOut === want.join(',')) return;
   laidOut = want.join(',');
+  madePanes(want);
   const grid = document.getElementById('grid');
   for (const p of grid.querySelectorAll(':scope > .pane')) p.style.display = 'none';
   for (const n of want) {
@@ -1214,7 +1243,7 @@ function scheduleCurrent(seconds) {
 // page's own drawing stands in.
 function drawUnit(root, extra) {
   const map = window.CC0AC_DISPLAY, values = window.CC0AC_VALUES;
-  if (!window.CC0AC || !map || !values || !(root in map.files || root in map.units)) return null;
+  if (!window.CC0AC || !map || !values || !(root in map.files || root in displayUnits())) return null;
   // The sun and the moon: render.js works them out from the station's place (sky.js).
   const out = CC0AC.render({files: map.files, units: map.units, root, surface: 'dashboard', now: Date.now(),
                             values: {...values, 'display.station.stale_minutes': STALE_MINUTES, 'display.page.hours': showHours, ...extra}});

@@ -532,10 +532,13 @@ const PANE_NAMES = {outdoor: "Outdoor", hourly: "Hourly forecast", daily: "Daily
 const LINE_NAMES = {temp: "Temp", low: "Low", high: "High", dew_point: "Dew point", feels_like: "Feels like",
                     sensors: "Sensors marked Outdoor"};
 let panes = [], lines = [];
+// Panes made in the editor (SPEC 3.10), by name: their titles come with the layout.
+let madePanes = {};
+const paneTitle = n => PANE_NAMES[n] || madePanes[n] || n;
 function drawPanes() {
   $("panes").innerHTML = panes.map((p, i) => `<tr>
-    <td style="width:12%"><input type="checkbox" data-pshow="${i}" ${p.show ? "checked" : ""} aria-label="Show ${esc(PANE_NAMES[p.name])}"></td>
-    <td>${esc(PANE_NAMES[p.name])}</td>
+    <td style="width:12%"><input type="checkbox" data-pshow="${i}" ${p.show ? "checked" : ""} aria-label="Show ${esc(paneTitle(p.name))}"></td>
+    <td>${esc(paneTitle(p.name))}${p.name in madePanes ? ' <small>(made in the editor)</small>' : ''}</td>
     <td class="move" style="white-space:nowrap"><button type="button" data-pup="${i}" ${i ? "" : "disabled"}>↑</button> <button type="button" data-pdown="${i}" ${i < panes.length - 1 ? "" : "disabled"}>↓</button></td>
   </tr>`).join("");
   $("outdoorlines").innerHTML = lines.map((l, i) =>
@@ -552,8 +555,10 @@ $("panes").addEventListener("click", e => {
 });
 function readLayout(laid) {
   laid = laid || {};
+  madePanes = laid.made || {};
   const shown = laid.dashboard || Object.keys(PANE_NAMES);
-  panes = [...shown.filter(n => n in PANE_NAMES), ...Object.keys(PANE_NAMES).filter(n => !shown.includes(n))]
+  const known = [...Object.keys(PANE_NAMES), ...Object.keys(madePanes)];
+  panes = [...shown.filter(n => known.includes(n)), ...known.filter(n => !shown.includes(n))]
     .map(name => ({name, show: shown.includes(name)}));
   const on = laid.outdoor_chart || Object.keys(LINE_NAMES);
   lines = Object.keys(LINE_NAMES).map(name => ({name, show: on.includes(name)}));

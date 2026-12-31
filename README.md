@@ -2031,6 +2031,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.22** · Dec 31, 2026
+- **The editor makes panes and cards, and orders the dashboard** ([SPEC 3.10](SPEC.md#310-the-editor-187-on)):
+  pick the dashboard in `/editor` and its panes are its slots: move them, take one off,
+  put one back, as with any card's rows. *New pane* makes a pane of your own on the
+  dashboard; in it, *New card* makes a card, and database names dragged into the card
+  become its rows. The dashboard draws your pane like its own, and the setup page's pane
+  list shows it by its title. A pane taken off is kept to put back; *Delete it* removes
+  one you made. Nothing changes on a station that doesn't use them.
+
 **1.8.21** · Dec 31, 2026
 - **One reading heard by two transports is one reading** ([SPEC 5.13](SPEC.md#513-one-reading-many-saddlebags)):
   "one reading heard by both is still one reading at one time, it can just have more than

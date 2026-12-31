@@ -245,7 +245,7 @@ function node(u, seen, parent) {
   const kids = seen.has(u) ? [] : inside(u);
   seen.add(u);
   const label = unit.title || unit.label || '';
-  const slot = parent && listOf((VIEW[parent] || {}).children).includes(u);
+  const slot = parent && childrenOf(parent).includes(u);
   return `<li><div class="node${madeHere(u) ? ' made' : ''}" data-unit="${esc(u)}"${slot ? ` data-parent="${esc(parent)}" draggable="true"` : ''}>` +
          `<span>${esc(u)}</span><span class="k">${esc(unit.kind || 'filelet')}</span>` +
          `<span class="t">${esc(label)}</span>${ERRORS[u] ? '<span class="err">●</span>' : ''}</div>` +
@@ -384,17 +384,24 @@ function refreshPreview(u) {
 // or put in by dragging, or from the list in the picked column. A database name put in a slot
 // becomes a new element, made like its neighbours there (SPEC 3.10): the slots around it say
 // what kind it is and how it reads its name.
-function childrenOf(u) { return listOf((VIEW[u] || {}).children); }
-function hasSlots(u) { return 'children' in (VIEW[u] || {}) || 'children' in came(u); }
+// The dashboard's slots are its panes: its `panes` setting names them short (air for pane_air).
+const PANES_OF = 'page_dashboard';
+const slotKey = u => u === PANES_OF ? 'panes' : 'children';
+function slotsIn(props, u) {
+  const l = listOf((props || {})[slotKey(u)]);
+  return u === PANES_OF ? l.map(p => 'pane_' + p) : l;
+}
+function childrenOf(u) { return slotsIn(VIEW[u], u); }
+function hasSlots(u) { return slotKey(u) in (VIEW[u] || {}) || slotKey(u) in came(u); }
 function madeHere(u) { return !(u in ED.came) && (u in EDITS || u in ED.own); }
 function parentsOf(u) { return Object.keys(VIEW).filter(p => childrenOf(p).includes(u)); }
 
 function setChildren(u, kids) {
-  const v = kids.join(' ');
+  const k = slotKey(u), v = (u === PANES_OF ? kids.map(c => c.replace(/^pane_/, '')) : kids).join(' ');
   EDITS[u] = EDITS[u] || {};
-  const saved = (UNITS[u] || {}).children;
-  if (saved !== undefined && listOf(saved).join(' ') === v) delete EDITS[u].children;
-  else EDITS[u].children = v;
+  const saved = (UNITS[u] || {})[k];
+  if (saved !== undefined && listOf(saved).join(' ') === v) delete EDITS[u][k];
+  else EDITS[u][k] = v;
   VIEW = previewUnits();
   VIEW[u] = effective(u);
 }
@@ -402,6 +409,10 @@ function setChildren(u, kids) {
 // Put u into container's slots before `before` (or at the end); out of `from` first, if moved.
 function place(u, container, before, from) {
   if (u === container || within(u, container)) { flash('An element can\'t go inside itself.'); return false; }
+  if ((container === PANES_OF) !== /^pane_[a-z0-9_]+$/.test(u) && (container === PANES_OF || u.startsWith('pane_'))) {
+    flash(container === PANES_OF ? 'The dashboard holds panes (pane_…); a card goes in a pane.' : 'A pane goes on the dashboard.');
+    return false;
+  }
   if (from) setChildren(from, childrenOf(from).filter(c => c !== u));
   const kids = childrenOf(container).filter(c => c !== u);
   const at = before ? kids.indexOf(before) : -1;
@@ -462,40 +473,68 @@ function elementFor(name, container) {
 // An element the station made that no slot shows any more is gone: one not saved yet just goes,
 // one saved has all of its own taken away (the save drops its section).
 function tidy() {
+  // Again until nothing more goes: a card that goes takes the rows only it showed with it.
+  for (let pass = 0; pass < 20 && tidyOnce(); pass++);
+}
+function tidyOnce() {
+  const before = JSON.stringify(EDITS);
   const all = Object.assign({}, UNITS), shownIn = new Set();
   for (const u of Object.keys(EDITS)) all[u] = effective(u);
-  for (const u of Object.keys(all)) listOf(all[u].children).forEach(c => shownIn.add(c));
+  for (const u of Object.keys(all)) slotsIn(all[u], u).forEach(c => shownIn.add(c));
   for (const u of new Set([...Object.keys(EDITS), ...Object.keys(ED.own)])) {
-    if (u in ED.came || shownIn.has(u) || !all[u] || !all[u].kind) continue;
+    // A pane left off the dashboard is kept, to be put back: only Delete takes it away.
+    if (u in ED.came || shownIn.has(u) || !all[u] || !all[u].kind || u.startsWith('pane_')) continue;
     if (u in ED.own) { EDITS[u] = {}; Object.keys(ED.own[u]).forEach(k => { EDITS[u][k] = null; }); }
     else delete EDITS[u];
   }
+  return JSON.stringify(EDITS) !== before;
 }
 
 // Shipped elements that sat in a slot and sit in none now: dragged back in from here.
 function notShown() {
   const slotted = new Set(), shownNow = new Set();
-  for (const u of Object.keys(ED.came)) listOf(ED.came[u].children).forEach(c => slotted.add(c));
+  for (const u of Object.keys(ED.came)) slotsIn(ED.came[u], u).forEach(c => slotted.add(c));
   Object.keys(VIEW).forEach(u => childrenOf(u).forEach(c => shownNow.add(c)));
+  Object.keys(VIEW).filter(u => u.startsWith('pane_') && !(u in ED.came) && VIEW[u].kind).forEach(u => slotted.add(u));
   return [...slotted].filter(u => u in VIEW && !shownNow.has(u)).sort();
+}
+
+// What a new element can be made here: a pane on the dashboard; a card in a pane made here
+// (a group, drawn by its kind: its slots are where its cards go).
+function makes(u) {
+  if (u === PANES_OF) return {what: 'pane', stem: 'pane_', kind: 'group'};
+  const unit = VIEW[u] || {};
+  if (unit.kind === 'group' && !(u in FILES) && hasSlots(u)) return {what: 'card', stem: 'card_', kind: 'card'};
+  return null;
+}
+function makeNew(container, title) {
+  const m = makes(container);
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || m.what;
+  let u = m.stem + slug, i = 2;
+  while (u in VIEW || u in ED.came || u in FILES || u in EDITS) u = m.stem + slug + '_' + i++;
+  EDITS[u] = {kind: m.kind, title, children: ''};
+  VIEW = previewUnits();
+  VIEW[u] = effective(u);
+  return place(u, container, null) ? u : null;
 }
 
 function slotsHtml(u) {
   if (!hasSlots(u)) return '';
-  const kids = childrenOf(u);
+  const kids = childrenOf(u), m = makes(u);
   return `<h3>Slots (${kids.length})</h3><ul class="slots">${kids.map((c, i) =>
     `<li><a data-unit="${esc(c)}">${esc(c)}</a><span class="note">${esc((VIEW[c] || {}).label || (VIEW[c] || {}).title || '')}</span>` +
     `<button data-up="${i}" title="Earlier"${i ? '' : ' disabled'}>↑</button>` +
     `<button data-down="${i}" title="Later"${i < kids.length - 1 ? '' : ' disabled'}>↓</button>` +
     `<button data-out="${esc(c)}" title="Take it out">×</button></li>`).join('')}</ul>` +
     `<div class="add2"><input id="put-name" list="put-names" placeholder="a database name, or an element, to put at the end">` +
-    `<button id="put">Put in</button></div><datalist id="put-names">${Object.keys(VALUES).filter(k => k.startsWith('database.'))
-      .concat(notShown()).map(k => `<option value="${esc(k)}">`).join('')}</datalist>`;
+    `<button id="put">Put in</button></div><datalist id="put-names">${(u === PANES_OF ? [] : Object.keys(VALUES)
+      .filter(k => k.startsWith('database.'))).concat(notShown()).map(k => `<option value="${esc(k)}">`).join('')}</datalist>` +
+    (m ? `<div class="add2"><input id="new-title" placeholder="its title"><button id="new" data-makes="${m.what}">New ${m.what}</button></div>` : '');
 }
 
 function shownInHtml(u) {
   const ps = parentsOf(u);
-  if (!ps.length) return '';
+  if (!ps.length) return madeHere(u) ? '<div class="out note">Shown nowhere. <button id="delete">Delete it</button></div>' : '';
   return `<div class="out note">In the slots of ${ps.map(p => `<a data-unit="${esc(p)}">${esc(p)}</a>`).join(', ')}` +
     ` <button id="take-out">Take it out</button></div>`;
 }
@@ -507,6 +546,7 @@ function changedSlots(u) { syncPreview(); pickUnit(PICKED || u); refreshPreview(
 function putIn(what, container, before) {
   if (what.startsWith('database.')) {
     if (!(what in VALUES)) { flash(`The database has no ${what}.`); return false; }
+    if (container === PANES_OF) { flash('The dashboard holds panes: put a name in a card.'); return false; }
     what = elementFor(what, container);
   } else if (!(what in VIEW) && !(what in FILES)) { flash(`No element named ${what}.`); return false; }
   return place(what, container, before);
@@ -563,6 +603,15 @@ document.addEventListener('click', e => {
   } else if (t.id === 'put') {
     const what = document.getElementById('put-name').value.trim();
     if (what && putIn(what, u, null)) changedSlots(u);
+  } else if (t.id === 'new') {
+    const title = document.getElementById('new-title').value.trim().replace(/[\r\n]+/g, ' ');
+    if (!title) { flash(`A new ${t.dataset.makes} needs a title.`); return; }
+    const made = makeNew(u, title);
+    if (made) { syncPreview(); pickUnit(made); refreshPreview(made); }
+  } else if (t.id === 'delete') {
+    // All of its own goes (the save drops its section); what sat in its slots goes with it (tidy).
+    if (u in ED.own) { EDITS[u] = {}; Object.keys(ED.own[u]).forEach(k => { EDITS[u][k] = null; }); } else delete EDITS[u];
+    syncPreview(); PICKED = null; drawTree(); show('Element', '<div class="note">Deleted; Save to keep that.</div>');
   } else if (t.id === 'take-out') {
     parentsOf(u).forEach(p => setChildren(p, childrenOf(p).filter(c => c !== u)));
     changedSlots(u);

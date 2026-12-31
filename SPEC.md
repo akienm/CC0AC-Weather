@@ -543,9 +543,24 @@ only to the station's own network like setup, and never published.
        names an element or filelet that exists after the save; nothing ends up inside
        itself; an element can't go while a slot still shows it; a shipped element's kind
        is what it came as.
-     - **Not yet:** which panes the dashboard shows and in what order is the setup page's
-       (`[display.page_dashboard] panes`), not a slot here; a new pane or card is made in
-       a file, then filled here.
+     - **The dashboard's slots are its panes (1.8.22):** its `panes` setting, short names
+       (`air` for `pane_air`), moved, taken off and put back here like any element's
+       slots, and saved into `[display.page_dashboard] panes`, the same setting the setup
+       page's list writes. Only panes go there, and a database name never does: it goes in
+       a card.
+     - **New panes and cards (1.8.22):** picking the dashboard offers *New pane*: a title
+       makes `pane_<name>`, a group, put on the dashboard. Picking a pane made here offers
+       *New card*: `card_<name>`, a card with that title, put in the pane, then filled by
+       dragging database names into it. A group and a card with no filelet of their own
+       are drawn by their kind's (`kind.group.html`, its slots; `kind.card.html`, a card
+       with its title and its rows); every shipped group and card has its own, so the
+       kinds change nothing that came. The dashboard page makes room for a pane it has no
+       place for and draws it from its unit; the setup page lists it by its title.
+     - **A pane made here is kept when it is taken off the dashboard**, in "Not shown
+       anywhere", to be put back. *Delete it* (offered on anything made here that nothing
+       shows) takes its section away, and what only it showed goes with it.
+     - **The save holds the dashboard too:** it lists only panes that exist after the
+       save, and a pane can't go while it still lists it.
   4. **Wiring (1.8.10):** the sources, the database and the displays as boxes and arrows,
      in the editor's Wiring view (`/editor#view=wiring`). The arrows are the station's own
      word on both sides: what each source says it writes (`database.source.<name>.writes.*`,

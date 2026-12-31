@@ -458,7 +458,7 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
         text = set_values(text, "buttons", button_values(text, buttons))
     laid = answers.get("layout")
     if laid is not None:
-        text = layout_values(text, laid)
+        text = layout_values(text, laid, made=made_panes(_display_units(text)))
     alerts = answers.get("alerts")
     if alerts is not None:
         kept: dict[str, str | None] = {k: _typed(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
@@ -521,9 +521,18 @@ def elements_values(text: str, asked: Mapping[str, Mapping[str, str | None]],
             for child in props["children"].split():
                 if not after.get(child) and child not in files:
                     raise ValueError(f"{unit} lists {child}, which isn't a display element")
+    # The dashboard's slots are its panes, named short: air for pane_air.
+    def slots(unit: str, props: Mapping[str, str]) -> list[str]:
+        if unit == "page_dashboard":
+            return ["pane_" + p for p in props.get("panes", "").split()]
+        return props.get("children", "").split()
+    if isinstance(asked.get("page_dashboard", {}).get("panes"), str):
+        for pane in slots("page_dashboard", asked["page_dashboard"]):
+            if not after.get(pane) and pane not in files:
+                raise ValueError(f"the dashboard lists {pane[5:]}, which isn't a pane")
     gone = {u for u in asked if not after.get(u)}
     for unit, now in after.items():
-        for child in now.get("children", "").split():
+        for child in slots(unit, now):
             if child in gone and child not in files:
                 raise ValueError(f"{child} can't go while {unit} still shows it")
 
@@ -599,7 +608,25 @@ def _layout_keys(text: str) -> set[str]:
     return set(cp["layout"]) if cp.has_section("layout") else set()
 
 
-def layout_values(text: str, laid: dict) -> str:
+def made_panes(units: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
+    """The panes made in the editor (SPEC 3.10): a group named pane_<name> the shipped
+    dashboard doesn't have. {name: title}. The dashboard lists them by name like its own."""
+    return {u[5:]: (p.get("title") or u[5:]) for u, p in units.items()
+            if u.startswith("pane_") and u[5:] not in LAYOUT["dashboard"] and p.get("kind") == "group"
+            and re.fullmatch(r"[a-z0-9_]+", u[5:])}
+
+
+def _display_units(text: str) -> dict:
+    from . import display
+    cfg = configparser.ConfigParser(interpolation=None)
+    try:
+        cfg.read_string(text)
+    except configparser.Error:
+        return {}
+    return display.load(cfg=cfg)["units"]
+
+
+def layout_values(text: str, laid: dict, made: Collection[str] = ()) -> str:
     """The setup page's layout: {"dashboard": [...], "outdoor_chart": [...]}, each the names shown,
     in order, and high_low, true or false. A list that is the usual one is removed, not written,
     so a station left as it came picks up any pane a later version adds."""
@@ -617,7 +644,7 @@ def layout_values(text: str, laid: dict) -> str:
         if not isinstance(picked, list) or not all(isinstance(n, str) for n in picked):
             raise ValueError(f"layout {key} should be a list of names")
         picked = [n.strip().lower() for n in picked]
-        unknown = [n for n in picked if n not in names]
+        unknown = [n for n in picked if n not in names and not (key == "dashboard" and n in made)]
         if unknown:
             raise ValueError(f"layout {key}: no such name {unknown[0]!r} (one of {', '.join(names)})")
         if not picked:
@@ -639,10 +666,12 @@ def laid_out(cfg: configparser.ConfigParser) -> dict:
     """The layout as the setup page shows it: what the display map says, the station's settings in."""
     from . import display
     units = display.load(cfg=cfg)["units"]
-    out: dict = {}
+    made = made_panes(units)
+    out: dict = {"made": made}
     for key, names in LAYOUT.items():
         section, prop = LAYOUT_HOMES[key]
-        listed = [n for n in units.get(section[len("display."):], {}).get(prop, "").split() if n in names]
+        listed = [n for n in units.get(section[len("display."):], {}).get(prop, "").split()
+                  if n in names or (key == "dashboard" and n in made)]
         out[key] = listed or list(names)
     section, prop = LAYOUT_HOMES["high_low"]
     out["high_low"] = units.get(section[len("display."):], {}).get(prop, "").strip().lower() in ("true", "yes", "on", "1")
