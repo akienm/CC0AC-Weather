@@ -214,7 +214,7 @@ links them: `atlas.temperature` is one thing, seen from each side.
 
 - **A source and a transport are not the same** (Akien, Dec 31: *"A transport carries the
   sources into the system."* and *"the code that does a URL lookup is a transport. But the
-  data resulting from the URL lookup is a source."*). The Weather Service's fetch is
+  data resulting from the URL lookup is a source."* and *"A sensor is a source."*). The Weather Service's fetch is
   `transport.weather-service`; the forecast it brings back is `source.forecast`. The radio
   is `transport.rtl_433`; atlas, which it hears, is `source.atlas`.
 - **Under `display`, `source` and `transport`, the next segment is always a declared
