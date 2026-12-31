@@ -226,7 +226,7 @@ links them: `atlas.temperature` is one thing, seen from each side.
 - "For now" (Akien, Dec 28): five roots until building shows a sixth is needed. Building
   showed it (Dec 31): `transport` is the sixth. Today's names still put transports under
   `source` (`[source.hub]`, `source.weather-service.last.ok`); they move to `transport`
-  in the one round of renames (3.4.1, 3.4.6), not before.
+  as this work goes (3.4.1, 3.4.6).
 
 #### 3.4.1 A name is for ever
 
@@ -237,9 +237,11 @@ history, its settings and every filelet that mentions it are keyed by.
 Dec 31: *"We're still in the development phase for this piece of work. When this piece of
 work is complete we can do one round of names updates. But those will be the only names
 updates ever I think. And their job is to make anything that wound up goofy, to be less
-goofy."*). Until then names are not changed one at a time: a goofy one goes on the list
-in 3.4.6, and the round fixes them all at once. After it, the rule above holds with no
-exception. A thing may also
+goofy."*). And until then, names change freely as the definitions are refined (Akien,
+Dec 31: *"I didn't mean we can only have one round of renaming at the end, in this
+development process as we refine these definitions, we can keep updating"*). The round at
+the end is the last: it fixes whatever is still goofy (the list in 3.4.6 keeps what
+hasn't been fixed yet), and after it the rule above holds with no exception. A thing may also
 have a **`display_name`**, which surfaces show in place of the name; that one can
 change any time. A thing with no `display_name` shows its name.
 
@@ -340,8 +342,9 @@ They are kept on the units, and set in display.ini:
 
 #### 3.4.6 The one round of renames: the list
 
-What has wound up goofy, kept here until this piece of work is done and fixed in the one
-round (3.4.1). Each line: today's name, what it should say, why.
+What has wound up goofy and isn't fixed yet. Names change as the work goes; whatever is
+still here when this piece of work is done is fixed in the last round (3.4.1). Each line:
+today's name, what it should say, why.
 
 - `source.<transport>` (`[source.hub]`, `[source.radio]`, `source.weather-service.*`,
   `sources.json`) → `transport.<transport>`: they name pipes, and a source is what emits
@@ -798,8 +801,8 @@ the display page editor."*).
 ### 5.9 Open
 
 - ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `transport` is a
-  sixth root for what carries it (3.4.0). Today's `source.<transport>` names move in the
-  one round of renames (3.4.6).
+  sixth root for what carries it (3.4.0). Today's `source.<transport>` names move as
+  this work goes (3.4.6).
 - **The same reading from two pipes.** The hub and the radio each catch some of
   atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
   short window are one reading, carrying every saddlebag. Still to decide: the window,
@@ -838,7 +841,8 @@ exactly as it did:
    being threads of their own: each lookup is a transport, and what it brings back is a
    sensor's reading carrying that lookup's saddlebag, handed to its subscribers like any
    other. What the pages read stays where it is.
-8. **The one round of renames** (3.4.1, 3.4.6), when the steps above are done.
+8. **The last round of renames** (3.4.1, 3.4.6): whatever is still goofy when the steps
+   above are done. Renames before then go with the step they belong to.
 
 *Built 1.8.13* (step 2, `cc0ac/subscriber.py`): `outputs/` is `subscribers/`, each plugin loaded
 by a name that must be a shipped module. Each publishes `SETTINGS` (a secret marked) and may
