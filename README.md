@@ -1936,6 +1936,13 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.11** · Dec 30, 2026
+- **Saddlebags** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the first step of
+  sensors, transports and subscribers. A sensor emits and a transport (the hub, the radio, a
+  console, a web service) carries; each reading now carries a saddlebag from every transport
+  that carried it, with what that transport alone knows: the hub's post as it came, the radio's
+  frequency and signal. The cards' reception is counted from them. Nothing on the pages changes.
+
 **1.8.10** · Dec 30, 2026
 - **The editor, fourth step: the wiring.** `/editor` has a Wiring button: every source on the
   left, the database's groups of names in the middle, every display on the right, with an

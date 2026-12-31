@@ -45,7 +45,7 @@ from typing import Any
 
 from cc0ac import sensor_config
 from cc0ac.config import dongles
-from cc0ac.sources import FIELDS, Emit, Reading, derive
+from cc0ac.sources import FIELDS, Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -226,6 +226,11 @@ class RawLog:
             log.warning("rtl_433 raw log %s: %s", self.folder, exc)
 
 
+# The radio's saddlebag (SPEC 5.2): how this message was heard, and the message as
+# rtl_433 wrote it. A value rtl_433 didn't give (no -M level) is None.
+SADDLEBAG = ("model", "frequency_mhz", "rssi_db", "snr_db", "noise_db", "line")
+
+
 def readings(lines: Iterable[str], receiver: str, rain: RainCounter, sensors: Collection[str] | None = None, raw_log: RawLog | None = None) -> Iterator[Reading]:
     """Readings from rtl_433's JSON lines. sensors: if not empty, only these IDs
     are kept (neighbours' sensors are heard too). A sensor repeats each message
@@ -253,11 +258,15 @@ def readings(lines: Iterable[str], receiver: str, rain: RainCounter, sensors: Co
         recent[sensor_id] = (same, now)
         if counter is not None:
             fields.update(rain.update(sensor_id, counter, now))
-        yield Reading(source=NAME, sensor_id=sensor_id, type=kind,
-                      received_utc=datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                      raw=line, fields=derive(fields), receiver=receiver, sensor_utc=_utc(raw.get("time")),
+        received = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        snr = _scaled(raw, {"snr": 1})
+        bag = saddlebag(NAME, receiver, received, _utc(raw.get("time")), model=raw.get("model"),
+                        frequency_mhz=_scaled(raw, {"freq": 1}, 3), rssi_db=_scaled(raw, {"rssi": 1}), snr_db=snr,
+                        noise_db=_scaled(raw, {"noise": 1}), line=line)
+        yield Reading(source=NAME, sensor_id=sensor_id, type=kind, received_utc=received,
+                      raw=line, fields=derive(fields), receiver=receiver, sensor_utc=bag["sensor_utc"],
                       channel=str(raw["channel"]) if raw.get("channel") not in (None, "") else None,
-                      snr_db=_scaled(raw, {"snr": 1}))
+                      snr_db=snr, saddlebags=[bag])
 
 
 def _sensors(cfg: configparser.ConfigParser) -> set:

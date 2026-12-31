@@ -29,7 +29,7 @@ from typing import Any
 from cc0ac import selfsigned
 from cc0ac.config import hub_ids
 from cc0ac.iolog import report
-from cc0ac.sources import Emit, Reading
+from cc0ac.sources import Emit, Reading, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -72,15 +72,28 @@ def _hub_value(v: str) -> Any:
     return int(f) if f.is_integer() and "." not in v else f
 
 
-def reading(query: str, received_utc: str) -> Reading:
-    """One hub reading, from the query string the hub sent."""
+# The hub's saddlebag (SPEC 5.2): its post, as it came, so it can be passed on
+# unchanged (to AcuRite). path is the path and query string as sent; body is a
+# POST's body as text (firmware 051), None for a GET.
+SADDLEBAG = ("method", "path", "body", "content_type", "user_agent")
+
+
+def reading(query: str, received_utc: str, method: str = "GET", path: str | None = None, body: str | None = None,
+            content_type: str | None = None, user_agent: str | None = None) -> Reading:
+    """One hub reading, from the query string the hub sent (a POST's form body
+    joined on). The rest is the post as it came, for the hub's saddlebag; a reading
+    read back from the raw logs knows only the method and the path."""
     params = dict(urllib.parse.parse_qsl(query))
     hub_utc = params.get("dateutc", "")
+    sensor_utc = hub_utc + "Z" if len(hub_utc) == 19 else (hub_utc or None)
+    bag = saddlebag(NAME, params.get("id"), received_utc, sensor_utc, method=method,
+                    path=path if path is not None else f"{HUB_UPDATE_PATH}?{query}", body=body,
+                    content_type=content_type, user_agent=user_agent)
     return Reading(
         source=NAME, sensor_id=params.get("sensor", ""), type=params.get("mt"),
-        received_utc=received_utc, raw=query, receiver=params.get("id"),
-        sensor_utc=hub_utc + "Z" if len(hub_utc) == 19 else (hub_utc or None),
-        fields={HUB_FIELDS[k]: _hub_value(v) for k, v in params.items() if k in HUB_FIELDS and v != ""})
+        received_utc=received_utc, raw=query, receiver=params.get("id"), sensor_utc=sensor_utc,
+        fields={HUB_FIELDS[k]: _hub_value(v) for k, v in params.items() if k in HUB_FIELDS and v != ""},
+        saddlebags=[bag])
 
 
 def _raw_dir(cfg: configparser.ConfigParser) -> Path:
@@ -101,7 +114,7 @@ def raw_readings(cfg: configparser.ConfigParser) -> Iterator[Any]:
             if path != HUB_UPDATE_PATH or (hubs and params.get("id", "").upper() not in hubs):
                 yield None
             else:
-                yield reading(query, stamp)
+                yield reading(query, stamp, method=request.split(" ")[0], path=target)
 
 
 def _log_raw(raw_dir: Path, path_and_query: str) -> None:
@@ -178,7 +191,9 @@ def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHT
                     return
                 try:
                     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                    r = reading(query, now)
+                    r = reading(query, now, method, self.path,
+                                body.decode(errors="replace") if body else None,
+                                self.headers.get("Content-Type"), self.headers.get("User-Agent"))
                     e = emit(r)
                     if hold_back and r.suspect:
                         relayed = parsed._replace(query=without(parsed.query, r.suspect)).geturl()

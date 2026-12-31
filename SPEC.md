@@ -596,6 +596,15 @@ transports just get it there."*). Nothing subscribes to a transport.
   hub's holds the hub's post as it came. A saddlebag's shape is its transport's published
   interface (5.6), so a subscriber may read one without reaching inside the transport.
   Reception, which the status page already shows per sensor, is read from the saddlebags.
+  Every bag holds `transport`, `receiver`, `received_utc` and `sensor_utc`; each transport
+  module publishes the rest as `SADDLEBAG` (built 1.8.11):
+
+  | Transport | Its saddlebag, besides those |
+  |---|---|
+  | the hub (`acurite-access`) | `method`, `path` (with the query, as sent), `body` (a POST's), `content_type`, `user_agent` |
+  | the radio (`rtl_433`) | `model`, `frequency_mhz`, `rssi_db`, `snr_db`, `noise_db`, `line` (rtl_433's message) |
+  | a console (`console`) | `method`, `upload` (as the raw log shows it, password masked) |
+  | a web service (`online`) | nothing more: the receiver names the service |
 - **The hub is a sensor too:** its battery and check-ins are its own readings, carried
   by the hub transport.
 - **Each service is a transport of its own.** The Weather Service, Open-Meteo and USGS
@@ -770,7 +779,9 @@ drawn differently.
 Each step is a release of its own, and each leaves a station that isn't set up looking
 exactly as it did:
 1. **Saddlebags.** A reading carries one per transport that carried it, and the
-   transports pack them. Everything after this leans on them.
+   transports pack them. Everything after this leans on them. *Built 1.8.11: each
+   reading still has one carrier; joining one reading heard by two pipes waits on
+   5.9.*
 2. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
    and `.creds` files, push or pull, each with its pagelet. The database becomes one of them, and `sending()` and owner
    questions are published.

@@ -13,8 +13,18 @@ A source module provides:
     def enabled(cfg) -> bool      # from config.ini; is this source switched on?
     def run(cfg, emit) -> None    # runs forever in its own thread, calling emit(reading)
 
+    SADDLEBAG = ("key", ...)      # what this source packs in its saddlebag, besides BAG_KEYS
+
 emit(reading) records the reading and returns the sensor's entry in
 current.json (a dict with name, type and fields), which a source may log.
+
+Saddlebags (SPEC 5.2). A source is a sensor_transport: the sensor emits, the
+transport carries. Each reading carries one saddlebag for each transport that
+carried it, packed by that transport with saddlebag(): what every bag has
+(BAG_KEYS) and what this transport alone knows (its SADDLEBAG). A bag's shape is
+its transport's published interface, so a subscriber may read one without
+reaching into the transport: AcuRite forwarding reads the hub's post from the
+hub's bag. Reception is counted from the bags (recorder.py).
 """
 
 from __future__ import annotations
@@ -64,6 +74,19 @@ FIELDS = {
 
 Emit = Callable[["Reading"], Any]   # what a source calls with each Reading it hears
 
+# What every saddlebag holds: which transport carried the reading, through which
+# receiver (a hub's id, a dongle, a web service), when it reached us, and when the
+# sensor or the far end said it was taken.
+BAG_KEYS = ("transport", "receiver", "received_utc", "sensor_utc")
+
+
+def saddlebag(transport: str, receiver: str | None, received_utc: str, sensor_utc: str | None = None,
+              **carried: Any) -> dict:
+    """One transport's saddlebag: BAG_KEYS, then what this transport alone knows
+    (its module's SADDLEBAG names those keys; a value it didn't get is None)."""
+    return {"transport": transport, "receiver": receiver, "received_utc": received_utc,
+            "sensor_utc": sensor_utc, **carried}
+
 
 @dataclass
 class Reading:
@@ -79,6 +102,15 @@ class Reading:
     channel: str | None = None     # the sensor's channel switch (A, B, C), where the source hears it
     snr_db: float | None = None    # signal over noise as the radio heard this message, dB
     suspect: dict = field(default_factory=dict)  # fields held back by sanity.py: name → {value, why}
+    # One per transport that carried it (saddlebag()). The fields above are the first
+    # carrier's, as before; a reading made without bags (an import, a test) gets
+    # one with BAG_KEYS only, from them.
+    saddlebags: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.saddlebags:
+            heard = {"snr_db": self.snr_db} if self.snr_db is not None else {}
+            self.saddlebags = [saddlebag(self.source, self.receiver, self.received_utc, self.sensor_utc, **heard)]
 
 
 def derive(fields: dict[str, Any]) -> dict[str, Any]:

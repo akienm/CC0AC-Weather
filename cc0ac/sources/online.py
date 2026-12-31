@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from cc0ac import pace
-from cc0ac.sources import Emit, Reading, derive
+from cc0ac.sources import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -180,13 +180,20 @@ def _nws_latest(stations: list, contact: str) -> tuple[dict, str] | None:
     return None
 
 
+# A web service's saddlebag (SPEC 5.2) holds BAG_KEYS only: its receiver names the
+# service, and the reply it sent stays the reading's raw.
+SADDLEBAG: tuple = ()
+
+
 def nws_reading(station: dict, body: str) -> Reading:
     props, s = json.loads(body)["properties"], station["properties"]
     sid = s["stationIdentifier"]
     when = datetime.fromisoformat(props["timestamp"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return Reading(source=NAME, sensor_id=f"nws-{sid.lower()}", type="outdoor", received_utc=_now_utc(),
+    now = _now_utc()
+    return Reading(source=NAME, sensor_id=f"nws-{sid.lower()}", type="outdoor", received_utc=now,
                    raw=body, fields=derive(nws_fields(props)), receiver="api.weather.gov", sensor_utc=when,
-                   name=f"{s.get('name') or sid} (Weather Service)")
+                   name=f"{s.get('name') or sid} (Weather Service)",
+                   saddlebags=[saddlebag(NAME, "api.weather.gov", now, when)])
 
 
 OPEN_METEO_UNITS = {"temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch",
@@ -216,9 +223,10 @@ def open_meteo_reading(body: str) -> Reading:
     if cur.get("pressure_msl") is not None:
         fields["pressure_inhg"] = round(cur["pressure_msl"] * 0.0295300, 2)
     when = _local_to_utc(cur["time"], doc.get("utc_offset_seconds", 0)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return Reading(source=NAME, sensor_id="open-meteo", type="outdoor", received_utc=_now_utc(), raw=body,
+    now = _now_utc()
+    return Reading(source=NAME, sensor_id="open-meteo", type="outdoor", received_utc=now, raw=body,
                    fields=derive(fields), receiver="api.open-meteo.com", sensor_utc=when,
-                   name="Outside (Open-Meteo estimate)")
+                   name="Outside (Open-Meteo estimate)", saddlebags=[saddlebag(NAME, "api.open-meteo.com", now, when)])
 
 
 def run(cfg: configparser.ConfigParser, emit: Emit) -> None:

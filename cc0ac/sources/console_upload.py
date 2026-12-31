@@ -35,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from cc0ac.sources import Emit, Reading, derive
+from cc0ac.sources import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -96,6 +96,11 @@ def station(params: dict) -> str:
     return params.get("MAC") or params.get("PASSKEY") or params.get("ID") or ""
 
 
+# The console's saddlebag (SPEC 5.2): how it uploaded, and the upload as shown in
+# the raw log (its password masked), so no bag ever carries a key.
+SADDLEBAG = ("method", "upload")
+
+
 def readings(params: dict, method: str, received_utc: str, raw: str) -> list[Reading]:
     """The readings in one upload: outdoor, indoor and each extra channel it carries."""
     ecowitt = method == "POST" and not params.get("stationtype", "").startswith("AMBWeather")
@@ -117,7 +122,8 @@ def readings(params: dict, method: str, received_utc: str, raw: str) -> list[Rea
                 fields["battery"] = b
                 break
         return Reading(source=NAME, sensor_id=sensor_id, type=kind, received_utc=received_utc,
-                       raw=raw, fields=derive(fields), receiver=receiver, sensor_utc=sensor_utc)
+                       raw=raw, fields=derive(fields), receiver=receiver, sensor_utc=sensor_utc,
+                       saddlebags=[saddlebag(NAME, receiver, received_utc, sensor_utc, method=method, upload=raw)])
 
     heard = [one("console-outdoor", "outdoor", OUTDOOR, OUTDOOR_BATTERY),
              one("console-indoor", "console", INDOOR, INDOOR_BATTERY)]

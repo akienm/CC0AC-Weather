@@ -364,7 +364,11 @@ class Recorder:
                             entry["fields"][name] = kept
             if reading.channel:
                 entry["channel"] = reading.channel
-            self._note_heard(sensor_id, _receiver_of(reading.source, reading.receiver, self.receivers), iso_to_epoch(now), reading.snr_db)
+            # Reception, from the saddlebags (SPEC 5.2): each transport that carried
+            # this reading heard it, through its own receiver.
+            for bag in reading.saddlebags:
+                self._note_heard(sensor_id, _receiver_of(bag["transport"], bag["receiver"], self.receivers),
+                                 iso_to_epoch(bag["received_utc"]), bag.get("snr_db"))
             if isinstance(fields.get("pressure_inhg"), (int, float)):
                 # Wind under 1 mph has no direction worth counting.
                 calm = not (entry["fields"].get("wind_mph") or 0) >= 1
