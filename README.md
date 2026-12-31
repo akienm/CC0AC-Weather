@@ -2031,7 +2031,7 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
-**1.8.20** · Jan 1, 2027
+**1.8.20** · Dec 31, 2026
 - **The forecast is a sensor now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),
   step 7), and so are the nearest airport's weather now and the Weather Service's alerts.
   The lookup is their transport (`cc0ac/transports/weather_service.py`): each part keeps
@@ -2042,7 +2042,7 @@ tested part ran on.
   pane's radar and the local corrections read what they always did. Uploads never get
   them. That finishes step 7: every online feed is a sensor carried by a transport.
 
-**1.8.19** · Jan 1, 2027
+**1.8.19** · Dec 31, 2026
 - **Air quality and pollen are sensors now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),
   step 7), as the earthquakes became in 1.8.18. The lookup is their transport
   (`cc0ac/transports/open_meteo_air.py`): it asks Open-Meteo for the air quality (and its
