@@ -27,9 +27,9 @@ What the words mean when we use them about this system.
 
 | Word | Means | Not |
 |---|---|---|
-| sensor | anything whose output we capture: a tower, the Atlas, the forecast, the quake feed, one day the truck. Every sensor is a source. | the radio that hears it |
+| sensor | anything whose output we capture: a tower, the Atlas, the forecast, the quake feed, a GPS, one day the truck. Every sensor is a source. | the radio that hears it |
 | source | what emits. Every sensor is a source; the data a lookup brings back is a source. | the code that does the lookup |
-| transport | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. | the data it carries |
+| transport | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. Its job is to standardize and package what a source gives so every subscriber can understand it. | the data it carries |
 | reading | one sensor's values at one time. Heard through two transports, it is still one reading, with two saddlebags. | a row per transport |
 | saddlebag | what one transport alone knows about a reading it carried: the hub's raw post, the radio's signal, what a lookup asked and how it went. A reading carries one per transport that carried it. | the reading's values |
 | channel | one kind of value a sensor gives: `temperature`, `humidity` (section 7). | a radio channel (A/B/C), which is a sensor's `channel` |
@@ -38,8 +38,13 @@ What the words mean when we use them about this system.
 | database | the subscriber that keeps everything, and the one door displays read through: a display reads `database.*` and nothing else. | the weather.db file alone |
 | document | a whole file of data under one name (`forecast`, `quakes`), as against a sensor's channels (section 8). | a filelet |
 | process | what works things out from other values: dew point, the pressure outlook, alerts. | |
-| station | the install itself, and the facts every part reads: its place, its name, its owner. | a weather station console |
-| surface | a whole thing a display draws: the dashboard, the status page, the widget, a kiosk. | |
+| wrangler | what gathers, keeps and works things out: its transports, sources, database and processes. A weather wrangler, a truck wrangler, a trailer wrangler. | a server; the box it runs on |
+| face | the side of a wrangler you look at: the dashboard in a browser, the phone widget, a kiosk, the tricorder's screen. One wrangler has many faces. | a surface, which is what a face shows |
+| device | a physical box: the Pi, a phone, the truck's computer, the tricorder. It runs a wrangler, a face, or both, and has settings of its own (screen, Wi-Fi, battery, which wrangler a face talks to). | a sensor on it (a GPS is a sensor) |
+| outfit | everything one owner has: their wranglers, faces and devices. The owner belongs to the outfit (`outfit.owner`), not to any one wrangler. | |
+| location | where a wrangler is: read from whichever source says so, a GPS on a mobile device, the place typed in at setup on a house. | a setting |
+| station | no longer names a part of the system: what it named is the wrangler (section 12). Still the ordinary word for a weather station. | |
+| surface | a whole thing a face shows: the dashboard, the status page, the charts. | a face |
 | display element (unit) | one named piece of a surface, set in a `.ini` section: a pane, a card, a row (section 10). | |
 | filelet | a small HTML template a display element is drawn with (`pane_air.html`). | a whole page |
 | kind | what sort of display element a unit is (`card`, `row`, `group`); a unit with no filelet of its own is drawn by its kind's (`kind.card.html`). | a sensor's type |
@@ -306,27 +311,73 @@ catalog (section 9), or `outlook`, `sky`, `advisories`, `warnings`, `sensors`
 
 ## 12 Goofy: the list for the last round
 
-What has wound up goofy and isn't fixed yet. Each line: today's name, what it should say,
-why. Fix one when the definitions settle; whatever is left is fixed in the last round.
+What has wound up goofy and isn't fixed yet. Each line: today's name → what it becomes,
+and why. **Q** marks a fix that waits on a question to Akien. Whatever is left when this
+piece of work is done is fixed in the last round.
 
-- **`source.<transport>`** (`[source.hub]`, `[source.radio]`, `source.weather-service.*`,
-  `sources.json`) → `transport.<transport>`: they name pipes, and a source is what emits.
-- **The old catalog (section 9)** mixes transports, sensors and processes under "source",
-  and names transports differently from their plugins: `hub` is `acurite-access`, `radio`
-  is `rtl_433`, `forecast` is `weather-service`, `air` is `open-meteo-air`. One name each.
-- **Hyphens in names:** `acurite-access`, `weather-service`, `open-meteo-air`,
-  `usgs-quakes`, `weather-underground`, and the `online` transport's sensors `nws-<station>`
-  and `open-meteo`. The shape of a name has no hyphens, so `transport.weather-service.last.ok`
-  isn't a valid name by its own rule. `rtl_433` already has the right shape.
-- **Creds examples that don't match their things:** SPEC writes `wu.subscriber.creds` and
-  `nws.transport.creds`, for `weather-underground` and `weather-service`.
-- **`Reading(source=...)`** in the transports names the transport → `transport=`.
-- **Transport docstrings** say "as a source" (`acurite_access.py`, `rtl_433.py`,
-  `console_upload.py`, `online.py`, `transports/__init__.py`): they are transports.
-- **SPEC 3.4.3's heading, "Sources write channels":** its "sources" are transports, and its
-  "fetched" sources are a transport doing a lookup.
-- **Display elements' separators:** `row.wind` (dot), `pane_air` (underscore), `widget.days`
-  (dot, but a part of the widget), `outdoor_card` (kind last) beside the editor's
-  `card_soil` (kind first). One pattern: kind first, then a dot or an underscore, chosen once.
-- **`status_sources`** shows the transports heard from ("Heard from"), and `status_source`
-  one of them.
+**Words and roots**
+
+- **The `station` root → `wrangler`** (Akien, Dec 31: face and outfit won, "agreed on all
+  counts"). `station.name`, `station.location`, `station.version`, `station.units.*` →
+  `wrangler.*`; `station.owner.*` → `outfit.owner.*`. New roots: `outfit` (the owner and
+  what they have) and `device` (a box's own settings). `wrangler.location` reads a source
+  (a GPS, or the place typed in), never a setting of its own.
+- **Q: "sensor" and "source" name the same thing** (every sensor is a source, and every
+  source we have is a sensor). Proposed: `source` is the word in the model and in names;
+  "sensor" stays plain English for a source that measures something. Then section 5 →
+  "Sources built in", `<name>.sensor.ini` → `<name>.source.ini`, the sensor editor → the
+  source editor.
+- **Q: the `display` root and faces.** Today `display.<surface>.…`, and a kiosk is written
+  as a surface (`display.kiosk.bedroom`), though it is a face. Proposed:
+  `display.<face>.<surface>.…`, with a face's settings that differ from the wrangler's
+  defaults (`display.kiosk_bedroom.dashboard.atlas.temperature.size`).
+- **Q: `weather.db`** → named once at setup. Proposed: one database per wrangler, its file
+  named by the wrangler's key (`house.db`, `truck.db`), recorded as `database.file`.
+
+**Transports**
+
+- **`source.<transport>`** (`[source.hub]`, `[source.radio]`, `source.weather-service.*`)
+  → `transport.<name>.*`: they name pipes, and a source is what emits.
+- **Hyphens → underscores:** `acurite-access` → `acurite_access`, `weather-service` →
+  `weather_service`, `open-meteo-air` → `open_meteo_air`, `usgs-quakes` → `usgs_quakes`,
+  `weather-underground` → `weather_underground`; the `online` transport's sources
+  `nws-<station>` → `nws_<station>`, `open-meteo` → `open_meteo`. A name has no hyphens.
+- **Q: one transport, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`).
+  Proposed: a **plugin** is the code (`acurite_access`, `rtl_433`) and a **transport** is
+  one running copy of it with its own name, which defaults to the plugin's name. A second
+  radio is `rtl_433_2`, or whatever the owner calls it. `hub` and `radio` go.
+- **`Reading(source=...)`** names the transport → `Reading(transport=...)`.
+- **Transport docstrings** say "as a source" → "a transport".
+- **Creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
+  `weather_underground.subscriber.creds`, `weather_service.transport.creds`.
+
+**The old catalog (section 9) dissolves** into the three it mixes: `sources.json` goes, and
+the status page reads `transport.*`, `source.*` and `process.*`.
+
+- `hub`, `radio`, `console`, `online`, `forecast`, `air`, `quakes` → the transports
+  `acurite_access`, `rtl_433`, `console`, `online`, `weather_service`, `open_meteo_air`,
+  `usgs_quakes`.
+- `climate`, `derived`, `sky`, `status` → processes: `process.climate`, `process.derived`,
+  `process.sky`, `process.status`. `station` (the wrangler's own facts and checks) →
+  `process.wrangler`.
+- **Q: `measured`**, what the owner measures by hand: proposed a source (the owner with a
+  ruler), carried in by the dashboard's form as its transport.
+- **Q: `maps`**, the Maps pane's pictures: proposed a process (`process.maps`) that writes
+  their addresses into the database from `[maps]` and the forecast's radar. The pictures
+  themselves are NOAA's, fetched by the face.
+
+**Display elements**
+
+- **Q: one pattern for element names.** Today `row.wind`, `pane_air`, `outdoor_card`,
+  `top_updated`, `status_station` and the editor's `card_soil`. Proposed: a whole element is
+  `<kind>_<name>` (`pane_air`, `card_outdoor`, `row_wind`, `chart_outdoor`, `page_dashboard`);
+  a dot means a part of something (`widget.days`); a filelet that draws one item of a list
+  is `item_<name>` (`item_hour`, `item_day`, `item_quake`). So `top_updated` → `row_updated`,
+  `top_weather_alerts` → `notice_weather_alerts`, `status_station` → `card_status_station`.
+- **`status_sources`** ("Heard from") shows transports → `card_status_transports`, and
+  `status_sends` ("Sent to") → `card_status_subscribers`.
+
+**The SPEC**
+
+- **3.4.3's heading, "Sources write channels":** its "sources" are transports → replaced by
+  section 5, and removed.
