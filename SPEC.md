@@ -555,7 +555,7 @@ sideload, and the Play listing is still waiting on Akien's account).
 ## 5. Sensors, transports and subscribers
 
 Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source model in
-3.4.3 as it is built, piece by piece (5.10).
+3.4.3 as it is built, piece by piece (5.11).
 
 ### 5.1 Why
 
@@ -576,17 +576,32 @@ Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source mo
 | Kind | What it is | Examples |
 |---|---|---|
 | **sensor** | anything whose output we capture | atlas; each indoor sensor; the NWS forecast; air quality; earthquakes; the truck's engine; the trailer's tanks |
-| **sensor_transport** | the pipe a sensor's output comes out of | the AcuRite Access hub; the USB radio (rtl_433); a console's uploads; URL fetching; the Tricorder's links to the trailer and the truck |
-| **subscriber** | anything that takes what is emitted | the database; AcuRite; Weather Underground; Windy; PWSweather; CWOP; MQTT; InfluxDB; a webhook |
+| **sensor_transport** | the pipe a sensor's output comes out of | the AcuRite Access hub; the USB radio (rtl_433); a console's uploads; the Weather Service; Open-Meteo; USGS; the Tricorder's links to the trailer and the truck |
+| **subscriber** | anything that takes what a sensor emits | the database; AcuRite; Weather Underground; Windy; PWSweather; CWOP; MQTT; InfluxDB; a webhook |
+
+**Sensors emit; transports carry** (Akien, Dec 30: *"the transports functionally carry and
+emit, but logically, the sensors emit. so the db subscribes to the sensors. the
+transports just get it there."*). Nothing subscribes to a transport.
 
 - **Online feeds are sensors too** (Akien, Dec 30: *"even forecasts are sensors in this
   model. they're just sensing the outputs of other models."*). The NWS forecast for this
   spot is a sensor, and the URL transport carries it, just as the radio carries atlas.
 - **A sensor's identity is its name,** fixed for ever (3.4.1). One sensor can be carried by
   more than one transport: the hub and the radio both hear atlas, and atlas is still one
-  sensor. Each reading records which transport carried it. Reception, which the status
-  page already shows per sensor, becomes part of the model, and one transport going quiet
-  no longer takes the sensor with it.
+  sensor (Akien, Dec 30: *"the same sensors show up in both, and that's ok."*). One
+  transport going quiet no longer takes the sensor with it.
+- **Each reading carries saddlebags** (Akien, Dec 30: *"a package of transport data for
+  each transport it came from. sort of like saddlebags."*): one per transport that carried
+  it, packed by that transport. The radio's holds its signal strength and frequency; the
+  hub's holds the hub's post as it came. A saddlebag's shape is its transport's published
+  interface (5.6), so a subscriber may read one without reaching inside the transport.
+  Reception, which the status page already shows per sensor, is read from the saddlebags.
+- **The hub is a sensor too:** its battery and check-ins are its own readings, carried
+  by the hub transport.
+- **Credentials live on transports** (Akien, Dec 30): a transport is what touches the
+  outside world. So the Weather Service, Open-Meteo and USGS are transports of their
+  own, each using the same URL plugin with its own keys and its own limit on how often it
+  asks, not one transport called "URL".
 - **A transport knows how to hear, not what things mean.** It turns what it hears into
   readings tagged with the sensor's identity on that transport (a radio ID, a hub's
   sensor number, a URL and its parser). Which identity is which sensor is the sensor's
@@ -595,21 +610,31 @@ Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source mo
 ### 5.3 The flow: everything emits to subscribers
 
 ```
-sensor_transport ──emits──▶ subscribers: the database, AcuRite (raw), ...
-database         ──emits──▶ subscribers: the displays, Weather Underground, Windy, ...
+sensor   (carried by its transports) ──push──▶ the database, AcuRite, ...
+database ──push──▶ Weather Underground, Windy, ...
+database ◀──pull── the displays
 ```
 
-- **A transport emits; it doesn't know who listens.** The owner chooses each sensor's
-  subscribers from a list (Akien, Dec 30: a list box of the subscribers to send to).
+- **A sensor emits; it doesn't know who listens.** The owner chooses each sensor's
+  subscribers from a list (Akien, Dec 30: a list box of the subscribers to send to), so
+  the list lives on the sensor.
+- **A subscription is push or pull** (Akien, Dec 30). Push: the emitter hands each new
+  value to the subscriber, as the database does to an upload, on each reading or every N
+  minutes. Pull: the subscriber declares what it reads and asks for it when it wants it.
 - **The database is a subscriber like any other,** and also an emitter in its own right.
   What it emits is named, cleaned, converted and worked out (dew point, feels like).
-- **Most subscribers want the database, not the transport.** Weather Underground, Windy
+- **Most subscribers want the database, not the sensor.** Weather Underground, Windy
   and the rest upload readings in their own units, worked-out values included, so they
-  subscribe to the database. A subscriber that wants what a transport heard, as it heard
-  it, subscribes to the transport. AcuRite is the one such subscriber today: it takes the
-  hub's posts in AcuRite's own format.
-- **The displays subscribe to the database,** with no triggers so far (the pages and the
-  widget ask for values when they draw). This is SPEC 3.4.5 seen from the other side.
+  subscribe to the database. AcuRite subscribes to the sensors and forwards the hub's
+  saddlebag, the hub's post in AcuRite's own format. A reading only the radio heard has
+  no hub saddlebag, and AcuRite forwards nothing for it.
+- **The displays pull from the database, by default and for now** (Akien, Dec 30: *"i
+  can imagine wanting updates in the db to be pushed to the display... but i don't want
+  to do that at this point because i suspect it would produce a lot of traffic. i wanna
+  be a little conservitive until i see how the whole thing behaves."*). The renderer
+  already measures what each display reads; the pages ask on their timer and the widget
+  when it updates, as today. Push to a display is a later choice, made once the traffic
+  is measured. This is SPEC 3.4.5 seen from the other side.
 - **Working things out is a subscriber too.** Dew point and feels like subscribe to the
   database and write back into it (the `process` root, 3.4.0). Nothing may end up
   feeding itself.
@@ -621,12 +646,12 @@ Dec 30: *"sources can just be data. like the pages are."*).
 
 | File | Holds |
 |---|---|
-| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives); keys, by reference only |
+| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives); its credentials, by reference only |
 | `<name>.sensor.ini` | the name (fixed) and display name; its kind; which transports carry it, with its identity on each; calibration; which subscribers it emits to |
-| `<name>.subscriber.ini` | `plugin`; its settings; keys, by reference only; when it sends (each reading, or every N minutes) |
+| `<name>.subscriber.ini` | `plugin`; its settings; push or pull; when it is handed values (each reading, or every N minutes) |
 | `<page>.display.ini` | the pages, as now (section 3) |
 
-- **Keys never sit in these files.** A file names a key (`key = WU_KEY`), and the station
+- **Keys never sit in these files.** A transport's file names a key (`key = WU_KEY`), and the station
   reads its value from its secrets file. So any of these files can be shown, shared or
   sent to someone without giving a key away.
 - **A station keeps working as it is set up today.** Its config.ini is read as these
@@ -708,29 +733,43 @@ the display page editor."*).
 - **The namespace.** The `source` root (3.4.0) would say `transport`, and sensors would
   get settings of their own. A name is for ever (3.4.1), so `database.source.*` stays
   readable whatever is decided.
-- **The Wiring view (3.10 step 4).** Keep it as a map, redrawn as transports → sensors →
-  database → displays and subscribers, or take it out once the editors exist.
-- **Whether a subscriber's list lives on the sensor, or also on the transport.** It lives
-  on the sensor for the readings. AcuRite takes the hub's posts whole, so its choice
-  may belong on the hub transport instead.
+- **The same reading from two pipes.** The hub and the radio each catch some of
+  atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
+  short window are one reading, carrying every saddlebag. Still to decide: the window,
+  and which value is kept when the two differ.
+- **Credentials for what goes out.** Weather Underground needs a station ID and key,
+  Windy a key. Proposed (CC): an upload is a subscriber that sends through an outgoing
+  transport of its own, and the transport holds the key, so that only transports ever
+  hold credentials. That is one rule, and a check can enforce it: no other file may name
+  a key. The other way, an upload holds its own key: one file instead of two, but
+  credentials in two kinds of place. Akien's call.
 
-### 5.10 Order
+### 5.10 The wiring map
+
+**Kept, and read-only** (Akien, Dec 30: *"i think a read only wiring map is a good
+idea."*). As section 5 is built it is redrawn as sensors → database → displays and
+uploads, with each sensor's transports drawn as the pipes beneath it, and push and pull
+drawn differently.
+
+### 5.11 Order
 
 Each step is a release of its own, and each leaves a station that isn't set up looking
 exactly as it did:
-1. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
-   files, the database becomes one of them, and `sending()` and owner questions are
-   published.
-2. **AcuRite.** Forwarding becomes a subscriber that doesn't wait. The AcuRite and Weather
-   Underground question goes in, and the skip goes.
-3. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
-   loaded by name (5.5).
-4. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
+1. **Saddlebags.** A reading carries one per transport that carried it, and the
+   transports pack them. Everything after this leans on them.
+2. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
+   files, push or pull. The database becomes one of them, and `sending()` and owner
+   questions are published.
+3. **AcuRite.** Forwarding becomes a subscriber that reads the hub's saddlebag and doesn't
+   wait. The AcuRite and Weather Underground question goes in, and the skip goes.
+4. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
+   loaded by name (5.5), holding the credentials.
+5. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
    subscriber lists per sensor.
-5. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
+6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
 
 ## 6. Order
 
 Build and test in order: step 1 (done, 1.7.39), then step 2 (1.8) in the order of 3.8,
-then step 3, then section 5 in the order of 5.10. Each step is a release of its own, and each one leaves an unset station looking
+then step 3, then section 5 in the order of 5.11. Each step is a release of its own, and each one leaves an unset station looking
 exactly as it did.
