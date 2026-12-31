@@ -40,6 +40,7 @@ HOST = "api.weather.gov"
 RETRY_S = 300
 SENSOR_OF = {"point": "forecast", "forecast": "forecast", "grid": "forecast",
              "observation": "airport", "alerts": "weather_alerts"}
+SENSORS = tuple(dict.fromkeys(SENSOR_OF.values()))   # the sensors it carries in (NAMES.md)
 NAMES = {"forecast": "Forecast", "airport": "Airport", "weather_alerts": "Weather alerts"}
 
 

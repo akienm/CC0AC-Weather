@@ -60,8 +60,8 @@ FIELD_OF = {channel: field for field, (channel, _) in CHANNELS.items()}
 # The data files the station writes, each read under its own name.
 DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
 
-# The five roots (SPEC 3.4.0). A sensor's key may not be one of them, nor a document's name.
-ROOTS = ("source", "database", "process", "display", "station")
+# The six roots (SPEC 3.4.0, NAMES.md). A sensor's key may not be one of them, nor a document's name.
+ROOTS = ("source", "transport", "database", "process", "display", "station")
 RESERVED = (set(ROOTS) | set(DOCUMENTS) | set(catalog.BUILT_IN)
             | {"outlook", "sky", "advisories", "warnings", "sensors"})
 

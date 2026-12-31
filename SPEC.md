@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.9, December 31, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.10, December 31, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -240,7 +240,7 @@ updates ever I think. And their job is to make anything that wound up goofy, to 
 goofy."*). And until then, names change freely as the definitions are refined (Akien,
 Dec 31: *"I didn't mean we can only have one round of renaming at the end, in this
 development process as we refine these definitions, we can keep updating"*). The round at
-the end is the last: it fixes whatever is still goofy (the list in 3.4.6 keeps what
+the end is the last: it fixes whatever is still goofy (the list in NAMES.md section 12 keeps what
 hasn't been fixed yet), and after it the rule above holds with no exception. A thing may also
 have a **`display_name`**, which surfaces show in place of the name; that one can
 change any time. A thing with no `display_name` shows its name.
@@ -340,19 +340,19 @@ They are kept on the units, and set in display.ini:
   about how they are drawn. `current.json`, the chart data and `database.*` carry none of
   them. Tests: `tests/test_1_8_6.py`.
 
-#### 3.4.6 The one round of renames: the list
+#### 3.4.6 The dictionary: NAMES.md
 
-What has wound up goofy and isn't fixed yet. Names change as the work goes; whatever is
-still here when this piece of work is done is fixed in the last round (3.4.1). Each line:
-today's name, what it should say, why.
+**Every name is decided in [NAMES.md](NAMES.md), and checked there before a new one is made**
+(Akien, Dec 31: *"we need a 'names.md' that will become the cannonical dictionary. when
+creating a new name, we check there."*). It holds the words we use about the system, the
+roots, the files, and every transport, sensor, subscriber, channel, document and display
+element by name, each with what it means. `tests/test_names.py` holds it to the code both
+ways: a name the code uses and NAMES.md doesn't list is a failing test, and so is a name
+NAMES.md lists that the code doesn't have. This spec says how things work; it no longer
+keeps its own lists of names.
 
-- `source.<transport>` (`[source.hub]`, `[source.radio]`, `source.weather-service.*`,
-  `sources.json`) → `transport.<transport>`: they name pipes, and a source is what emits
-  (3.4.0).
-- The `transports/` modules still build readings with `Reading(source=...)` naming the
-  transport → `transport=`, for the same reason.
-- 3.4.3's heading, "Sources write channels": its "sources" are transports, and its
-  "fetched" sources are a transport doing a lookup (3.4.0, 5.2).
+**The list for the last round of renames** (3.4.1) is NAMES.md section 12: what has wound
+up goofy and isn't fixed yet, each with what it should say and why.
 
 ### 3.5 Rendering
 

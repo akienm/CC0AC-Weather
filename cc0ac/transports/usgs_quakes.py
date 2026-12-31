@@ -39,6 +39,7 @@ SETTINGS = (Setting("miles", "Within (miles)"), Setting("min_magnitude", "From m
             Setting("every", "How often"))
 SADDLEBAG = ("asked", "answered", "error")
 SENSOR = "quakes"
+SENSORS = (SENSOR,)   # the sensors it carries in (NAMES.md)
 HOST = "earthquake.usgs.gov"
 DEFAULT_CONTACT = "github.com/akienm/CC0AC-Weather"
 

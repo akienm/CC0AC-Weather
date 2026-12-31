@@ -32,6 +32,7 @@ log = logging.getLogger("acurite")
 
 NAME = "open-meteo-air"
 SECTION = "air"
+SENSORS = ("air", "pollen")   # the sensors it carries in (NAMES.md)
 SETTINGS = (Setting("every", "How often"), Setting("pollen_zip", "Pollen: US ZIP code (pollen.com)"),
             Setting("google_api_key", "Pollen: Google API key", secret=True),
             Setting("pollen_every", "Pollen: how often"))
