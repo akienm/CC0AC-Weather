@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.7, December 28, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.8, December 30, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -240,6 +240,8 @@ temperatures. Defaults sit high in the tree, and each surface says only how it d
 the bedroom kiosk can set `kiosk.bedroom.atlas.temperature.size` and leave the rest.
 
 #### 3.4.3 Sources write channels
+
+*Being replaced by section 5 (sensors, transports and subscribers), as that is built.*
 
 A source is a type, its settings, and the names it writes. Three types:
 
@@ -550,8 +552,185 @@ Anthony's ask, and the Travel Kit's widget, from one piece of code.
 **Open:** whether the Play Store copy and the sideloaded one differ here (Anthony can't
 sideload, and the Play listing is still waiting on Akien's account).
 
-## 5. Order
+## 5. Sensors, transports and subscribers
+
+Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source model in
+3.4.3 as it is built, piece by piece (5.10).
+
+### 5.1 Why
+
+**Three problems, one model.**
+- A radio is not a sensor, but the code treats it as one. The hub and the USB radio are
+  "sources", yet what we actually capture is what the sensors measure. The hub and the
+  radio are only how those measurements reach us.
+- Forwarding is buried in code. The hub's posts reach AcuRite through the hub source,
+  which waits for AcuRite's answer, and the Weather Underground upload quietly skips the
+  hub's readings because it knows AcuRite uploads them too
+  (`outputs/weather_underground.py:44`). Neither fact is a setting, and each piece of
+  code knows something about the other.
+- The Tricorder will talk to the trailer and the truck. Each of those carries its own
+  sensors over its own link, and that has to fit without being a special case.
+
+### 5.2 Three kinds of thing
+
+| Kind | What it is | Examples |
+|---|---|---|
+| **sensor** | anything whose output we capture | atlas; each indoor sensor; the NWS forecast; air quality; earthquakes; the truck's engine; the trailer's tanks |
+| **sensor_transport** | the pipe a sensor's output comes out of | the AcuRite Access hub; the USB radio (rtl_433); a console's uploads; URL fetching; the Tricorder's links to the trailer and the truck |
+| **subscriber** | anything that takes what is emitted | the database; AcuRite; Weather Underground; Windy; PWSweather; CWOP; MQTT; InfluxDB; a webhook |
+
+- **Online feeds are sensors too** (Akien, Dec 30: *"even forecasts are sensors in this
+  model. they're just sensing the outputs of other models."*). The NWS forecast for this
+  spot is a sensor, and the URL transport carries it, just as the radio carries atlas.
+- **A sensor's identity is its name,** fixed for ever (3.4.1). One sensor can be carried by
+  more than one transport: the hub and the radio both hear atlas, and atlas is still one
+  sensor. Each reading records which transport carried it. Reception, which the status
+  page already shows per sensor, becomes part of the model, and one transport going quiet
+  no longer takes the sensor with it.
+- **A transport knows how to hear, not what things mean.** It turns what it hears into
+  readings tagged with the sensor's identity on that transport (a radio ID, a hub's
+  sensor number, a URL and its parser). Which identity is which sensor is the sensor's
+  own setting (5.4), not the transport's.
+
+### 5.3 The flow: everything emits to subscribers
+
+```
+sensor_transport ──emits──▶ subscribers: the database, AcuRite (raw), ...
+database         ──emits──▶ subscribers: the displays, Weather Underground, Windy, ...
+```
+
+- **A transport emits; it doesn't know who listens.** The owner chooses each sensor's
+  subscribers from a list (Akien, Dec 30: a list box of the subscribers to send to).
+- **The database is a subscriber like any other,** and also an emitter in its own right.
+  What it emits is named, cleaned, converted and worked out (dew point, feels like).
+- **Most subscribers want the database, not the transport.** Weather Underground, Windy
+  and the rest upload readings in their own units, worked-out values included, so they
+  subscribe to the database. A subscriber that wants what a transport heard, as it heard
+  it, subscribes to the transport. AcuRite is the one such subscriber today: it takes the
+  hub's posts in AcuRite's own format.
+- **The displays subscribe to the database,** with no triggers so far (the pages and the
+  widget ask for values when they draw). This is SPEC 3.4.5 seen from the other side.
+- **Working things out is a subscriber too.** Dew point and feels like subscribe to the
+  database and write back into it (the `process` root, 3.4.0). Nothing may end up
+  feeding itself.
+
+### 5.4 Each thing is a file
+
+Every sensor, transport and subscriber is a file of settings, as the pages are (Akien,
+Dec 30: *"sources can just be data. like the pages are."*).
+
+| File | Holds |
+|---|---|
+| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives); keys, by reference only |
+| `<name>.sensor.ini` | the name (fixed) and display name; its kind; which transports carry it, with its identity on each; calibration; which subscribers it emits to |
+| `<name>.subscriber.ini` | `plugin`; its settings; keys, by reference only; when it sends (each reading, or every N minutes) |
+| `<page>.display.ini` | the pages, as now (section 3) |
+
+- **Keys never sit in these files.** A file names a key (`key = WU_KEY`), and the station
+  reads its value from its secrets file. So any of these files can be shown, shared or
+  sent to someone without giving a key away.
+- **A station keeps working as it is set up today.** Its config.ini is read as these
+  files until the owner saves one, and the built-in sources become built-in transports
+  and sensors with the same settings.
+
+### 5.5 Plugins: code chosen by name, loaded when named
+
+Some transports and subscribers are only settings: the URL transport with the `json`
+parser, or the webhook subscriber. Others need code of their own: the Access hub has
+its own conversation to hold, and the USB radio drives a decoder. That code is a
+**plugin**.
+
+- **A file names its plugin, and the plugin is loaded the first time a file names it**
+  (Akien, Dec 30: *"imported at runtime as needed based on acurite_access.source.ini? i
+  actually kinda like that"*). A station without a radio never loads the radio code.
+- **A file can name a plugin, never a path or a module.** The name must match
+  `^[a-z][a-z0-9_]*$` and a file in the plugins the station ships (`transports/`,
+  `subscribers/`), or in the owner's own plugin folder, which only the owner can write to
+  on disk. The editors write these files from a web page, so letting a file name any code
+  would let one saved form run anything on the station.
+- **A plugin that can't be found or won't load is loud.** It goes on the status page and
+  in the log, and that transport or subscriber doesn't run. The rest of the station
+  carries on.
+- **Today's folders are already plugins in all but name.** `sources/` (`run(cfg, emit)`)
+  become transports, and `outputs/` (`send(cfg, reading)`, each in its own thread)
+  become subscribers. What changes is that a file names which ones run and what they
+  hear.
+
+### 5.6 Things ask; they never reach inside
+
+**Each sensor, transport and subscriber talks to the others only through what it
+publishes** (Akien, Dec 30: *"things can ask questions of other things, they just can't
+reach inside."*). A plugin publishes:
+- what it answers when asked, such as `sending()`: am I on, and sending;
+- questions for the owner, which the setup page shows until they are answered.
+
+**The case that brought this up: AcuRite and Weather Underground.** When AcuRite is
+chosen as a subscriber, the AcuRite subscriber asks Weather Underground `sending()`. If
+the answer is yes, AcuRite asks the owner: *"AcuRite also uploads to Weather Underground,
+so every reading would arrive twice. Unlink Weather Underground in My AcuRite, or stop
+sending to AcuRite."* Weather Underground never needs to know AcuRite exists, and the
+skip at `weather_underground.py:44` goes.
+
+### 5.7 AcuRite
+
+- **We upload to Weather Underground ourselves** instead of leaving it to AcuRite (Akien,
+  Dec 30). Our upload already includes the worked-out values and our own checks.
+- **Forwarding to AcuRite becomes a subscriber,** chosen like any other, and off unless
+  chosen (Akien, Dec 30: *"or we turn off forward to acurite. which i'm fine with."*). It
+  matters only to owners who use the My AcuRite app.
+- **The station answers the hub itself, and forwards afterwards without waiting.**
+  Measured on one station, Nov 30 to Dec 30 2026: AcuRite answered the 70,085 relayed
+  posts with `{"timezone":"-07:00"}` 61,168 times and `{}` 8,888 times, and didn't answer
+  29 times. That is exactly what the station already answers when the relay is off
+  (`acurite_access.py`, the timezone answer). So no message from AcuRite is lost in that
+  sample. A rarer message, such as a firmware offer, can't be ruled out from one station
+  and one month, so the AcuRite subscriber logs every answer that isn't one of these two.
+- **On the day a station updates, nothing doubles.** A station whose relay is on today
+  keeps AcuRite chosen, so the My AcuRite app carries on. If Weather Underground is on
+  too, the owner gets AcuRite's question (5.6), and until it is answered Weather
+  Underground keeps skipping the hub's readings, as it does now. A new station starts
+  with AcuRite not chosen.
+
+### 5.8 Editors
+
+**Each kind of thing gets its own editor, and none shares anything with the page
+editor** (Akien, Dec 30: *"that would be it's own page, it wouldn't share anything with
+the display page editor."*).
+- **The page editor (3.10) knows only the database.** You drag `database.atlas.temperature`
+  onto `display.atlas`, and `display.atlas.temperature` is made. It never sees a sensor,
+  a transport or a subscriber.
+- **The transport editor** knows plugins: a URL, how often, which keys, what triggers it.
+- **The sensor editor** knows identity and choices: a sensor's name, its display name,
+  which transports carry it, its calibration, and its list of subscribers.
+
+### 5.9 Open
+
+- **The namespace.** The `source` root (3.4.0) would say `transport`, and sensors would
+  get settings of their own. A name is for ever (3.4.1), so `database.source.*` stays
+  readable whatever is decided.
+- **The Wiring view (3.10 step 4).** Keep it as a map, redrawn as transports → sensors →
+  database → displays and subscribers, or take it out once the editors exist.
+- **Whether a subscriber's list lives on the sensor, or also on the transport.** It lives
+  on the sensor for the readings. AcuRite takes the hub's posts whole, so its choice
+  may belong on the hub transport instead.
+
+### 5.10 Order
+
+Each step is a release of its own, and each leaves a station that isn't set up looking
+exactly as it did:
+1. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
+   files, the database becomes one of them, and `sending()` and owner questions are
+   published.
+2. **AcuRite.** Forwarding becomes a subscriber that doesn't wait. The AcuRite and Weather
+   Underground question goes in, and the skip goes.
+3. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
+   loaded by name (5.5).
+4. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
+   subscriber lists per sensor.
+5. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
+
+## 6. Order
 
 Build and test in order: step 1 (done, 1.7.39), then step 2 (1.8) in the order of 3.8,
-then step 3. Each step is a release of its own, and each one leaves an unset station looking
+then step 3, then section 5 in the order of 5.10. Each step is a release of its own, and each one leaves an unset station looking
 exactly as it did.
