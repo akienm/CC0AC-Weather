@@ -9,10 +9,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from cc0ac import quakes
+from cc0ac import air, quakes
 
 KEEPERS: dict[str, Callable[[Any, Path, Path | None], None]] = {
     "quakes": quakes.record,
+    "air": air.record,          # transports/open_meteo_air.py
+    "pollen": air.record,
 }
 
 

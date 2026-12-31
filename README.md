@@ -1413,10 +1413,10 @@ as before.
 **Transports too (1.8.15).** The pipes readings arrive through (the Access hub,
 the USB radio, a console's upload, internet weather) can be set the same way:
 `<name>.transport.ini` with a `[transport]` section and `plugin =` one of
-`cc0ac/transports/` (`acurite_access`, `rtl_433`, `console_upload`, `online`, `usgs_quakes`),
-and any key it needs in `<name>.transport.creds`. What the file says is used
+`cc0ac/transports/` (`acurite_access`, `rtl_433`, `console_upload`, `online`, `usgs_quakes`,
+`open_meteo_air`), and any key it needs in `<name>.transport.creds`. What the file says is used
 over that transport's own section of `config.ini` (`[hub]`, `[capture]`,
-`[console]`, `[online]`, `[quakes]`):
+`[console]`, `[online]`, `[quakes]`, `[air]`):
 
     ; radio.transport.ini
     [transport]
@@ -1970,7 +1970,8 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/transports/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
 | `cc0ac/transports/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
 | `cc0ac/transports/usgs_quakes.py` | Earthquakes: asks USGS and emits each round as a reading of the sensor `quakes` (1.8.18) |
-| `cc0ac/documents.py` | Where the database keeps a sensor whose reading is a document (the quakes), not measurements |
+| `cc0ac/transports/open_meteo_air.py` | Air quality and pollen: asks Open-Meteo, Google and pollen.com, emits readings of `air` and `pollen` (1.8.19) |
+| `cc0ac/documents.py` | Where the database keeps a sensor whose reading is a document (quakes, air, pollen), not measurements |
 | `cc0ac/diagnostics.py` | `--diagnostics` and the status page's download: one file to attach to a problem report |
 | `cc0ac/iolog.py` | The send logs: what was sent to each service and what came back |
 | `cc0ac/units.py` | `[units]`: the units the pages and alert messages show readings in |
@@ -2028,6 +2029,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.19** · Jan 1, 2027
+- **Air quality and pollen are sensors now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),
+  step 7), as the earthquakes became in 1.8.18. The lookup is their transport
+  (`cc0ac/transports/open_meteo_air.py`): it asks Open-Meteo for the air quality (and its
+  past hours, for the charts), and Google or pollen.com for the pollen, and emits a reading
+  of `air` or `pollen`, each with a saddlebag saying what was asked and which service
+  answered. The database keeps the hours and days and writes `air.json`, so the card and
+  the charts read what they always did; a failed fetch still names its error on the card
+  and the last good copy stays. A Google key is never carried in a saddlebag. Uploads never
+  get them. An updated station asks Open-Meteo for its 92 days of history once more, since
+  the lookup now remembers how far it got on its own; nothing is stored twice.
 
 **1.8.18** · Dec 31, 2026
 - **Earthquakes are a sensor now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),

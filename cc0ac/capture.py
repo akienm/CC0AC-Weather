@@ -80,7 +80,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, documents, hub_point, names, sensor, service, subscriber, transport
+from cc0ac import catalog, documents, hub_point, names, sensor, service, subscriber, transport
 from cc0ac.recorder import (
     Recorder,
 )
@@ -336,21 +336,6 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
 
     if cfg.getboolean("forecast", "enabled", fallback=False):
         threading.Thread(target=run_forecast, args=(cfg, write_path), daemon=True).start()
-
-    # Air quality: air.json every hour (air.py). Needs [station] latitude/longitude.
-    if cfg.getboolean("air", "enabled", fallback=False):
-        at = station_settings(cfg)
-        if at:
-            contact = cfg.get("forecast", "contact", fallback="").strip() or "github.com/akienm/CC0AC-Weather"
-            asked = cfg.get("air", "pollen_every", fallback="").strip()
-            pollen = {"google_key": cfg.get("air", "google_api_key", fallback="").strip(),
-                      "zip_code": cfg.get("air", "pollen_zip", fallback="").strip(), "db_path": db_path,
-                      "every": service.every(cfg, "air", "every", air.EVERY_S, air.EVERY_S),
-                      "pollen_every": service.every(cfg, "air", "pollen_every", 0, air.POLLEN_FLOOR_S) if asked else None}
-            threading.Thread(target=air.run, args=(at["latitude"], at["longitude"], contact, write_path), kwargs=pollen,
-                             daemon=True, name="air").start()
-        else:
-            log.warning("Air quality is on but [station] latitude/longitude are not set; air quality off")
 
     # The sources, named (catalog.py): sources.json for the namespace, and the owner's own
     # fetched sources ([source.<name>] in config.ini) started.

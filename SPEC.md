@@ -845,8 +845,10 @@ exactly as it did:
    a Reading may carry a `doc` instead of fields; the database subscriber keeps it for its
    sensor (the quakes table, `quakes.json`), it never enters the readings table, and only a
    subscriber chosen for that sensor is handed it. One reading a round, not one a quake:
-   USGS answers in batches, and the page file is rewritten once a round. Air with pollen,
-   then the forecast, follow.
+   USGS answers in batches, and the page file is rewritten once a round.
+   *Built 1.8.19, air quality and pollen* (`cc0ac/transports/open_meteo_air.py`): one
+   transport carries two sensors, `air` and `pollen`, each on its own clock; which pollen
+   service answered is the saddlebag's receiver. The forecast follows.
 8. **The last round of renames** (3.4.1, 3.4.6): whatever is still goofy when the steps
    above are done. Renames before then go with the step they belong to.
 

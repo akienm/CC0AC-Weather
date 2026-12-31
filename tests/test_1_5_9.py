@@ -71,8 +71,10 @@ class Pollen(unittest.TestCase):
         day = {"source": "x", "scale": 5, "days": [{"day": "2026-12-10", "index": 1, "types": []}]}
         google = mock.Mock(return_value=day) if google_answers else mock.Mock(side_effect=OSError("down"))
         sources = [("google-pollen", google), ("pollen-com", mock.Mock(return_value=day))]
+        from cc0ac.transports import open_meteo_air
         with mock.patch.object(air.iolog, "report"), self.assertNoLogs("acurite", "ERROR"):
-            return air.fetch_pollen({"errors": {}}, sources, "KEY", None, every)
+            _reading, answered = open_meteo_air.pollen_round(sources, "KEY", [])
+            return open_meteo_air.pollen_wait(answered, every)
 
     def test_google_every_6_hours(self):
         self.assertEqual(self.next_fetch(True), 6 * 3600)
@@ -160,11 +162,11 @@ class OnlineSuccess(unittest.TestCase):
 
 
 class Wired(unittest.TestCase):
-    """run_daemon hands [air] every and pollen_every to air.run."""
+    """The air transport hands [air] every and pollen_every to its loop."""
 
     def asked(self, ini: str) -> dict:
-        import signal
-        from cc0ac import capture, config as station_config
+        from cc0ac import config as station_config
+        from cc0ac.transports import open_meteo_air
         got = {}
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -172,23 +174,8 @@ class Wired(unittest.TestCase):
             path.write_text(f"[device]\nwrite_path = {root}\n[station]\nlatitude = 32.7\nlongitude = -108.2\n"
                             f"[air]\nenabled = true\npollen_zip = 12345\n{ini}")
             cfg = station_config.load_config(path)
-            before = signal.getsignal(signal.SIGTERM)
-            try:
-                source = mock.Mock(NAME="none", enabled=lambda cfg: True, run=lambda cfg, emit: None)
-                with mock.patch.object(capture, "load_sources", return_value=[source]), \
-                     mock.patch.object(capture, "load_outputs", return_value=[]), \
-                     mock.patch.object(capture.iolog, "keep"), mock.patch.object(capture.service, "keep"), \
-                     mock.patch.object(capture.alerts, "service_started", return_value="started"), \
-                     mock.patch.object(capture.alerts, "service_stopping", return_value="stopping"), \
-                     mock.patch.object(capture.climate, "run"), \
-                     mock.patch.object(air, "run", side_effect=lambda *a, **k: got.update(k)):
-                    capture.run_daemon(cfg, path)
-                    for _ in range(100):      # air.run is started on its own thread
-                        if got:
-                            break
-                        time.sleep(0.02)
-            finally:
-                signal.signal(signal.SIGTERM, before)
+            with mock.patch.object(open_meteo_air, "carry", side_effect=lambda *a, **k: got.update(k)):
+                open_meteo_air.run(cfg, lambda r: None)
         return got
 
     def test_unset(self):

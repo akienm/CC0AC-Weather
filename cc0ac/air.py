@@ -17,9 +17,12 @@ Either gives a pollen forecast for today and tomorrow: one index per day, its
 level and colour, and the plants behind it. Without either, the card leaves
 pollen out.
 
-One thread fetches every hour (the model's steps are hourly) and keeps the last
-good copy when a fetch fails, so the page shows an old reading with its age and
-the error rather than nothing.
+Air quality and pollen are sensors (SPEC 5.2, step 7). The lookup is their transport
+(transports/open_meteo_air.py: hourly, the model's steps being hourly), which emits
+readings of `air` and `pollen`. This file holds what both halves share (the services'
+addresses and how to read their answers) and the database's half, record(): it
+keeps the last good copy when a fetch fails, so the page shows an old reading with
+its age and the error rather than nothing.
 
 History, for the charts (given the database): every hour's AQI and pollutants go
 to the air_hours table, and each day's pollen index and plants to pollen_days
@@ -284,113 +287,61 @@ def write(write_path: Path, doc: dict) -> None:
     write_atomic(write_path / "air.js", f"window.ACURITE_AIR = {body};\n")
 
 
-def keep_history(db_path: Path | None, lat: float, lon: float, contact: str, zip_code: str,
-                 pollen_due: float, now: float) -> float:
-    """One round of history: the air hours missing since the last stored one, and
-    (when due) pollen.com's past 30 days. Returns when pollen's backfill is next due.
-    A failure is logged and named to iolog; it never stops air.json."""
-    if db_path is None:
-        return pollen_due
-    con = sqlite3.connect(db_path, timeout=30)
-    try:
-        store.open_air(con)
-        try:
-            past = days_to_fetch(store.last_air_hour(con), now)
-            n = store.store_air_hours(con, fetch_history(lat, lon, contact, past, now))
-            log.info("Air history: %d hours stored (%d days asked for)", n, past)
-            iolog.report("open-meteo-air-history", True, f"{n} hours")
-        except Exception as exc:
-            log.warning("Air history fetch failed: %s", exc)
-            iolog.report("open-meteo-air-history", False, f"air history: {exc}")
-        if zip_code and now >= pollen_due:
-            try:
-                n = store.store_pollen_days(con, "pollen.com", 12, fetch_pollen_com_history(zip_code), replace=False)
-                log.info("Pollen history: %d days from pollen.com", n)
-                iolog.report("pollen-com-history", True, f"{n} days")
-                pollen_due = now + POLLEN_BACKFILL_S
-            except Exception as exc:
-                log.warning("Pollen history from pollen.com failed: %s", exc)
-                iolog.report("pollen-com-history", False, f"pollen history: {exc}")
-                pollen_due = now + RETRY_S
-    finally:
-        con.close()
-    return pollen_due
+# What air.json says besides the readings themselves: the last good copy of each part and
+# the last error of each. The database subscriber keeps it while the station runs.
+_OUT: dict[str, dict] = {}
 
 
-def keep_pollen(db_path: Path | None, forecast: dict) -> None:
-    """Each day of a pollen forecast into pollen_days, the newest answer for a day kept."""
+def _store(db_path: Path | None, do) -> None:
     if db_path is None:
         return
     con = sqlite3.connect(db_path, timeout=30)
     try:
         store.open_air(con)
-        store.store_pollen_days(con, forecast["source"], forecast["scale"], forecast["days"])
+        do(con)
     finally:
         con.close()
 
 
-def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str = "", zip_code: str = "",
-        db_path: Path | None = None, every: float = EVERY_S, pollen_every: float | None = None) -> None:
-    """Forever: air.json every hour, the last good copy of each part kept through a failed fetch,
-    and (given db_path) the history the charts draw from."""
-    out: dict[str, Any] = {"source": "Open-Meteo (CAMS model)", "errors": {}}
-    sources = pollen_sources(lat, lon, google_key, zip_code)
-    pollen_due = 0.0
-    air_at = pollen_at = 0.0     # when each is next fetched: a pollen site that's down for days
-    while True:                  # is retried on its own, without the air quality fetched every 5 min
-        now = time.time()
-        if now >= air_at:       # the history too: its air hours come from the same service
-            pollen_due = keep_history(db_path, lat, lon, contact, zip_code, pollen_due, now)
-            air_at = now + fetch_air(out, lat, lon, contact, every)
-        if sources and now >= pollen_at:
-            pollen_at = now + fetch_pollen(out, sources, google_key, db_path, pollen_every)
-        out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        write(write_path, out)
-        time.sleep(max(1.0, min([air_at] + ([pollen_at] if sources else [])) - time.time()))
-
-
-def fetch_air(out: dict, lat: float, lon: float, contact: str, every: float = EVERY_S) -> float:
-    """The air quality into `out`; seconds until the next fetch."""
-    try:
-        out.update(fetch(lat, lon, contact))
-        out["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        out["errors"].pop("air", None)
-        iolog.report("open-meteo-air", True, "air quality fetched")
-        return every
-    except Exception as exc:
-        # Loud in the log, named on the page; the last good copy stays.
-        log.warning("Air quality fetch failed: %s", exc)
-        iolog.report("open-meteo-air", False, f"air: {exc}")
-        out["errors"]["air"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: {exc}"
-        return RETRY_S
-
-
-def fetch_pollen(out: dict, sources: list, google_key: str, db_path: Path | None,
-                 every: float | None = None) -> float:
-    """The pollen forecast into `out` from the first source that answers; seconds until the next fetch:
-    `every` if set, else the pace of the source that answered."""
-    failed = []
-    answered = ""
-    for name, get in sources:     # the first that answers
-        try:
-            forecast = get()
-            if not forecast["days"]:
-                raise ValueError("no days in its answer")
-            out["pollen_forecast"] = {**forecast, "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+def record(reading: Any, write_path: Path, db_path: Path | None) -> None:
+    """The database subscriber, handed a reading of the sensor `air` or `pollen` (SPEC 5.2):
+    its history into air_hours / pollen_days, its latest into air.json. A failed fetch (the
+    error in its saddlebag) keeps the last good copy and names the error on the page."""
+    doc = reading.doc or {}
+    bag = (reading.saddlebags or [{}])[0]
+    out = _OUT.setdefault(str(write_path), {"source": "Open-Meteo (CAMS model)", "errors": {}})
+    when = bag.get("received_utc") or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    part = "air" if reading.sensor_id == "air" else "pollen"
+    if part == "air":
+        if doc.get("hours"):
+            _store(db_path, lambda con: store.store_air_hours(con, doc["hours"]))
+        if doc.get("now") is not None:
+            out.update(doc["now"])
+            out["updated"] = when
+    else:
+        if doc.get("history"):
+            _store(db_path, lambda con: store.store_pollen_days(con, "pollen.com", 12, doc["history"], replace=False))
+        forecast = doc.get("forecast")
+        if forecast is not None:
+            out["pollen_forecast"] = {**forecast, "updated": when}
             try:
-                keep_pollen(db_path, forecast)
+                _store(db_path, lambda con: store.store_pollen_days(con, forecast["source"], forecast["scale"],
+                                                                    forecast["days"]))
             except Exception as exc:     # the card still shows it; only the history missed a day
                 log.warning("Pollen history not stored: %s", exc)
-            iolog.report(name, True, "pollen fetched")
-            answered = name
-            break
-        except Exception as exc:
-            said = _redact(str(exc), google_key)
-            log.warning("Pollen from %s failed: %s", name, said)
-            iolog.report(name, False, f"pollen: {said}")
-            failed.append(f"{name}: {said}")
-    if len(failed) < len(sources):
-        out["errors"].pop("pollen", None)    # one that failed before the next answered is in the log
-        return every or POLLEN_EVERY_S.get(answered, EVERY_S)
-    out["errors"]["pollen"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: " + "; ".join(failed)
-    return RETRY_S
+    if bag.get("error"):
+        out["errors"][part] = f"{when}: {bag['error']}"
+    elif doc.get("now" if part == "air" else "forecast") is not None:
+        out["errors"].pop(part, None)
+    out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    write(write_path, out)
+
+
+def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str = "", zip_code: str = "",
+        db_path: Path | None = None, every: float = EVERY_S, pollen_every: float | None = None) -> None:
+    """The transport and the database's half wired together without a station (the tests,
+    a one-off run): transports/open_meteo_air.py carries, record() keeps."""
+    from cc0ac.transports import open_meteo_air
+    _OUT.pop(str(write_path), None)
+    open_meteo_air.carry(lat, lon, contact, lambda r: record(r, write_path, db_path), google_key, zip_code,
+                         history=db_path is not None, every=every, pollen_every=pollen_every)
