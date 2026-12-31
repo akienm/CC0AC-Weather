@@ -213,7 +213,7 @@ def bundle(cfg: configparser.ConfigParser, out_dir: Path | None = None) -> Path:
     parts["backup.json"] = _tail(CONFIG_DIR / "backup.json", 50)
     parts["alert-rules.txt"] = alert_rules_text(cfg)
     parts["alert-state.json"] = timing(CONFIG_DIR / "alert-state.json")
-    write_path = Path(renames.folder(cfg, "~/AcuRite")).expanduser()
+    write_path = Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser()
     parts["alerts.json"] = timing(write_path / "alerts.json")     # the banners on the dashboard now
     try:
         # What the readings decoded to, with the sensors' names left out.

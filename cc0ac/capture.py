@@ -250,7 +250,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
     service.keep()
     if diagnostics.in_docker():
         diagnostics.keep_docker_log()
-    write_path = Path(renames.folder(cfg)).expanduser()
+    write_path = Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser()
     write_path.mkdir(parents=True, exist_ok=True)
     sensors = sensor_map(cfg)
 
@@ -495,7 +495,7 @@ def main() -> None:
     if args.check or args.test_alert:
         iolog.keep()
     if args.check:
-        write_path = Path(renames.folder(cfg)).expanduser()
+        write_path = Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser()
         print(alerts.check(cfg, write_path))
         print(alerts.check_weather(cfg, write_path))
         try:

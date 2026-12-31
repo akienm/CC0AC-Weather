@@ -874,7 +874,7 @@ def radio_state(cfg: configparser.ConfigParser, usb: Path = USB) -> dict:
 
 def _current_json(cfg: configparser.ConfigParser) -> dict:
     try:
-        path = Path(renames.folder(cfg, "~/AcuRite")).expanduser() / "current.json"
+        path = Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser() / "current.json"
         got = json.loads(path.read_text())
         return got if isinstance(got, dict) else {}
     except (OSError, ValueError):

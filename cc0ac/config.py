@@ -173,7 +173,7 @@ def display_order(sensors: SensorNames, sensor_id: str, name: str) -> tuple:
 
 def database_path(cfg: configparser.ConfigParser) -> Path:
     """The wrangler's one database: [database] file, else weather.db in its folder."""
-    return Path(renames.database_file(cfg) or Path(renames.folder(cfg)).expanduser() / "weather.db").expanduser()
+    return Path(renames.database_file(cfg) or Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser() / "weather.db").expanduser()
 
 
 def reception_window_s(cfg: configparser.ConfigParser) -> float:
@@ -415,6 +415,23 @@ def save_config(config_path: Path, text: str) -> None:
         _write_kept(files[root], parts[root], mode, keep_previous=True)
 
 
+def supervised() -> bool:
+    """Whether something starts this program again when it exits: the boot loader, or a
+    systemd service whose own process this is. INVOCATION_ID alone doesn't say so: a
+    desktop's terminal (Konsole, measured Dec 31) is itself started by systemd and passes
+    it down to every shell, so a station started by hand there would exit on a settings
+    save and stay down. SYSTEMD_EXEC_PID names the process systemd started (systemd 248
+    and later); older ones are told by the parent, which is PID 1 for a service."""
+    if os.environ.get("CC0AC_BOOTLOADER_ROOT"):
+        return True
+    if not os.environ.get("INVOCATION_ID"):
+        return False
+    started = os.environ.get("SYSTEMD_EXEC_PID")
+    if started:
+        return started == str(os.getpid())
+    return os.getppid() == 1
+
+
 def restart_soon(delay: float = 1.0) -> None:
     """Restart the whole program once the browser has its answer. Under the boot
     loader or systemd it exits and they start it again, which also ends a running
@@ -423,7 +440,7 @@ def restart_soon(delay: float = 1.0) -> None:
         time.sleep(delay)
         for handler in logging.getLogger().handlers:
             handler.flush()
-        if os.environ.get("CC0AC_BOOTLOADER_ROOT") or os.environ.get("INVOCATION_ID"):
+        if supervised():
             os._exit(0)
         os.execv(sys.executable, [sys.executable, str(Path(sys.argv[0]).resolve()), *sys.argv[1:]])
     threading.Thread(target=restart, daemon=True).start()

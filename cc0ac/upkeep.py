@@ -129,7 +129,7 @@ def split_share(path: str) -> tuple[str, str]:
 
 def snapshot(cfg: configparser.ConfigParser, config_path: Path, dest: Path) -> Path:
     """The backup file, made in folder dest."""
-    write_path = Path(renames.folder(cfg)).expanduser()
+    write_path = Path(renames.folder(cfg, renames.DEFAULT_FOLDER)).expanduser()
     db = Path(renames.database_file(cfg) or write_path / "weather.db").expanduser()
     name = f"cc0ac-weather-{socket.gethostname()}-{datetime.now():%Y%m%d-%H%M}.tar.gz"
     out = dest / name

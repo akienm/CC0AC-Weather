@@ -2040,6 +2040,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.28** · Dec 31, 2026
+- **A station started by hand on a Linux desktop restarts after a settings save.** A
+  desktop's terminal (Konsole, measured) passes systemd's `INVOCATION_ID` down to every
+  shell, and the station took that to mean a service would start it again: it saved,
+  answered "Saved; restarting.", exited, and stayed down. It now counts as run by a service
+  only when the boot loader started it, or when systemd's `SYSTEMD_EXEC_PID` is its own
+  process (on older systemd, when its parent is PID 1). Tried both ways for real: by hand
+  from a desktop shell it starts over in place; as a systemd service it exits and systemd
+  starts it again.
+- **A `[station]` section with no `folder`** means the default folder, `~/AcuRite` (as
+  config.ini.example has it), instead of stopping at start with a traceback.
+
 **1.8.27** · Dec 31, 2026
 - **Names, last round done** ([NAMES.md](NAMES.md) section 12): the word "transport" is
   gone. The `/things` page's heading now matches its tabs (Source plugins · Output plugins ·

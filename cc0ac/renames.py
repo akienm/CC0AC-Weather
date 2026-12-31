@@ -210,6 +210,9 @@ def config_files(paths: list[Path]) -> list[str]:
 
 # ── 1.8.24: the settings ─────────────────────────────────────────────────────
 
+DEFAULT_FOLDER = "~/AcuRite"   # config.ini.example's [station] folder, and the wizard's
+
+
 def folder(cfg: configparser.ConfigParser, fallback: str | None = None) -> str:
     """The wrangler's folder ([wrangler] folder; [device] write_path before 1.8.24).
     No fallback and none set: NoOptionError, as cfg.get would."""
