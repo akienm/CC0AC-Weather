@@ -11,9 +11,8 @@ from __future__ import annotations
 
 import configparser
 import logging
-import urllib.parse
-import urllib.request
 
+from cc0ac import service
 from cc0ac.iolog import report
 from cc0ac.sources import OUTDOOR_TYPES, Reading
 
@@ -21,6 +20,7 @@ log = logging.getLogger("acurite")
 
 NAME = "weather-underground"
 WU_URL = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
+pace = service.Pace("weather_underground")
 
 # Reading fields → Weather Underground's upload names, and decimal places.
 WU_FIELDS = {"temp_f": ("tempf", 1), "humidity_pct": ("humidity", 0), "dew_point_f": ("dewptf", 1),
@@ -55,13 +55,16 @@ def params(cfg: configparser.ConfigParser, reading: Reading) -> dict | None:
 
 def send(cfg: configparser.ConfigParser, reading: Reading) -> None:
     p = params(cfg, reading)
-    if p is None:
+    if p is None or not pace.due(0):        # every reading, unless WU asked us to wait
         return
-    try:
-        with urllib.request.urlopen(WU_URL + "?" + urllib.parse.urlencode(p), timeout=10) as resp:
-            answer = resp.read().decode().strip()
-        log.info("WU upload OK: %s", answer)
-        report(NAME, True, answer)
-    except Exception as exc:
-        log.warning("WU upload failed: %s", exc)
-        report(NAME, False, str(exc))
+    answer = service.call(WU_URL, p, timeout=10)
+    pace.mark()
+    pace.answered(answer, 60)
+    status, body = answer
+    if status == 200:
+        log.info("WU upload OK: %s", body)
+        report(NAME, True, body)
+    else:
+        why = f"{status} {body[:200]}" if status else body
+        log.warning("WU upload failed: %s", why)
+        report(NAME, False, why)

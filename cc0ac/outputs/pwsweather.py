@@ -39,7 +39,9 @@ def send(cfg: configparser.ConfigParser, reading: Reading) -> None:
     due = station.take(cfg, reading)
     if due is None:
         return
-    status, body = get(URL, params(cfg, *due))
+    answer = get(URL, params(cfg, *due))
+    station.answered(cfg, answer)
+    status, body = answer
     try:
         ok = status == 200 and json.loads(body).get("success") is not False
     except ValueError:

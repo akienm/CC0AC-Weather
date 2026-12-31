@@ -81,7 +81,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, hub_point, names, pace, quakes
+from cc0ac import air, catalog, hub_point, names, pace, quakes, service
 from cc0ac.recorder import (
     Recorder,
 )
@@ -252,6 +252,7 @@ def _check_loop(config_path: Path | None, every: float = CHECK_EVERY_S) -> None:
 
 def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) -> None:
     iolog.keep()
+    service.keep()
     if diagnostics.in_docker():
         diagnostics.keep_docker_log()
     write_path = Path(cfg.get("device", "write_path")).expanduser()

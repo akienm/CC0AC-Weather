@@ -811,6 +811,11 @@ right place for a limiter"*). It holds:
 - **The call:** the station's contact header, a timeout, and a log that never shows a key.
 - **One report per call** for the status page, which each output now makes its own way.
 
+*Built 1.8.12* (`cc0ac/service.py`): the pace, kept in `~/.cc0ac-weather/pace/<name>.json`,
+and the call; Weather Underground, Windy, PWSweather, Weathercloud and CWOP pace through it.
+The credentials and the one report come with the subscribers (step 2), and the downloads
+move onto it in step 4.
+
 A transport or subscriber then says only what is its own: where to call, and how its
 fields are read or written.
 

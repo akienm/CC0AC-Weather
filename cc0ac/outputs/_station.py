@@ -12,6 +12,10 @@ Atlas sends its values a few at a time, and its first message is often wind alon
 so Windy read the station as one that reports no temperature), or for one
 `every_minutes`, whichever comes first. Internet weather (the online source) is never a station:
 it is someone else's measurement, or a model's.
+
+How often is the station's pace (cc0ac.service.Pace, SPEC 5.12): it remembers the
+last upload across a restart, so a restarted station waits out the rest of the
+interval, and it holds off as long as the network asked when it says "too many".
 """
 
 from __future__ import annotations
@@ -20,18 +24,13 @@ import configparser
 import logging
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path
 
+from cc0ac import service
+from cc0ac.service import SOFTWARE, VERSION  # noqa: F401  (outputs import them from here)
 from cc0ac.sources import OUTDOOR_TYPES, Reading
 
 log = logging.getLogger("acurite")
-
-VERSION = (Path(__file__).resolve().parent.parent.parent / "VERSION").read_text().split("/")[0].strip()
-SOFTWARE = f"CC0AC-Weather-{VERSION}"
 
 
 class Station:
@@ -40,9 +39,12 @@ class Station:
         self.sensor_id: str | None = None
         self.fields: dict = {}
         self.when: datetime | None = None   # the latest reading's time, UTC
-        self.last_upload: float | None = None
+        self.pace = service.Pace(section)
         self.first_heard: float | None = None
         self.lock = threading.Lock()
+
+    def every(self, cfg: configparser.ConfigParser) -> float:
+        return 60 * cfg.getint(self.section, "every_minutes", fallback=self.every_minutes)
 
     def take(self, cfg: configparser.ConfigParser, reading: Reading) -> tuple[dict, datetime] | None:
         """Add a reading; the station's fields and their time if an upload is due now."""
@@ -58,17 +60,21 @@ class Station:
                 return None
             self.fields.update({k: v for k, v in reading.fields.items() if v is not None})
             self.when = _utc(reading.sensor_utc or reading.received_utc)
-            every = 60 * cfg.getint(self.section, "every_minutes", fallback=self.every_minutes)
+            every = self.every(cfg)
             now = time.monotonic()
             if self.first_heard is None:
                 self.first_heard = now
-            if self.last_upload is None:
-                if "temp_f" not in self.fields and now - self.first_heard < every:
-                    return None
-            elif now - self.last_upload < every:
+            if not self.pace.due(every):
                 return None
-            self.last_upload = now
+            # Since this start, wait for a temperature or one interval, whichever is first.
+            if "temp_f" not in self.fields and now - self.first_heard < every:
+                return None
+            self.pace.mark()
             return dict(self.fields), self.when
+
+    def answered(self, cfg: configparser.ConfigParser, answer) -> None:
+        """What the network said back; a "too many" holds the next upload off."""
+        self.pace.answered(answer, self.every(cfg))
 
 
 def _utc(text: str) -> datetime:
@@ -105,25 +111,12 @@ def needs(cfg: configparser.ConfigParser, section: str, *keys: str) -> bool:
     return not missing
 
 
-def get(url: str, params: dict) -> tuple[int, str]:
+def get(url: str, params: dict) -> service.Answer:
     """GET url?params; the status and body, errors included (they say why)."""
-    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params),
-                                 headers={"User-Agent": SOFTWARE})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return resp.status, resp.read().decode(errors="replace").strip()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode(errors="replace").strip()
+    return service.call(url, params)
 
 
-def post(url: str, body: bytes, headers: dict) -> tuple[int, str]:
+def post(url: str, body: bytes, headers: dict) -> service.Answer:
     """POST body to url; the status and body. A server that can't be reached is
     status 0 with the reason, so it is reported like any other failure."""
-    req = urllib.request.Request(url, data=body, method="POST", headers={"User-Agent": SOFTWARE, **headers})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return resp.status, resp.read().decode(errors="replace").strip()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode(errors="replace").strip()
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        return 0, str(getattr(exc, "reason", exc))
+    return service.call(url, body=body, headers=headers)

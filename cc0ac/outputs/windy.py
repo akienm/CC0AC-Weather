@@ -37,7 +37,9 @@ def send(cfg: configparser.ConfigParser, reading: Reading) -> None:
     due = station.take(cfg, reading)
     if due is None:
         return
-    status, body = get(URL, params(cfg, *due))
+    answer = get(URL, params(cfg, *due))
+    station.answered(cfg, answer)
+    status, body = answer
     if status == 200:
         log.info("Windy upload OK")
     else:

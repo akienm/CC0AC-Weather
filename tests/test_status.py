@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE))
 from cc0ac import alerts        # noqa: E402
 from cc0ac import diagnostics   # noqa: E402
 from cc0ac import iolog         # noqa: E402
+from cc0ac import service       # noqa: E402
 from cc0ac.outputs import windy   # noqa: E402
 from cc0ac.sources import Reading   # noqa: E402
 
@@ -87,7 +88,7 @@ class SentLog(Kept):
         cfg["windy"] = {"enabled": "true", "station_id": "abc", "password": "secret-pw"}
         saved = windy.get
         windy.get = lambda url, params: (400, "Provided password is invalid")
-        windy.station.sensor_id, windy.station.last_upload = None, None
+        windy.station.sensor_id, windy.station.pace = None, service.Pace("windy")
         try:
             windy.send(cfg, Reading(source="acurite-access", sensor_id="1", type="Atlas",
                                     received_utc="2026-10-24T20:00:00Z", raw="r", fields={"temp_f": 50.0}))

@@ -80,8 +80,10 @@ class WhereReadingsGo(unittest.TestCase):
             cfg = config.load_config(path)
             before = signal.getsignal(signal.SIGTERM)
             try:
+                # The station keeps its send logs and paces in the home folder; a test keeps neither.
                 with mock.patch.object(capture, "load_sources", return_value=[source]), \
-                     mock.patch.object(capture, "load_outputs", return_value=[output]):
+                     mock.patch.object(capture, "load_outputs", return_value=[output]), \
+                     mock.patch.object(capture.iolog, "keep"), mock.patch.object(capture.service, "keep"):
                     capture.run_daemon(cfg, path)
                 time.sleep(0.5)       # the output thread takes its last reading off the queue
             finally:

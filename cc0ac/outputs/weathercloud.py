@@ -65,7 +65,10 @@ def send(cfg: configparser.ConfigParser, reading: Reading) -> None:
     due = station.take(cfg, reading)
     if due is None:
         return
-    status, body = get(URL, params(cfg, *due))
+    answer = get(URL, params(cfg, *due))
+    status, body = answer
+    # Weathercloud says "too often" as a 200 whose body is "429".
+    station.answered(cfg, (429, body) if body == "429" else answer)
     ok = status == 200 and body == "200"
     if ok:
         log.info("Weathercloud upload OK")

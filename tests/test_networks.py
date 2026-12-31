@@ -43,8 +43,8 @@ class TheStation(unittest.TestCase):
         self.assertEqual(when, WHEN)
         self.assertIsNone(s.take(c, reading()))                    # not due again yet
         self.assertIsNone(s.take(c, reading(sid="00009999")))      # another sensor
-        with mock.patch.object(_station.time, "monotonic", return_value=s.last_upload + 301):
-            self.assertIsNotNone(s.take(c, reading()))
+        s.pace.last -= 301                                         # five minutes on
+        self.assertIsNotNone(s.take(c, reading()))
 
     def test_named_sensor_wins(self):
         s, c = _station.Station("windy", 5), cfg(windy={"sensor": "00005678"})
@@ -54,7 +54,7 @@ class TheStation(unittest.TestCase):
     def test_readings_merge(self):
         s, c = _station.Station("windy", 5), cfg(windy={})
         s.take(c, reading(temp_f=70.0))
-        s.last_upload = None
+        s.pace.last = None
         fields, _ = s.take(c, reading(humidity_pct=40))
         self.assertEqual((fields["temp_f"], fields["humidity_pct"]), (70.0, 40))
 

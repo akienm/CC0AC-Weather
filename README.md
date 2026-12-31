@@ -1936,6 +1936,16 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.12** · Dec 30, 2026
+- **Uploads wait as long as the network asks, and remember across a restart**
+  ([SPEC 5.12](SPEC.md#512-talking-to-a-service-one-piece-for-both-directions)). A restarted
+  station used to upload at once, minutes after its last upload, and Windy refused it ("too
+  many requests"): 23 of its 24 refusals in a week came right after a restart. Now each upload
+  remembers when it last sent, and when a network says "wait" (a `Retry-After`, Windy's
+  `retry_after`, Weathercloud's "429", a bare 429) it waits that long, at most a day. Weather
+  Underground, Windy, PWSweather, Weathercloud and CWOP all use it. The memory is kept in
+  `~/.cc0ac-weather/pace/`.
+
 **1.8.11** · Dec 30, 2026
 - **Saddlebags** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the first step of
   sensors, transports and subscribers. A sensor emits and a transport (the hub, the radio, a
