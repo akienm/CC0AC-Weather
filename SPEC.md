@@ -206,14 +206,15 @@ links them: `atlas.temperature` is one thing, seen from each side.
 | Root | What lives there | Example |
 |---|---|---|
 | `source` | what emits: each sensor (5.2), and what only it knows about itself | `source.atlas.radio_id`, `source.forecast.office` |
-| `input` | the input plugins, what carries the sources into the system: radios, the hub, the code that does a lookup; their settings, how their last fetch went, their saddlebags (5.2) | `input.rtl_433.frequency`, `input.weather_service.last.ok` |
+| `source_plugin` | the source plugins, what carries the sources into the system: radios, the hub, the code that does a lookup; their settings, how their last fetch went, their saddlebags (5.2) | `source_plugin.rtl_433.frequency`, `source_plugin.weather_service.last.ok` |
 | `database` | the channels as stored: history, stored units, summaries | `database.atlas.temperature`, `.unit = F` |
 | `process` | what works things out: dew point, alerts, summaries, publishing, backups | `process.dewpoint` writes `atlas.dew_point` |
 | `display` | the surfaces, and how each one shows things | `display.dashboard.atlas.temperature.color` |
 | `station` | facts every root reads: its location, its name, the owner's own details | `station.location`, `station.owner.name` |
 
-- **"Transport" is now "input plugin"** (Akien, Dec 31: *"we can drop transport and make them all
-  plugins. specifically input plugins"*). NAMES.md has the words; the rest of this spec still
+- **"Transport" is now "source plugin"** (Akien, Dec 31: *"make it sensor plugins or source plugins
+  for input. just 'input' is too vague for my taste"*); a subscriber that sends outside is an
+  output plugin. NAMES.md has the words; the rest of this spec still
   says transport until the last round of renames (NAMES.md section 12).
 - **A source and a transport are not the same** (Akien, Dec 31: *"A transport carries the
   sources into the system."* and *"the code that does a URL lookup is a transport. But the

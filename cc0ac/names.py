@@ -61,7 +61,7 @@ FIELD_OF = {channel: field for field, (channel, _) in CHANNELS.items()}
 DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
 
 # The six roots (SPEC 3.4.0, NAMES.md). A sensor's key may not be one of them, nor a document's name.
-ROOTS = ("source", "input", "database", "process", "display", "station")
+ROOTS = ("source", "source_plugin", "database", "process", "display", "station")
 RESERVED = (set(ROOTS) | set(DOCUMENTS) | set(catalog.BUILT_IN)
             | {"outlook", "sky", "advisories", "warnings", "sensors"})
 

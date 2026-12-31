@@ -49,7 +49,7 @@ class TheDictionary(unittest.TestCase):
         self.same("2 Roots", set(names.ROOTS))
 
     def test_transports(self):
-        self.same("4 Input plugins", set(plugins(transports)))
+        self.same("4 Source plugins", set(plugins(transports)))
 
     def test_sensors_built_in(self):
         code = {s for mod in plugins(transports).values() for s in getattr(mod, "SENSORS", ())}
@@ -81,16 +81,16 @@ class TheDictionary(unittest.TestCase):
 
     def test_the_reader_sees_a_missing_name(self):
         """The section reader itself: a name left out of a table is not read as listed."""
-        text = "## 4 Input plugins\n\n| Name | x |\n|---|---|\n| `rtl_433` | radio |\n\n## 5 Next\n| `nope` | |\n"
-        self.assertEqual(section("4 Input plugins", text), {"rtl_433"})
+        text = "## 4 Source plugins\n\n| Name | x |\n|---|---|\n| `rtl_433` | radio |\n\n## 5 Next\n| `nope` | |\n"
+        self.assertEqual(section("4 Source plugins", text), {"rtl_433"})
         with self.assertRaises(AssertionError):
             section("9 Missing", text)
 
 
 class TheRules(unittest.TestCase):
     def test_six_roots_reserved(self):
-        """input is a root, so a source can't be given it as its key."""
-        self.assertIn("input", names.RESERVED)
+        """source_plugin is a root, so a source can't be given it as its key."""
+        self.assertIn("source_plugin", names.RESERVED)
 
     def test_the_spec_points_here(self):
         spec = (ROOT / "SPEC.md").read_text()
