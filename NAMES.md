@@ -4,8 +4,8 @@
 it isn't here, add it in the same change that brings it in, with what it means. If a name
 here already means the thing, use it; if it means something else, pick another.
 
-`tests/test_names.py` holds this file to the code: it fails when the code uses a transport,
-sensor, subscriber, channel, document, root, display element or display kind that isn't
+`tests/test_names.py` holds this file to the code: it fails when the code uses an input plugin,
+source, subscriber, channel, document, root, display element or display kind that isn't
 listed here, and when this file lists one the code doesn't have. The words in section 1
 and the file forms in section 3 aren't checked by code. The SPEC says how each thing
 works; this file says what each name means, and is where a name is decided.
@@ -30,16 +30,17 @@ What the words mean when we use them about this system.
 | source | what emits: anything whose output we capture. A tower, the Atlas, the forecast, the quake feed, a GPS, one day the truck. The data a lookup brings back is a source. The word in the model and in names. | the code that does the lookup; a query |
 | sensor | plain English for a source that measures something; not a separate idea (Akien, Dec 31: "you're right"). | |
 | query | asking a database for values (a face reading `database.atlas.temperature` is one). Not a source, and shaped differently. | a source |
-| transport | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. Its job is to standardize and package what a source gives so every subscriber can understand it. | the data it carries |
-| reading | one sensor's values at one time. Heard through two transports, it is still one reading, with two saddlebags. | a row per transport |
-| saddlebag | what one transport alone knows about a reading it carried: the hub's raw post, the radio's signal, what a lookup asked and how it went. A reading carries one per transport that carried it. | the reading's values |
+| input plugin | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. Its job is to standardize and package what a source gives so every subscriber can understand it. Was called a transport while the model was worked out (Akien, Dec 31: "we can drop transport and make them all plugins. specifically input plugins"). | the data it carries |
+| plugin | a piece of code a thing loads by name (`plugin = rtl_433`), the first time it's needed: always a name from the shipped plugin folders or the owner's own, never a path. | |
+| reading | one source's values at one time. Carried in by two input plugins, it is still one reading, with two saddlebags. | a row per input plugin |
+| saddlebag | what one input plugin alone knows about a reading it carried: the hub's raw post, the radio's signal, what a lookup asked and how it went. A reading carries one per input plugin that carried it. | the reading's values |
 | channel | one kind of value a sensor gives: `temperature`, `humidity` (section 7). | a radio channel (A/B/C), which is a sensor's `channel` |
 | subscriber | what a sensor's readings are handed to: the database, Weather Underground, Windy, AcuRite. | a display |
 | push / pull | how a subscriber gets values: handed them as they come (push), or asks when it wants them (pull). Displays pull from the database. | |
 | database | the subscriber that keeps everything, and the one door faces read through: a face reads `database.*` and nothing else. One per wrangler; its file is named by a setting read first, so it can be called anything (`weather.db` on a house). | the file alone |
 | document | a whole file of data under one name (`forecast`, `quakes`), as against a sensor's channels (section 8). | a filelet |
 | process | what works things out from other values: dew point, the pressure outlook, alerts. | |
-| wrangler | what gathers, keeps and works things out: its transports, sources, database and processes. A weather wrangler, a truck wrangler, a trailer wrangler. | a server; the box it runs on |
+| wrangler | what gathers, keeps and works things out: its input plugins, sources, database and processes. A weather wrangler, a truck wrangler, a trailer wrangler. | a server; the box it runs on |
 | face | the side of a wrangler you look at: the dashboard in a browser, the phone widget, a kiosk, the tricorder's screen. One wrangler has many faces. | a surface, which is what a face shows |
 | device | a physical box: the Pi, a phone, the truck's computer, the tricorder. It runs a wrangler, a face, or both, and has settings of its own (screen, Wi-Fi, battery, which wrangler a face talks to). | a sensor on it (a GPS is a sensor) |
 | outfit | everything one owner has: their wranglers, faces and devices. The owner belongs to the outfit (`outfit.owner`), not to any one wrangler. | |
@@ -53,9 +54,8 @@ What the words mean when we use them about this system.
 | pane | a block of the dashboard (`pane_air`); a group. | a card |
 | card | a box with a title and rows, inside a pane. | a pane |
 | row | one line in a card: a label, a value, a format. | |
-| plugin | the code a thing's file names (`plugin = rtl_433`), loaded the first time it's needed; always a name from the shipped plugin folders or the owner's own, never a path. | |
 | creds | a thing's credentials, alone in its own `<name>.<kind>.creds` file, never served and never shown back. | settings |
-| pagelet | the small settings form one thing (a transport, a subscriber) gets in the editor, drawn from the fields its plugin publishes. | a filelet |
+| pagelet | the small settings form one thing (an input plugin, a subscriber) gets in the editor, drawn from the fields its plugin publishes. | a filelet |
 | display_name | what a surface shows in place of a name; changes any time. | the name |
 | key | the name a sensor is given the first time the station sees it (`atlas`, `livingroom`), kept in names.json and never given to anything else. | its radio id |
 
@@ -67,7 +67,7 @@ Every full name starts with one of these, which says which side of a thing it is
 | Root | What lives there |
 |---|---|
 | `source` | what emits: each sensor, and what only it knows about itself (`source.atlas.radio_id`) |
-| `transport` | what carries sources in: its settings, its last fetch, its saddlebags (`transport.rtl_433.frequency`) |
+| `input` | the input plugins: each one's settings, its last fetch, its saddlebags (`input.rtl_433.frequency`) |
 | `database` | the channels as stored, and every value a display may read (`database.atlas.temperature`) |
 | `process` | what works things out (`process.dewpoint`) |
 | `display` | the surfaces and how each one shows things (`display.dashboard.atlas.temperature.color`) |
@@ -82,17 +82,18 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | `config.ini` | the station's settings, one section per part (the older form, read under the files below) |
 | `secrets.env` | credentials, until each thing has its own `.creds` |
 | `display.ini` | the station's own display settings: `[display.<unit>]`, a property at a time |
-| `<name>.transport.ini`, `<name>.transport.creds` | one transport's settings, and its credentials |
-| `<name>.sensor.ini` | one sensor's settings |
+| `<name>.input.ini`, `<name>.input.creds` | one input plugin's settings, and its credentials |
+| `<name>.source.ini` | one source's settings |
 | `<name>.subscriber.ini`, `<name>.subscriber.creds` | one subscriber's settings, and its credentials |
 | `names.json` | the keys given to sensors, and the keys retired |
 | `sources.json` | the old source catalog, written for the status page (section 9) |
 | `current.json`, `<document>.json` | what the station writes for the pages to read |
 | `weather.db` | the database's history |
 
-## 4 Transports
+## 4 Input plugins
 
-Each transport's `NAME`, as its file under `cc0ac/transports/` gives it.
+Each input plugin's `NAME`, as its file under `cc0ac/transports/` gives it (the folder and
+the names' hyphens are on the list in section 12).
 
 | Name | Carries in |
 |---|---|
@@ -104,12 +105,12 @@ Each transport's `NAME`, as its file under `cc0ac/transports/` gives it.
 | `open-meteo-air` | air quality and pollen |
 | `usgs-quakes` | earthquakes near the station, from USGS |
 
-## 5 Sensors built in
+## 5 Sources built in
 
-The sensors a transport names itself (its `SENSORS`). The sensors a radio or the hub hears
+The sources an input plugin names itself (its `SENSORS`). The sources a radio or the hub hears
 are named when first heard (`atlas`, `tower2`) and aren't listed here.
 
-| Name | Is | Carried by |
+| Name | Is | Carried in by |
 |---|---|---|
 | `forecast` | the Weather Service's forecast for this spot | `weather-service` |
 | `airport` | the nearest airport's weather now | `weather-service` |
@@ -186,18 +187,18 @@ from `forecast.json` (`cc0ac/names.py` `DOCUMENTS`).
 ## 9 The old source catalog
 
 The entries of `sources.json` (`cc0ac/catalog.py` `BUILT_IN`), which the status page and
-`database.source.<name>.*` read. It is from before sensors and transports were told apart,
-so it mixes transports, sensors and processes under one word: on the list in section 12.
+`database.source.<name>.*` read. It is from before sources and input plugins were told apart,
+so it mixes input plugins, sources and processes under one word: on the list in section 12.
 
 | Name | Is really |
 |---|---|
-| `hub` | the `acurite-access` transport |
-| `radio` | the `rtl_433` transport |
-| `console` | the `console` transport |
-| `online` | the `online` transport |
-| `forecast` | the `weather-service` transport |
-| `air` | the `open-meteo-air` transport |
-| `quakes` | the `usgs-quakes` transport |
+| `hub` | the `acurite-access` input plugin |
+| `radio` | the `rtl_433` input plugin |
+| `console` | the `console` input plugin |
+| `online` | the `online` input plugin |
+| `forecast` | the `weather-service` input plugin |
+| `air` | the `open-meteo-air` input plugin |
+| `quakes` | the `usgs-quakes` input plugin |
 | `climate` | a process: records and normals |
 | `measured` | the owner's own measurements |
 | `derived` | a process: dew point, feels like, the outlook |
@@ -332,56 +333,63 @@ piece of work is done is fixed in the last round.
   database can be called anything and a house's stays `weather.db`.
 - **`[device] write_path`** is the wrangler's folder, not a box's setting → `wrangler.folder`
   (`device` is now a box).
-- **Q: the `display` root and faces.** A face is an app, not a place: one CC0AC Weather app
-  runs in the bedroom, the bath, by the door and on phones (Akien, Dec 31). Proposed:
-  `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one the others inherit
-  from), `cc0ac_weather_web` and `cc0ac_weather_android`. Where a copy runs (the bedroom
-  tablet) is a device, and its differences are `device.<name>.*`.
+- **Faces are apps** (Akien, Dec 31): one CC0AC Weather app runs in the bedroom, the bath, by
+  the door and on phones. `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one
+  the others inherit from), `cc0ac_weather_web` and `cc0ac_weather_android`. Where a copy
+  runs is a device, and its differences are `device.<name>.*`; every box gets its own, even
+  a Pi with no screen (Akien: "works for me"). The kiosk names (`display.kiosk.<room>`) go.
+- **The wranglers:** one today, `weather`. Its outfit and the others (truck, trailer, phone)
+  are room left for what comes; the outfit's name is set on the wrangler, never in this
+  public file.
 
-**Transports**
+**Input plugins** (were transports: Akien, Dec 31, "we can drop transport and make them all
+plugins. specifically input plugins")
 
-- **`source.<transport>`** (`[source.hub]`, `[source.radio]`, `source.weather-service.*`)
-  → `transport.<name>.*`: they name pipes, and a source is what emits.
+- **`transport` → `input`** everywhere: the root (`input.<name>.*`), the folder
+  `cc0ac/transports/` → `cc0ac/inputs/`, `<name>.transport.ini` → `<name>.input.ini`, the
+  transport editor → the input editor, SPEC section 5's word.
+- **`source.<input plugin>`** (`[source.hub]`, `[source.radio]`, `source.weather-service.*`)
+  → `input.<name>.*`: they name pipes, and a source is what emits.
 - **Hyphens → underscores:** `acurite-access` → `acurite_access`, `weather-service` →
   `weather_service`, `open-meteo-air` → `open_meteo_air`, `usgs-quakes` → `usgs_quakes`,
-  `weather-underground` → `weather_underground`; the `online` transport's sources
+  `weather-underground` → `weather_underground`; the `online` input plugin's sources
   `nws-<station>` → `nws_<station>`, `open-meteo` → `open_meteo`. A name has no hyphens.
-- **Q: one transport, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`).
-  Proposed: a **plugin** is the code (`acurite_access`, `rtl_433`) and a **transport** is
-  one running copy of it with its own name, which defaults to the plugin's name. A second
-  radio is `rtl_433_2`, or whatever the owner calls it. `hub` and `radio` go.
-- **`Reading(source=...)`** names the transport → `Reading(transport=...)`.
-- **Transport docstrings** say "as a source" → "a transport".
+- **One plugin, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`): the plugin's
+  name is the name. `hub` and `radio` go. A second copy of one plugin (a second radio) is
+  room left, not built.
+- **`Reading(source=...)`** names the input plugin → `Reading(input=...)`.
+- **Input plugin docstrings** say "as a source" → "an input plugin".
 - **Creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
-  `weather_underground.subscriber.creds`, `weather_service.transport.creds`.
+  `weather_underground.subscriber.creds`, `weather_service.input.creds`.
 
 **The old catalog (section 9) dissolves** into the three it mixes: `sources.json` goes, and
-the status page reads `transport.*`, `source.*` and `process.*`.
+the status page reads `input.*`, `source.*` and `process.*`.
 
-- `hub`, `radio`, `console`, `online`, `forecast`, `air`, `quakes` → the transports
+- `hub`, `radio`, `console`, `online`, `forecast`, `air`, `quakes` → the input plugins
   `acurite_access`, `rtl_433`, `console`, `online`, `weather_service`, `open_meteo_air`,
   `usgs_quakes`.
 - `climate`, `derived`, `sky`, `status` → processes: `process.climate`, `process.derived`,
   `process.sky`, `process.status`. `station` (the wrangler's own facts and checks) →
   `process.wrangler`.
-- **Q: `measured`**, what the owner measures by hand: proposed a source (the owner with a
-  ruler), carried in by the dashboard's form as its transport.
-- **Q: `maps`**, the Maps pane's pictures: proposed a process (`process.maps`) that writes
-  their addresses into the database from `[maps]` and the forecast's radar. The pictures
-  themselves are NOAA's, fetched by the face.
+- **`measured`**, what the owner measures by hand, is a source: the owner with a ruler,
+  carried in by the dashboard's form as its input plugin (Akien: "kewl!").
+- **`maps`**: each picture's latest address is a value in the database, written by a process
+  (`process.maps`) from `[maps]` and the forecast's radar; the face reads the address and
+  fetches the picture or stream itself (Akien: "latest image url, and streams and image urls
+  as direct reads make sense to me"). Keeping the picture itself in the database is room left.
 
 **Display elements**
 
-- **Q: one pattern for element names.** Today `row.wind`, `pane_air`, `outdoor_card`,
+- **One pattern for element names** (Akien: "all of the things in q9 makes sense"). Today `row.wind`, `pane_air`, `outdoor_card`,
   `top_updated`, `status_station` and the editor's `card_soil`. Proposed: a whole element is
   `<kind>_<name>` (`pane_air`, `card_outdoor`, `row_wind`, `chart_outdoor`, `page_dashboard`);
   a dot means a part of something (`widget.days`); a filelet that draws one item of a list
   is `item_<name>` (`item_hour`, `item_day`, `item_quake`). So `top_updated` → `row_updated`,
   `top_weather_alerts` → `notice_weather_alerts`, `status_station` → `card_status_station`.
-- **`status_sources`** ("Heard from") shows transports → `card_status_transports`, and
+- **`status_sources`** ("Heard from") shows input plugins → `card_status_inputs`, and
   `status_sends` ("Sent to") → `card_status_subscribers`.
 
 **The SPEC**
 
-- **3.4.3's heading, "Sources write channels":** its "sources" are transports → replaced by
+- **3.4.3's heading, "Sources write channels":** its "sources" are input plugins → replaced by
   section 5, and removed.
