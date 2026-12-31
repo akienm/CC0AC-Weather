@@ -1462,13 +1462,13 @@ and why a file was left out if one was.
 
 **Editing them in the browser (1.8.17).** You don't have to write these files by
 hand. Open **`/things`** on the station (linked from the Status page and the page
-editor as "Transports, uploads, sensors"). It has one tab per kind:
+editor as "Source plugins, output plugins, sources"). It has one tab per kind:
 
-- **Transports** and **Uploads**: a card for each plugin, with exactly the settings
+- **Source plugins** and **Output plugins**: a card for each plugin, with exactly the settings
   that plugin publishes, an **On** box and, for an upload, push or pull. A password
   or key is never shown back: its box says *set* or *not set*, and typing in it
   replaces it.
-- **Sensors**: each sensor's name, icon, link, calibration, what its readings are
+- **Sources**: each sensor's name, icon, link, calibration, what its readings are
   for, outdoors or not, `also`, and which uploads get its readings.
 
 **Save** writes only the fields you changed, into that thing's own file beside
@@ -2039,6 +2039,15 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.27** · Dec 31, 2026
+- **Names, last round done** ([NAMES.md](NAMES.md) section 12): the word "transport" is
+  gone. The `/things` page's heading now matches its tabs (Source plugins · Output plugins ·
+  Sources), and the SPEC says source plugin throughout, keeping the old word only inside
+  Akien's own quotes. SPEC 3.4.0 no longer keeps its own copy of the roots: NAMES.md is the
+  one list. Links into the SPEC's old section 5 heading still land. Nothing is left on the
+  renames list; what was kept on purpose, and what is room left for later, is written
+  there.
 
 **1.8.26** · Dec 31, 2026
 - **Names, fourth round: the display elements** ([NAMES.md](NAMES.md) section 10): every

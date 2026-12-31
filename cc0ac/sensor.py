@@ -47,7 +47,7 @@ FILES: list[dict] = []
 
 
 @lru_cache(maxsize=None)
-def transport_names() -> dict[str, str]:
+def plugin_spellings() -> dict[str, str]:
     """Every way a source plugin may be named ({acurite_access, acurite-access} → acurite-access):
     a file may use its plugin's name or the name its readings carry."""
     out = {}
@@ -76,7 +76,7 @@ def _list(text: str) -> list[str]:
 def _check(sid: str, values: dict) -> None:
     for item in _list(values.get("also", "")):
         via, _, other = item.partition(":")
-        if not other or via.strip() not in transport_names():
+        if not other or via.strip() not in plugin_spellings():
             raise ValueError(f"also = {item}: give a source plugin ({', '.join(source_plugin.plugin_names())}), a colon "
                              "and its ID there")
         if not ID.fullmatch(other.strip()):
@@ -134,7 +134,7 @@ def aliases(cfg: configparser.ConfigParser) -> dict[tuple[str, str], str]:
         sid = section.strip().lower()
         for item in _list(cfg.get(section, "also", raw=True, fallback="")):
             via, _, other = item.partition(":")
-            name = transport_names().get(via.strip())
+            name = plugin_spellings().get(via.strip())
             if not name or not ID.fullmatch(other.strip()):
                 log.warning("[%s] also = %s isn't a source plugin and an ID; left out", section, item)
                 continue

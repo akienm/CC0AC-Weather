@@ -188,7 +188,7 @@ atlas.emojicon = ☀️             display settings, with their own leaves:
 atlas.emojicon.size              size, colour, ...
 atlas.wind.normal, atlas.wind.gusts
 dashboard.atlas.temperature    how the dashboard shows it: size, colour, format
-station.owner.name             the owner's own details are names too
+outfit.owner.name              the owner's own details are names too
 ```
 
 **Two kinds of name:**
@@ -197,40 +197,34 @@ station.owner.name             the owner's own details are names too
 
 The addressing is the same for both.
 
-#### 3.4.0 Six roots
+#### 3.4.0 The roots
 
-Every full name starts with one of six roots, which say **which side of a thing** a
-name is about. The rest of the name is the same under every root, and that tail is what
-links them: `atlas.temperature` is one thing, seen from each side.
+Every full name starts with a root, which says **which side of a thing** a name is about.
+The rest of the name is the same under every root, and that tail is what links them:
+`atlas.temperature` is one thing, seen from each side. **The roots, and every name in use,
+are listed in NAMES.md** (section 2), the one dictionary; this spec doesn't keep a second
+copy. In short: `source` (what emits), `source_plugin` (what carries the sources in),
+`database` (the channels as stored), `process` (what works things out), `output_plugin`
+(what sends outside), `display` (the surfaces), and `wrangler`, `outfit` and `device` (the
+wrangler's own facts, everything one owner has, and one box's settings).
 
-| Root | What lives there | Example |
-|---|---|---|
-| `source` | what emits: each sensor (5.2), and what only it knows about itself | `source.atlas.radio_id`, `source.forecast.office` |
-| `source_plugin` | the source plugins, what carries the sources into the system: radios, the hub, the code that does a lookup; their settings, how their last fetch went, their saddlebags (5.2) | `source_plugin.rtl_433.frequency`, `source_plugin.weather_service.last.ok` |
-| `database` | the channels as stored: history, stored units, summaries | `database.atlas.temperature`, `.unit = F` |
-| `process` | what works things out: dew point, alerts, summaries, publishing, backups | `process.dewpoint` writes `atlas.dew_point` |
-| `display` | the surfaces, and how each one shows things | `display.dashboard.atlas.temperature.color` |
-| `station` | facts every root reads: its location, its name, the owner's own details | `station.location`, `station.owner.name` |
-
-- **"Transport" is now "source plugin"** (Akien, Dec 31: *"make it sensor plugins or source plugins
-  for input. just 'input' is too vague for my taste"*); a subscriber that sends outside is an
-  output plugin. NAMES.md has the words; the rest of this spec still
-  says transport until the last round of renames (NAMES.md section 12).
-- **A source and a transport are not the same** (Akien, Dec 31: *"A transport carries the
+- **A source and a source plugin are not the same** (Akien, Dec 31: *"A transport carries the
   sources into the system."* and *"the code that does a URL lookup is a transport. But the
-  data resulting from the URL lookup is a source."* and *"A sensor is a source."*). The Weather Service's fetch is
-  `transport.weather-service`; the forecast it brings back is `source.forecast`. The radio
-  is `transport.rtl_433`; atlas, which it hears, is `source.atlas`.
-- **Under `display`, `source` and `transport`, the next segment is always a declared
-  surface, sensor or transport** (`dashboard`, `kiosk.bedroom`, `atlas`, `rtl_433`), so `display.dashboard.atlas` can't be
-  misread as a thing called "dashboard".
+  data resulting from the URL lookup is a source."* and *"A sensor is a source."*; then
+  *"make it sensor plugins or source plugins for input. just 'input' is too vague for my
+  taste"*). The Weather Service's fetch is `source_plugin.weather_service`; the forecast it
+  brings back is `source.forecast`. The radio is `source_plugin.rtl_433`; atlas, which it
+  hears, is `source.atlas`.
+- **Under `display`, `source` and `source_plugin`, the next segment is always a declared
+  surface, source or source plugin** (`dashboard`, `atlas`, `rtl_433`), so
+  `display.dashboard.atlas` can't be misread as a thing called "dashboard".
 - **Short names resolve by where they're written.** Inside a dashboard filelet,
   `{{atlas.temperature}}` means `display.dashboard.atlas.temperature` if that's set, and
   otherwise `database.atlas.temperature` (3.4.2, 3.4.5).
-- "For now" (Akien, Dec 28): five roots until building shows a sixth is needed. Building
-  showed it (Dec 31): `transport` is the sixth. Today's names still put transports under
-  `source` (`[source.hub]`, `source.weather-service.last.ok`); they move to `transport`
-  as this work goes (3.4.1, 3.4.6).
+- "For now" (Akien, Dec 28): five roots until building shows more are needed. Building
+  showed them (Dec 31): the source plugins, the output plugins, and the wrangler, outfit
+  and device that replaced `station`. Names written under the old roots (`station.*`,
+  `[source.hub]`) still read.
 
 #### 3.4.1 A name is for ever
 
@@ -260,13 +254,12 @@ change any time. A thing with no `display_name` shows its name.
 A filelet in the dashboard that asks for `atlas.temperature.color` gets the first of
 `dashboard.atlas.temperature.color`, `atlas.temperature.color`, and the default for
 temperatures. Defaults sit high in the tree, and each surface says only how it differs:
-the bedroom kiosk can set `kiosk.bedroom.atlas.temperature.size` and leave the rest.
+a phone's face can set `cc0ac_weather_android.dashboard.atlas.temperature.size` and leave the rest.
 
-#### 3.4.3 Sources write channels
+#### 3.4.3 What writes the channels
 
-*Being replaced by section 5 (sensors, transports and subscribers), as that is built.*
-
-A source is a type, its settings, and the names it writes. Three types:
+*Section 5 says how this is built: sources, the source plugins that carry them in, and the
+subscribers.* Three ways a value comes to be written:
 
 | Type | Runs | Examples |
 |---|---|---|
@@ -274,12 +267,12 @@ A source is a type, its settings, and the names it writes. Three types:
 | **triggered** | when something arrives | the radio; the hub's posts; a webhook |
 | **programmed** | computed from the clock and place, or from other channels | sun and moon, solstices; dew point, feels like, rain today |
 
-A parser is code, chosen by name; everything else about a source is settings. **The
+A parser is code, chosen by name; everything else about a source plugin is settings. **The
 decoder declares what it fills:** rtl_433's `temperature_F` from the sensor whose
 `radio.id` is 1234 goes to `atlas.temperature`. The radio's details live under `atlas`
 too, and nothing else reads them.
 
-**The payoff:** a phone is just another set of sources writing the same kind of names
+**The payoff:** a phone is just another set of sources, carried in by its own plugins, writing the same kind of names
 (its barometer writes `phone.pressure`, its GPS `phone.location`), and the same units
 draw it. That is the Travel Kit's display layer, for free.
 
@@ -310,7 +303,7 @@ source.atlas.temperature  →  database.atlas.temperature  →  display.dashboar
   and the forecast's radar; the pane draws whatever the database holds, and the browser
   fetches it. An animated map, a webcam, a picture of anything: the same.
 - **What a display may be given:** `database.*` (every value the station holds, the
-  station's own facts included: `database.station.name`) and `display.*` (how the surface
+  wrangler's own facts included: `database.wrangler.name`) and `display.*` (how the surface
   shows things, and the page's own state as `display.page.*`: the hours shown, what is
   open). `values.js`, the widget's values and the status page's values are all of this
   shape and no other.
@@ -349,7 +342,7 @@ They are kept on the units, and set in display.ini:
 **Every name is decided in [NAMES.md](NAMES.md), and checked there before a new one is made**
 (Akien, Dec 31: *"we need a 'names.md' that will become the cannonical dictionary. when
 creating a new name, we check there."*). It holds the words we use about the system, the
-roots, the files, and every transport, sensor, subscriber, channel, document and display
+roots, the files, and every source plugin, sensor, subscriber, channel, document and display
 element by name, each with what it means. `tests/test_names.py` holds it to the code both
 ways: a name the code uses and NAMES.md doesn't list is a failing test, and so is a name
 NAMES.md lists that the code doesn't have. This spec says how things work; it no longer
@@ -604,7 +597,9 @@ Anthony's ask, and the Travel Kit's widget, from one piece of code.
 **Open:** whether the Play Store copy and the sideloaded one differ here (Anthony can't
 sideload, and the Play listing is still waiting on Akien's account).
 
-## 5. Sensors, transports and subscribers
+<a id="5-sensors-transports-and-subscribers"></a>
+
+## 5. Sources, source plugins and subscribers
 
 Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source model in
 3.4.3 as it is built, piece by piece (5.11).
@@ -628,59 +623,59 @@ Agreed with Akien, Dec 30, 2026. Not built yet. It takes over from the source mo
 | Kind | What it is | Examples |
 |---|---|---|
 | **sensor** | anything whose output we capture | atlas; each indoor sensor; the NWS forecast; air quality; earthquakes; the truck's engine; the trailer's tanks |
-| **sensor_transport** | the pipe a sensor's output comes out of | the AcuRite Access hub; the USB radio (rtl_433); a console's uploads; the Weather Service; Open-Meteo; USGS; the Tricorder's links to the trailer and the truck |
+| **source plugin** | the pipe a sensor's output comes out of | the AcuRite Access hub; the USB radio (rtl_433); a console's uploads; the Weather Service; Open-Meteo; USGS; the Tricorder's links to the trailer and the truck |
 | **subscriber** | anything that takes what a sensor emits | the database; AcuRite; Weather Underground; Windy; PWSweather; CWOP; MQTT; InfluxDB; a webhook |
 
-**Sensors emit; transports carry** (Akien, Dec 30: *"the transports functionally carry and
+**Sensors emit; source plugins carry** (Akien, Dec 30: *"the transports functionally carry and
 emit, but logically, the sensors emit. so the db subscribes to the sensors. the
-transports just get it there."*). Nothing subscribes to a transport.
+transports just get it there."*). Nothing subscribes to a source plugin.
 
 - **Online feeds are sensors too** (Akien, Dec 30: *"even forecasts are sensors in this
   model. they're just sensing the outputs of other models."*). The NWS forecast for this
-  spot is a sensor, and the URL transport carries it, just as the radio carries atlas.
+  spot is a sensor, and the URL source plugin carries it, just as the radio carries atlas.
   Akien, Dec 31: *"The URL lookup code is a transport. But the national weather service
   data that we're looking up is a sensor. So the forecast, the weather right now, the
   earthquake data... Those are all sensors. Sensors that carry saddlebags for their
   transports."* So the forecast, current conditions, earthquakes, air quality and pollen
   are each a sensor; each of their readings carries the saddlebag of the lookup that
   brought it (what was asked, when, and what the service answered).
-  *Measured Dec 31:* only current conditions work this way today (the `online` transport
+  *Measured Dec 31:* only current conditions work this way today (the `online` source plugin
   emits readings with saddlebags). The forecast, earthquakes, air quality and pollen are
   still threads of their own that fetch and write a file (`forecast.json`, `quakes.json`,
   …) with no sensor and no saddlebag: step 7 (5.11).
 - **A sensor's identity is its name,** fixed for ever (3.4.1). One sensor can be carried by
-  more than one transport: the hub and the radio both hear atlas, and atlas is still one
+  more than one source plugin: the hub and the radio both hear atlas, and atlas is still one
   sensor (Akien, Dec 30: *"the same sensors show up in both, and that's ok."*). One
-  transport going quiet no longer takes the sensor with it.
+  source plugin going quiet no longer takes the sensor with it.
 - **Each reading carries saddlebags** (Akien, Dec 30: *"a package of transport data for
-  each transport it came from. sort of like saddlebags."*): one per transport that carried
-  it, packed by that transport. The radio's holds its signal strength and frequency; the
-  hub's holds the hub's post as it came. A saddlebag's shape is its transport's published
-  interface (5.6), so a subscriber may read one without reaching inside the transport.
+  each transport it came from. sort of like saddlebags."*): one per source plugin that carried
+  it, packed by that source plugin. The radio's holds its signal strength and frequency; the
+  hub's holds the hub's post as it came. A saddlebag's shape is its source plugin's published
+  interface (5.6), so a subscriber may read one without reaching inside the source plugin.
   Reception, which the status page already shows per sensor, is read from the saddlebags.
-  Every bag holds `transport`, `receiver`, `received_utc` and `sensor_utc`; each transport
+  Every bag holds `source plugin`, `receiver`, `received_utc` and `sensor_utc`; each source plugin
   module publishes the rest as `SADDLEBAG` (built 1.8.11):
 
-  | Transport | Its saddlebag, besides those |
+  | Source plugin | Its saddlebag, besides those |
   |---|---|
   | the hub (`acurite-access`) | `method`, `path` (with the query, as sent), `body` (a POST's), `content_type`, `user_agent` |
   | the radio (`rtl_433`) | `model`, `frequency_mhz`, `rssi_db`, `snr_db`, `noise_db`, `line` (rtl_433's message) |
   | a console (`console`) | `method`, `upload` (as the raw log shows it, password masked) |
   | a web service (`online`) | nothing more: the receiver names the service |
 - **The hub is a sensor too:** its battery and check-ins are its own readings, carried
-  by the hub transport.
-- **Each service is a transport of its own.** The Weather Service, Open-Meteo and USGS
+  by the hub source plugin.
+- **Each service is a source plugin of its own.** The Weather Service, Open-Meteo and USGS
   each use the same URL plugin with their own credentials (5.4) and their own limit on
-  how often they ask; there is no one transport called "URL".
-- **A transport knows how to hear, not what things mean.** It turns what it hears into
-  readings tagged with the sensor's identity on that transport (a radio ID, a hub's
+  how often they ask; there is no one source plugin called "URL".
+- **A source plugin knows how to hear, not what things mean.** It turns what it hears into
+  readings tagged with the sensor's identity on that source plugin (a radio ID, a hub's
   sensor number, a URL and its parser). Which identity is which sensor is the sensor's
-  own setting (5.4), not the transport's.
+  own setting (5.4), not the source plugin's.
 
 ### 5.3 The flow: everything emits to subscribers
 
 ```
-sensor   (carried by its transports) ──push──▶ the database, AcuRite, ...
+sensor   (carried by its source plugins) ──push──▶ the database, AcuRite, ...
 database ──push──▶ Weather Underground, Windy, ...
 database ◀──pull── the displays
 ```
@@ -711,15 +706,15 @@ database ◀──pull── the displays
 
 ### 5.4 Each thing is a file
 
-Every sensor, transport and subscriber is a file of settings, as the pages are (Akien,
+Every sensor, source plugin and subscriber is a file of settings, as the pages are (Akien,
 Dec 30: *"sources can just be data. like the pages are."*).
 
 | File | Holds |
 |---|---|
-| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives) |
-| `<name>.sensor.ini` | the name (fixed) and display name; its kind; which transports carry it, with its identity on each; calibration; which subscribers it emits to |
+| `<name>.source_plugin.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives) |
+| `<name>.source.ini` | the name (fixed) and display name; its kind; which source plugins carry it, with its identity on each; calibration; which subscribers it emits to |
 | `<name>.subscriber.ini` | `plugin`; its settings; push or pull; when it is handed values (each reading, or every N minutes) |
-| `<name>.<kind>.creds` | that one thing's credentials, beside its `.ini`: `wu.subscriber.creds`, `nws.transport.creds` |
+| `<name>.<kind>.creds` | that one thing's credentials, beside its `.ini`: `weather_underground.output_plugin.creds`, `weather_service.source_plugin.creds` |
 | `<page>.display.ini` | the pages, as now (section 3) |
 
 - **Only `.creds` files hold credentials, and the station never serves one** (Akien, Dec
@@ -738,12 +733,12 @@ Dec 30: *"sources can just be data. like the pages are."*).
 - **Today's `secrets.env` keeps working.** A thing with no `.creds` file of its own reads
   its key from `secrets.env`, as now, until its pagelet saves one.
 - **A station keeps working as it is set up today.** Its config.ini is read as these
-  files until the owner saves one, and the built-in sources become built-in transports
+  files until the owner saves one, and the built-in sources become built-in source plugins
   and sensors with the same settings.
 
 ### 5.5 Plugins: code chosen by name, loaded when named
 
-Some transports and subscribers are only settings: the URL transport with the `json`
+Some source plugins and subscribers are only settings: the URL source plugin with the `json`
 parser, or the webhook subscriber. Others need code of their own: the Access hub has
 its own conversation to hold, and the USB radio drives a decoder. That code is a
 **plugin**.
@@ -752,21 +747,21 @@ its own conversation to hold, and the USB radio drives a decoder. That code is a
   (Akien, Dec 30: *"imported at runtime as needed based on acurite_access.source.ini? i
   actually kinda like that"*). A station without a radio never loads the radio code.
 - **A file can name a plugin, never a path or a module.** The name must match
-  `^[a-z][a-z0-9_]*$` and a file in the plugins the station ships (`transports/`,
+  `^[a-z][a-z0-9_]*$` and a file in the plugins the station ships (`source_plugins/`,
   `subscribers/`), or in the owner's own plugin folder, which only the owner can write to
   on disk. The editors write these files from a web page, so letting a file name any code
   would let one saved form run anything on the station.
 - **A plugin that can't be found or won't load is loud.** It goes on the status page and
-  in the log, and that transport or subscriber doesn't run. The rest of the station
+  in the log, and that source plugin or subscriber doesn't run. The rest of the station
   carries on.
 - **Today's folders are already plugins in all but name.** `sources/` (`run(cfg, emit)`)
-  become transports, and `outputs/` (`send(cfg, reading)`, each in its own thread)
+  become source plugins, and `outputs/` (`send(cfg, reading)`, each in its own thread)
   become subscribers. What changes is that a file names which ones run and what they
   hear.
 
 ### 5.6 Things ask; they never reach inside
 
-**Each sensor, transport and subscriber talks to the others only through what it
+**Each sensor, source plugin and subscriber talks to the others only through what it
 publishes** (Akien, Dec 30: *"things can ask questions of other things, they just can't
 reach inside."*). A plugin publishes:
 - what it answers when asked, such as `sending()`: am I on, and sending;
@@ -805,42 +800,42 @@ skip at `weather_underground.py:44` goes.
 editor** (Akien, Dec 30: *"that would be it's own page, it wouldn't share anything with
 the display page editor."*).
 - **Each thing's settings are a pagelet** (Akien, Dec 30), the same for uploads,
-  services, transports and sensors. A plugin publishes its own settings field by field,
+  services, source plugins and sensors. A plugin publishes its own settings field by field,
   and which of them are credentials. The editor draws the pagelet from that list and
   never knows what fields Weather Underground has (5.6). A credential field can be set
   or replaced, never shown back, as on the setup page today; it saves into the thing's
   `.creds` file.
 - **The page editor (3.10) knows only the database.** You drag `database.atlas.temperature`
   onto `display.atlas`, and `display.atlas.temperature` is made. It never sees a sensor,
-  a transport or a subscriber.
-- **The transport editor** knows plugins: a URL, how often, which keys, what triggers it.
+  a source plugin or a subscriber.
+- **The source plugin editor** knows plugins: a URL, how often, which keys, what triggers it.
 - **The sensor editor** knows identity and choices: a sensor's name, its display name,
-  which transports carry it, its calibration, and its list of subscribers.
+  which source plugins carry it, its calibration, and its list of subscribers.
 
 ### 5.9 Open
 
-- ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `transport` is a
-  sixth root for what carries it (3.4.0). Today's `source.<transport>` names move as
-  this work goes (3.4.6).
+- ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `source_plugin` is
+  the root for what carries it (3.4.0). The old `source.<plugin>` names moved in 1.8.24–1.8.25
+  and still read.
 - ~~**The same reading from two pipes.**~~ Settled Dec 31 (Akien): *"one reading heard
   by both is still one reading at one time, it can just have more than one transport
   attaching saddle bags to it."* How it is told, 5.13.
 - ~~Credentials for what goes out.~~ Settled Dec 30: each thing has its own `.creds`
-  file (5.4), uploads included, so an upload needs no outgoing transport.
+  file (5.4), uploads included, so an upload needs no outgoing source plugin.
 
 ### 5.10 The wiring map
 
 **Kept, and read-only** (Akien, Dec 30: *"i think a read only wiring map is a good
 idea."*). As section 5 is built it is redrawn as sensors → database → displays and
-uploads, with each sensor's transports drawn as the pipes beneath it, and push and pull
+uploads, with each sensor's source plugins drawn as the pipes beneath it, and push and pull
 drawn differently.
 
 ### 5.11 Order
 
 Each step is a release of its own, and each leaves a station that isn't set up looking
 exactly as it did:
-1. **Saddlebags.** A reading carries one per transport that carried it, and the
-   transports pack them. Everything after this leans on them. *Built 1.8.11, one carrier
+1. **Saddlebags.** A reading carries one per source plugin that carried it, and the
+   source plugins pack them. Everything after this leans on them. *Built 1.8.11, one carrier
    a reading; 1.8.21 joins one reading heard by two pipes (5.13).*
 2. **Subscribers.** First the service piece (5.12), and the uploads onto it, which ends
    Windy's refusals after a restart. Then today's outputs become subscriber plugins with
@@ -848,25 +843,25 @@ exactly as it did:
    database becomes one of them, and `sending()` and owner questions are published.
 3. **AcuRite.** Forwarding becomes a subscriber that reads the hub's saddlebag and doesn't
    wait. The AcuRite and Weather Underground question goes in, and the skip goes.
-4. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
-   loaded by name (5.5), with their `.creds` files and pagelets. The download transports
+4. **Source plugins.** Today's sources become source plugins with `.source_plugin.ini` files,
+   loaded by name (5.5), with their `.creds` files and pagelets. The download source plugins
    move onto the service piece (5.12), and `pace.py` folds into it.
-5. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
+5. **Sensors.** `.source.ini` files, one sensor carried by many source plugins, and
    subscriber lists per sensor.
-6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
+6. **Editors.** Source plugins, then sensors (5.8). The page editor carries on alongside.
 7. **Online data are sensors.** The forecast, earthquakes, air quality and pollen stop
-   being threads of their own: each lookup is a transport, and what it brings back is a
+   being threads of their own: each lookup is a source plugin, and what it brings back is a
    sensor's reading carrying that lookup's saddlebag, handed to its subscribers like any
    other. What the pages read stays where it is.
-   *Built 1.8.18, earthquakes* (`cc0ac/transports/usgs_quakes.py`, `cc0ac/documents.py`):
+   *Built 1.8.18, earthquakes* (`cc0ac/source_plugins/usgs_quakes.py`, `cc0ac/documents.py`):
    a Reading may carry a `doc` instead of fields; the database subscriber keeps it for its
    sensor (the quakes table, `quakes.json`), it never enters the readings table, and only a
    subscriber chosen for that sensor is handed it. One reading a round, not one a quake:
    USGS answers in batches, and the page file is rewritten once a round.
-   *Built 1.8.19, air quality and pollen* (`cc0ac/transports/open_meteo_air.py`): one
-   transport carries two sensors, `air` and `pollen`, each on its own clock; which pollen
+   *Built 1.8.19, air quality and pollen* (`cc0ac/source_plugins/open_meteo_air.py`): one
+   source plugin carries two sensors, `air` and `pollen`, each on its own clock; which pollen
    service answered is the saddlebag's receiver.
-   *Built 1.8.20, the forecast* (`cc0ac/transports/weather_service.py`): three sensors,
+   *Built 1.8.20, the forecast* (`cc0ac/source_plugins/weather_service.py`): three sensors,
    `forecast` (the cards, the grid, the nearest radar; Open-Meteo outside the US),
    `airport` (the nearest airport's observation and METARs) and `weather_alerts`. Each
    part keeps its own clock; a round emits one reading per sensor any of whose parts were
@@ -882,7 +877,7 @@ whole and listed with why. The database heads the Status page's Subscribers card
 gave is scrubbed from a diagnostics file whatever its key is called. Not yet: the pagelet (5.8),
 and a pull subscriber other than the pages. The creds split is optional; secrets.env stays.
 
-*Built 1.8.14* (step 3, `cc0ac/subscribers/acurite.py`): the hub transport answers the hub at
+*Built 1.8.14* (step 3, `cc0ac/output_plugins/acurite.py`): the hub source plugin answers the hub at
 once (`hub_answer()`, the time zone) and keeps nothing of AcuRite. The `acurite` subscriber is
 handed hub readings like any other, takes the post from the hub's saddlebag (5.2), held-back
 keys removed, and sends it on; an answer other than `{}` or the time zone is logged. It
@@ -893,31 +888,31 @@ answered. A station that relayed before keeps relaying (the update sets `[acurit
 from `[hub] relay` and a hub actually heard); a new one starts with it off, chosen on the
 setup page. Only readings of sensors sent on (`all`, `hide`) reach it now.
 
-*Built 1.8.15* (step 4, `cc0ac/transport.py`): `sources/` is `transports/`, each loaded by name
+*Built 1.8.15* (step 4, `cc0ac/source_plugin.py`): `sources/` is `source_plugins/`, each loaded by name
 through `cc0ac/plugins.py`, which subscribers now share (a name, never a path; one file per
-plugin; a file with a problem left out whole, loudly). Each transport publishes `SECTION` (the
+plugin; a file with a problem left out whole, loudly). Each source plugin publishes `SECTION` (the
 settings section it reads: `hub`, `capture`, `console`, `online`) and `SETTINGS`, and
-`<name>.transport.ini` with its `.creds` is read over that section; what a `.creds` gave is
+`<name>.source_plugin.ini` with its `.creds` is read over that section; what a `.creds` gave is
 scrubbed from diagnostics and never served. Every recurring download goes through
 `service.fetch()`, whose pace is per host: a 429 or a `Retry-After` holds that host, and only
 that host, until the wait it named, and the wait is kept across a restart beside the uploads'
 (`pace/host-<host>.json`, written only when a host asks). `pace.py`'s how-often settings are `service.every()`. The pagelets (5.8) are not
 built yet, for either kind: each plugin publishes what they will draw.
 
-*Built 1.8.16* (step 5, `cc0ac/sensor.py`): `<name>.sensor.ini` with `[sensor]` and `id =` is
+*Built 1.8.16* (step 5, `cc0ac/sensor.py`): `<name>.source.ini` with `[sensor]` and `id =` is
 read over that sensor's section, word for word (sensor settings are read raw). `also =
-<transport>:<id>, …` names the sensor's IDs on other transports; `emit()` gives a reading that
+<source plugin>:<id>, …` names the sensor's IDs on other source plugins; `emit()` gives a reading that
 arrives that way the sensor's own ID before anything else sees it, so it is recorded, shown
 and sent as one sensor and never added as a sensor of its own. `subscribers = …` names who is
 handed its readings (unset: every one sending; the database always, as the disposition says).
 Either spelling of a name is taken (`acurite_access` or `acurite-access`). A file naming an
-unknown transport or subscriber, a settings section, or a sensor another file already set is
+unknown source plugin or subscriber, a settings section, or a sensor another file already set is
 left out whole, loudly, and listed on the Status page's Sensors card; two sensors claiming one
 `also` get neither. No `.creds`: a sensor holds no keys. One broadcast heard by two
-transports is one reading with a saddlebag from each (5.13, 1.8.21).
+source plugins is one reading with a saddlebag from each (5.13, 1.8.21).
 
 *Built 1.8.17* (step 6, `cc0ac/things.py`, `things.html`): `/things` has one editor per kind
-(transports, uploads, sensors), sharing nothing with the page editor. A transport's or a
+(source plugins, uploads, sensors), sharing nothing with the page editor. A source plugin's or a
 subscriber's card is its pagelet, drawn from the plugin's `SETTINGS`; a secret field carries
 only whether it is set, and is set or replaced, never read back. `POST /things.cgi` (the setup
 page's door: same host, same `X-CC0AC-Config` header) saves one thing: plain settings into its
@@ -930,7 +925,7 @@ logins are not part of this (5.4).
 
 ### 5.12 Talking to a service: one piece for both directions
 
-A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber
+A download source plugin (the Weather Service, Open-Meteo, USGS) and an upload subscriber
 (Weather Underground, Windy, PWSweather) do the same thing in opposite directions: talk to
 a service on the internet, on a schedule, with a key, and behave when it says to slow
 down. So one piece does that talking for both (Akien, Dec 30: *"i suspect that the
@@ -949,7 +944,7 @@ and the call; Weather Underground, Windy, PWSweather, Weathercloud and CWOP pace
 The credentials and the one report come with the subscribers (step 2), and the downloads
 move onto it in step 4.
 
-A transport or subscriber then says only what is its own: where to call, and how its
+A source plugin or subscriber then says only what is its own: where to call, and how its
 fields are read or written.
 
 **Measured, the case that showed it was missing** (Dec 30): over the 7 days to Dec 30,
@@ -965,7 +960,7 @@ error.
 
 *"One reading heard by both is still one reading at one time, it can just have more than
 one transport attaching saddle bags to it"* (Akien, Dec 31). The hub and the radio both
-hear the same sensors; a broadcast both caught is kept once, with each transport's bag.
+hear the same sensors; a broadcast both caught is kept once, with each source plugin's bag.
 
 **What was measured** (akientiny, 7 days to Dec 31, 16,027 hub posts): the hub posts each
 sensor once every 5 minutes, the radio hears each one every 10–16 seconds. When a hub post
@@ -975,7 +970,7 @@ the radio has hundredths of a degree C). So the hub is carrying the broadcast th
 just kept.
 
 **The rule.** A reading is the one just kept for its sensor when:
-- it came by another transport, one that hasn't added a bag to that reading yet;
+- it came by another source plugin, one that hasn't added a bag to that reading yet;
 - it reached us at most `[station] same_reading_seconds` after it (default 20); and
 - where both have a temperature or a humidity, they agree (within 0.5 °F, 1 %).
 
@@ -983,17 +978,17 @@ Then its saddlebag is added to the kept reading, and so is any field the kept on
 have (the hub's pressure, which the radio can't hear). A field both have keeps the first
 value: one reading has one value, and which pipe came first decides it. The second
 copy's values stay in its saddlebag and its raw post, nothing thrown away. Otherwise it
-is a reading of its own, as before. A reading by one transport only (a hub with no radio)
+is a reading of its own, as before. A reading by one source plugin only (a hub with no radio)
 is never touched.
 
 **What each part does with it:**
 - **The database**: one row per reading. Joining updates the row with the fields it lacked,
-  and the added bag goes into `carried` (the row's id, transport, receiver, when, and the raw
+  and the added bag goes into `carried` (the row's id, source plugin, receiver, when, and the raw
   post). Reception counts read both, so the hub still counts every post it carried.
 - **The page and history.csv** take the added fields.
 - **Subscribers** are handed a reading once, when it is kept. When a bag adds fields, it is
   handed again, whole (an upload takes the pressure; it never sees it twice as two
-  readings). A subscriber that works from one transport's bag (AcuRite, which passes on the
+  readings). A subscriber that works from one source plugin's bag (AcuRite, which passes on the
   hub's post) says so (`CARRIED_BY`), and is handed the reading when that bag arrives.
 
 ## 6. Order

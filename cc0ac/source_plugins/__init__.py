@@ -18,8 +18,7 @@ A source module provides:
 emit(reading) records the reading and returns the sensor's entry in
 current.json (a dict with name, type and fields), which a source may log.
 
-Saddlebags (SPEC 5.2). A source is a sensor_transport: the sensor emits, the
-source plugin carries. Each reading carries one saddlebag for each source plugin that
+Saddlebags (SPEC 5.2). The source emits; its source plugin carries it in. Each reading carries one saddlebag for each source plugin that
 carried it, packed by that source plugin with saddlebag(): what every bag has
 (BAG_KEYS) and what this source plugin alone knows (its SADDLEBAG). A bag's shape is
 its source plugin's published interface, so a subscriber may read one without

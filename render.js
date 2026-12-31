@@ -23,7 +23,7 @@
 //   {{chart outdoor}}                   a place for a piece the page's own code draws
 //
 // A unit (a section of the map) has a kind; with no filelet of its own it is drawn by
-// its kind's filelet, "kind:<kind>". A surface ("dashboard", "kiosk.bedroom") reads
+// its kind's filelet, "kind:<kind>". A surface ("dashboard", "status") reads
 // display.<surface>.<name> before <name>: the most specific name wins (SPEC 3.4.2).
 //
 // The database is the only door (SPEC 3.4.5): the values given are database.* names (the

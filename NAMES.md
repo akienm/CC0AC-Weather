@@ -33,6 +33,7 @@ What the words mean when we use them about this system.
 | source plugin | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. Its job is to standardize and package what a source gives so every subscriber can understand it. Was called a transport while the model was worked out (Akien, Dec 31: "we can drop transport and make them all plugins", and "make it sensor plugins or source plugins for input. just 'input' is too vague for my taste"). | the data it carries |
 | plugin | a piece of code a thing loads by name (`plugin = rtl_433`), the first time it's needed: always a name from the shipped plugin folders or the owner's own, never a path. | |
 | reading | one source's values at one time. Carried in by two source plugins, it is still one reading, with two saddlebags. | a row per source plugin |
+| receiver | the one box a reading came through, as a person reads it on the cards and the status page: radio, hub, hub 2 (named in config.ini when there are several). A label, not a name in the namespace. | the source plugin, which is `acurite_access` or `rtl_433` |
 | saddlebag | what one source plugin alone knows about a reading it carried: the hub's raw post, the radio's signal, what a lookup asked and how it went. A reading carries one per source plugin that carried it. | the reading's values |
 | channel | one kind of value a sensor gives: `temperature`, `humidity` (section 7). | a radio channel (A/B/C), which is a sensor's `channel` |
 | output plugin | a subscriber that sends outside: Weather Underground, Windy, MQTT, a webhook. Pairs with the source plugins coming in (Akien, Dec 31: "good way to build it"). | the database, the subscriber that stays inside |
@@ -341,47 +342,40 @@ A sensor's key may not be a root (section 2) or an old root (`station`), a docum
 ## 12 Goofy: the list for the last round
 
 What has wound up goofy and isn't fixed yet. Each line: today's name → what it becomes,
-and why. **Q** marks a fix that waits on a question to Akien. Whatever is left when this
-piece of work is done is fixed in the last round.
+and why. **Q** marks a fix that waits on a question to Akien.
 
-**Words and roots**
+**Nothing is left to rename** (1.8.27). The round ran in five releases:
+
+- 1.8.23: source plugins and output plugins (were transports and subscribers), their files
+  and folders; `<name>.sensor.ini` → `<name>.source.ini`; no hyphens in plugin names.
+- 1.8.24: the settings files: `wrangler.ini`, `source_plugin.ini`, `output_plugin.ini`,
+  `database.ini`, each heading under its own root.
+- 1.8.25: the values: `station.*` → `wrangler.*`; the old catalog dissolved into source
+  plugins, sources and processes (section 9); `sources.json` → `wiring.json`.
+- 1.8.26: the display elements follow one pattern (section 10).
+- 1.8.27: the word "transport" is gone from the pages, the SPEC and the code's comments
+  (kept only inside Akien's own words, and in the code that moves old names to new).
+
+Every old name still reads, so nothing an owner wrote stops working.
+
+**Kept as they are, on purpose** (CC's call; Akien may overrule):
+
+- **`sensor_id`** (the column in the readings, `[source.sensor.<id>]`): the ID is a sensor's
+  own, printed on it or sent by it, and a sensor is a source that measures (section 1), so
+  the plain-English word is the right one there. Renaming the column would move every
+  station's history for no change in meaning.
+- **The receivers `hub`, `radio`, `hub 2`** on the cards and the status page are labels a
+  person reads (section 1, receiver), set in config.ini, not names in the namespace.
+
+**Room left: built when they're needed, not renames**
 
 - **`wrangler.location` reads a source** (a GPS, or the place typed in), never a setting of
-  its own. Today it is still the latitude and longitude typed in. (`station.*` → `wrangler.*`
-  and the new roots `outfit` and `device`: done in 1.8.25.)
-- **"sensor" → "source"** (Akien, Dec 31: "you're right"): `source` is the word in the model
-  and in names; "sensor" is plain English. Section 5 → "Sources built in", `<name>.sensor.ini`
-  → `<name>.source.ini`, the sensor editor → the source editor, `Reading.sensor_id` → the
-  source's own id. A query is not a source.
-- **Faces are apps** (Akien, Dec 31): one CC0AC Weather app runs in the bedroom, the bath, by
-  the door and on phones. `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one
-  the others inherit from), `cc0ac_weather_web` and `cc0ac_weather_android`. Where a copy
-  runs is a device, and its differences are `device.<name>.*`; every box gets its own, even
-  a Pi with no screen (Akien: "works for me"). The kiosk names (`display.kiosk.<room>`) go.
-- **The wranglers:** one today, `weather`. Its outfit and the others (truck, trailer, phone)
-  are room left for what comes; the outfit's name is set on the wrangler, never in this
-  public file.
-
-**Source plugins** (were transports: Akien, Dec 31, "make it sensor plugins or source plugins
-for input. just 'input' is too vague for my taste")
-
-- **One plugin, two names, still in the readings:** the receiver stored with each reading
-  is `hub` or `radio` (`cc0ac/status.py`, `cc0ac/wizard.py`, the reception figures), not
-  `acurite_access` or `rtl_433`. The wiring and the settings use the plugin's name since
-  1.8.24–1.8.25; the stored readings are history, so this one moves with a migration of the
-  readings table or is read through a map. A second copy of one plugin (a second radio) is
-  room left, not built.
-- **SPEC creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
-  `weather_underground.output_plugin.creds`, `weather_service.source_plugin.creds`.
-
-Done in 1.8.25: the old catalog dissolved into source plugins, sources and processes, each
-under its own root (section 9); `sources.json` became `wiring.json`; `measured` is a source;
-`maps` is `process.maps`, whose values are each picture's latest address (Akien: "latest
-image url, and streams and image urls as direct reads make sense to me").
-
-Done in 1.8.26: the display elements follow one pattern (section 10).
-
-**The SPEC**
-
-- **3.4.3's heading, "Sources write channels":** its "sources" are source plugins → replaced by
-  section 5, and removed.
+  its own. Today it is the latitude and longitude typed in at setup.
+- **Faces as a layer:** `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one
+  the others inherit from), `cc0ac_weather_web` and `cc0ac_weather_android`; where a copy
+  runs is a device, `device.<name>.*` (Akien, Dec 31). Today every face draws the same
+  surfaces (`display.<surface>.…`), and no `display.kiosk.<room>` name was ever written
+  (measured: none in the code or the shipped files), so there is nothing to rename; the
+  face layer comes when one face first needs to differ.
+- **The other wranglers** (truck, trailer, phone) and the outfit's name, set on the
+  wrangler, never in this public file.
