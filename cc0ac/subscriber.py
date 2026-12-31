@@ -30,6 +30,9 @@ A plugin publishes (subscribers/__init__.py):
                                              # other subscriber may ask it
     def questions(cfg, ask) -> list[str]     # anything to put to the owner; ask(name)
                                              # is another subscriber's sending()
+    def also_sends(cfg, reading) -> set[str] # other subscribers' names this reading already
+                                             # reaches through this one (AcuRite → Weather
+                                             # Underground); asked by already_sent_to()
 
 Things ask each other; none reaches inside another (SPEC 5.6).
 """
@@ -40,6 +43,7 @@ import configparser
 import importlib
 import logging
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
@@ -67,7 +71,12 @@ class Setting(NamedTuple):
 
 def plugin_names() -> list[str]:
     """The plugins shipped in subscribers/."""
-    return [p.stem for p in sorted(FOLDER.glob("*.py")) if not p.name.startswith("_")]
+    return list(_shipped())
+
+
+@lru_cache(maxsize=1)
+def _shipped() -> tuple[str, ...]:
+    return tuple(p.stem for p in sorted(FOLDER.glob("*.py")) if not p.name.startswith("_"))
 
 
 def load(name: str) -> Any:
@@ -184,6 +193,26 @@ def questions(plugin: Any, cfg: configparser.ConfigParser) -> list[str]:
     except Exception as e:
         log.warning("%s couldn't say what it wants to ask: %s", getattr(plugin, "NAME", plugin), e)
         return []
+
+
+def already_sent_to(cfg: configparser.ConfigParser, name: str, reading: Any) -> list[str]:
+    """The other subscribers that say this reading already reaches `name` through them.
+    What a subscriber asks before sending, so one reading isn't sent twice; it never needs
+    to know who answered, or why."""
+    out = []
+    for other in plugin_names():
+        if other == name:
+            continue
+        plugin = load(other)
+        also = getattr(plugin, "also_sends", None)
+        if also is None:
+            continue
+        try:
+            if name in (also(cfg, reading) or ()):
+                out.append(other)
+        except Exception as e:
+            log.warning("%s couldn't say where else it sends: %s", getattr(plugin, "NAME", other), e)
+    return out
 
 
 def listing(cfg: configparser.ConfigParser) -> list[dict]:

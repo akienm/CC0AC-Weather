@@ -70,6 +70,8 @@ def add_new_settings(path: Path, example: Path = ROOT / "config.ini.example") ->
     try:
         text = read_text(path)
         added, names = wizard.missing_sections(text, example.read_text())
+        if "acurite" in names:
+            added = _acurite_as_relayed(text, added, path.parent)
         if added:
             note = (f"\n; ── Added by {station_version().split('/')[0]} on {date.today()}: settings newer than "
                     f"this file, at their defaults ──\n\n")
@@ -84,6 +86,28 @@ def add_new_settings(path: Path, example: Path = ROOT / "config.ini.example") ->
     except OSError as e:
         log.warning("Config: could not add new settings to %s: %s", path, e)
         return []
+
+
+def _acurite_as_relayed(text: str, added: str, folder: Path) -> str:
+    """A station from before 1.8.14 passed the hub's posts on to AcuRite unless [hub]
+    relay said not (SPEC 5.7): if a hub ever posted to it, its new [acurite] says the
+    same, so nothing changes the day it updates. One that never heard a hub (the hub
+    listener is on by default, so most radio-only stations "relayed" nothing) gets the
+    default, off, and is never asked about AcuRite and Weather Underground."""
+    old = configparser.ConfigParser(interpolation=None)
+    try:
+        old.read_string(text)
+    except configparser.Error:
+        return added
+    if not old.has_section("hub"):
+        return added
+    raw = Path(old.get("hub", "raw_dir", fallback=str(folder / "hub-raw"))).expanduser()
+    relayed = (old.getboolean("hub", "relay", fallback=True) and old.getboolean("hub", "enabled", fallback=True)
+               and raw.is_dir() and any(raw.glob("*.log")))
+    head, sep, rest = added.partition("[acurite]")
+    body, nxt, tail = rest.partition("\n[")
+    body = re.sub(r"(?m)^enabled = false$", f"enabled = {'true' if relayed else 'false'}", body, count=1)
+    return head + sep + body + nxt + tail
 
 
 ZONEINFO = Path("/usr/share/zoneinfo")
@@ -407,7 +431,7 @@ ROOT_OF = {
     **dict.fromkeys(("sensors", "hub", "capture", "console", "online", "forecast", "air", "quakes",
                      "climate", "lightning"), "source"),
     **dict.fromkeys(("calibration", "sanity", "alerts", "alert_rules", "reports", "publish", "backup",
-                     "weather_underground", "mqtt", "webhook", "influxdb", "windy", "pwsweather",
+                     "acurite", "weather_underground", "mqtt", "webhook", "influxdb", "windy", "pwsweather",
                      "weathercloud", "cwop"), "process"),
     **dict.fromkeys(("layout", "sensor_order", "outdoor_rows", "sensor_rows", "sun_moon", "buttons", "maps"), "display"),
 }

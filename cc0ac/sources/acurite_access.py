@@ -17,9 +17,7 @@ import logging
 import ssl
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +26,6 @@ from typing import Any
 
 from cc0ac import selfsigned
 from cc0ac.config import hub_ids
-from cc0ac.iolog import report
 from cc0ac.sources import Emit, Reading, saddlebag
 
 log = logging.getLogger("acurite")
@@ -36,7 +33,6 @@ log = logging.getLogger("acurite")
 NAME = "acurite-access"
 BIND_RETRY_S = 60   # a busy or forbidden port 443 is tried again this often
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
-ACCESS_RELAY_URL = "https://atlasapi.myacurite.com"
 HUB_UPDATE_PATH = "/weatherstation/updateweatherstation"
 
 # Hub query keys → reading fields. Every key also lands in the raw log.
@@ -131,36 +127,20 @@ def without(query: str, fields: Any) -> str:
     return urllib.parse.urlencode(keep)
 
 
-def _relay(relay_url: str, path_and_query: str, method: str = "GET", body: bytes | None = None,
-           ctype: str | None = None, agent: str | None = None) -> tuple[int, str, bytes] | None:
-    req = urllib.request.Request(relay_url + path_and_query, data=body, method=method)
-    if ctype:
-        req.add_header("Content-Type", ctype)
-    if agent:
-        # AcuRite answers "Invalid checkin data" to anything not calling itself Atlas/<fw>.
-        req.add_header("User-Agent", agent)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status, resp.headers.get("Content-Type", "application/json"), resp.read()
-    except urllib.error.HTTPError as exc:
-        # AcuRite answered; hand its answer to the hub exactly as given.
-        return exc.code, exc.headers.get("Content-Type", "application/json"), exc.read()
-    except Exception as exc:
-        log.warning("Relay to %s failed: %s", relay_url, exc)
-        return None
+def hub_answer() -> tuple[int, str, bytes]:
+    """What the station says to every hub post: the timezone, which is what AcuRite says
+    (61,168 of 70,085 answers in a month, SPEC 5.7; the rest were {}), per acuparse too."""
+    offset = datetime.now().astimezone().strftime("%z")
+    return 200, "application/json", json.dumps({"timezone": f"{offset[:3]}:{offset[3:]}"}).encode()
 
 
 def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHTTPRequestHandler]:
-    relay_on = cfg.getboolean("hub", "relay", fallback=True)
-    relay_url = cfg.get("hub", "relay_url", fallback=ACCESS_RELAY_URL).rstrip("/")
     # If set, only readings from these hubs (each one's Device ID / MAC, comma-separated)
-    # are recorded; anything else is relayed but not kept. Matters once 443 faces the internet.
+    # are recorded; anything else is refused. Matters once 443 faces the internet.
     hubs = hub_ids(cfg)
     raw_dir = _raw_dir(cfg)
-    # [sanity] hold_back_from_acurite: what sanity.py held back is taken out of the
-    # reading before it is passed on, so AcuRite (and Weather Underground through
-    # it) never shows it. Off unless set: AcuRite gets what the hub sent.
-    hold_back = cfg.getboolean("sanity", "hold_back_from_acurite", fallback=False)
+    # The station answers the hub itself, at once; passing the post on to AcuRite is
+    # the acurite subscriber's, from this reading's saddlebag, after (SPEC 5.7).
 
     class HubHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -179,7 +159,6 @@ def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHT
             # The Access sends its readings in the query string; firmware 051 uses POST.
             _log_raw(raw_dir, f"{method} {self.path}" + (f" {body[:500]!r}" if body else ""))
             parsed = urllib.parse.urlparse(self.path)
-            relayed = self.path
             if parsed.path == HUB_UPDATE_PATH:
                 query = parsed.query
                 if body and "form-urlencoded" in self.headers.get("Content-Type", ""):
@@ -195,10 +174,6 @@ def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHT
                                 body.decode(errors="replace") if body else None,
                                 self.headers.get("Content-Type"), self.headers.get("User-Agent"))
                     e = emit(r)
-                    if hold_back and r.suspect:
-                        relayed = parsed._replace(query=without(parsed.query, r.suspect)).geturl()
-                        if body and "form-urlencoded" in self.headers.get("Content-Type", ""):
-                            body = without(body.decode(errors="replace"), r.suspect).encode()
                     log.info("HUB %s %s %s", e["type"], e["name"],
                              {k: e["fields"].get(k) for k in ("temp_f", "humidity_pct", "wind_mph") if k in e["fields"]})
                 except Exception as exc:
@@ -210,25 +185,7 @@ def _make_hub_handler(cfg: configparser.ConfigParser, emit: Emit) -> type[BaseHT
                 self._answer(404, "text/plain", b"not found")
                 return
 
-            answer = (_relay(relay_url, relayed, method, body, self.headers.get("Content-Type"),
-                             self.headers.get("User-Agent"))
-                      if relay_on else None)
-            if relay_on:
-                report("acurite-relay", answer is not None and answer[0] < 300,
-                       "AcuRite did not answer (see the service log)" if answer is None
-                       else f"{answer[0]} {answer[2][:200].decode(errors='replace')}")
-            if answer is not None and answer[0] >= 300:
-                # AcuRite refused it. Passing the refusal on makes the Access resend the
-                # same reading forever, so log it and answer as if no relay were set.
-                log.warning("Relay: AcuRite answered %d %r; headers sent were %s",
-                            answer[0], answer[2][:200], dict(self.headers))
-                answer = None
-            if answer is None:
-                # What the Access accepts when AcuRite is not answering (per acuparse).
-                offset = datetime.now().astimezone().strftime("%z")
-                answer = (200, "application/json",
-                          json.dumps({"timezone": f"{offset[:3]}:{offset[3:]}"}).encode())
-            self._answer(*answer)
+            self._answer(*hub_answer())
 
         def do_GET(self) -> None:
             self._handle("GET", None)
@@ -302,6 +259,5 @@ def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
         time.sleep(BIND_RETRY_S)
     if cfg.getboolean("hub", "tls", fallback=True):
         server.tls_context = _hub_tls_context(cfg)
-    log.info("Hub listener on port %d (tls=%s, relay=%s)", port,
-             cfg.getboolean("hub", "tls", fallback=True), cfg.getboolean("hub", "relay", fallback=True))
+    log.info("Hub listener on port %d (tls=%s)", port, cfg.getboolean("hub", "tls", fallback=True))
     server.serve_forever()

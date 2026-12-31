@@ -42,7 +42,7 @@ log = logging.getLogger("acurite")
 # The program's own sections: every other section in config.ini is a sensor.
 SETTINGS = frozenset({
     "device", "sensors", "sensor_order", "outdoor_rows", "sensor_rows", "units", "calibration", "sanity",
-    "hub", "storage", "web", "duckdns", "updates", "backup", "buttons", "station", "weather_underground",
+    "hub", "storage", "web", "duckdns", "updates", "backup", "buttons", "station", "acurite", "weather_underground",
     "mqtt", "webhook", "influxdb", "windy", "pwsweather", "weathercloud", "cwop", "forecast", "climate", "maps",
     "air", "quakes", "online", "alerts", "alert_rules", "console", "capture", "sun_moon", "lightning", "reports", "publish",
     "layout"})

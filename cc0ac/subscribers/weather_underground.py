@@ -1,10 +1,10 @@
 """
 Upload to Weather Underground ([weather_underground]).
 
-Only for a station heard by radio: the Access hub uploads to Weather
-Underground itself, so readings from the hub are never sent from here. Only
-outdoor sensors' readings are sent; a room sensor's temperature isn't the
-station's.
+Only outdoor sensors' readings are sent; a room sensor's temperature isn't the
+station's. Before sending, this asks the other subscribers whether the reading
+already reaches Weather Underground through one of them (subscriber.already_sent_to),
+and leaves those alone, so no reading arrives twice. It never needs to know who.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import logging
 from cc0ac import service
 from cc0ac.iolog import report
 from cc0ac.sources import OUTDOOR_TYPES, Reading
+from cc0ac import subscriber
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
@@ -44,7 +45,7 @@ def enabled(cfg: configparser.ConfigParser) -> bool:
 
 def params(cfg: configparser.ConfigParser, reading: Reading) -> dict | None:
     """The upload's query parameters, or None if this reading isn't sent."""
-    if reading.source == "acurite-access" or reading.type not in OUTDOOR_TYPES:
+    if reading.type not in OUTDOOR_TYPES:
         return None
     out = {"ID": cfg.get("weather_underground", "station_id").strip(),
            "PASSWORD": cfg.get("weather_underground", "station_key").strip(),
@@ -58,7 +59,7 @@ def params(cfg: configparser.ConfigParser, reading: Reading) -> dict | None:
 
 def send(cfg: configparser.ConfigParser, reading: Reading) -> None:
     p = params(cfg, reading)
-    if p is None or not pace.due(0):        # every reading, unless WU asked us to wait
+    if p is None or subscriber.already_sent_to(cfg, "weather_underground", reading) or not pace.due(0):        # every reading, unless WU asked us to wait
         return
     answer = service.call(WU_URL, p, timeout=10)
     pace.mark()

@@ -72,8 +72,7 @@ class EachTransportPacksItsOwn(unittest.TestCase):
 
 class TheHubsBagIsItsPostAsItCame(unittest.TestCase):
     def posted(self, query: str, body: bytes | None):
-        heard, relay = [], acurite_access._relay
-        acurite_access._relay = lambda *a: (200, "application/json", b"{}")
+        heard = []
         cfg = configparser.ConfigParser()
         with tempfile.TemporaryDirectory() as d:
             cfg.read_dict({"hub": {"raw_dir": d, "relay": "false"}})
@@ -88,7 +87,6 @@ class TheHubsBagIsItsPostAsItCame(unittest.TestCase):
             finally:
                 httpd.shutdown()
                 httpd.server_close()
-                acurite_access._relay = relay
         self.assertEqual(len(heard), 1)
         return heard[0].saddlebags[0]
 

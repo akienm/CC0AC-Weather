@@ -73,8 +73,6 @@ class Names(unittest.TestCase):
 class Hubs(unittest.TestCase):
     def send(self, hub_ids_setting, ids):
         got, codes = [], []
-        relay = acurite_access._relay
-        acurite_access._relay = lambda url, path, *a: (200, "application/json", b"{}")
         with tempfile.TemporaryDirectory() as d:
             cfg = config(hub={"raw_dir": d, "hub_id": hub_ids_setting})
             httpd = ThreadingHTTPServer(("127.0.0.1", 0), acurite_access._make_hub_handler(
@@ -92,7 +90,6 @@ class Hubs(unittest.TestCase):
             finally:
                 httpd.shutdown()
                 httpd.server_close()
-                acurite_access._relay = relay
         return got, codes, len(kept)
 
     def test_each_listed_hub_is_recorded_and_another_is_not(self):

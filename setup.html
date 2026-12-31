@@ -66,6 +66,8 @@
   <p>The hub is switched on to start with. No hub (a radio or a console only)? Untick the box below and press Save.</p>
   <p><label><input type="checkbox" id="hubon"> <b>I have an AcuRite Access hub</b> (untick if you don't), sending
      its readings here by its cable or by its server name. Saving with this ticked starts listening for it.</label></p>
+  <p><label><input type="checkbox" id="acurite_on"> <b>Also pass its readings on to AcuRite</b>, exactly as the hub
+     sent them, so the My AcuRite app keeps showing them. The station answers the hub itself either way.</label></p>
   <div class="row" style="margin-top:8px"><button id="recheck">Look again</button></div>
 </section>
 
@@ -605,6 +607,7 @@ async function start(first) {
   merge(state);
   if (!first) return;
   $("hubon").checked = state.current.hub;
+  $("acurite_on").checked = !!state.current.acurite;
   // A radio plugged in on a station with nothing else: ticked, ready to save.
   $("radioon").checked = state.radio.enabled
     || (!state.current.hub && state.radio.installed && !!(state.radio.radios || []).length && !rows.length);
@@ -716,6 +719,7 @@ function answers() {
     quakes: {enabled: $("quakes_on").checked && latitude !== "", miles: $("quakes_miles").value.trim() || "100",
              min_magnitude: $("quakes_mag").value.trim() || "2.5"},
     hub: $("hubon").checked,
+    acurite: $("hubon").checked && $("acurite_on").checked,
     radio: {enabled: $("radioon").checked, frequency: $("band").value},
     alerts,
     updates: {automatic: $("upd_yes").checked, time: $("upd_time").value.trim() || "06:00"},

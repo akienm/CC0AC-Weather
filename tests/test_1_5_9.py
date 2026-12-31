@@ -178,6 +178,8 @@ class Wired(unittest.TestCase):
                 with mock.patch.object(capture, "load_sources", return_value=[source]), \
                      mock.patch.object(capture, "load_outputs", return_value=[]), \
                      mock.patch.object(capture.iolog, "keep"), mock.patch.object(capture.service, "keep"), \
+                     mock.patch.object(capture.alerts, "service_started", return_value="started"), \
+                     mock.patch.object(capture.alerts, "service_stopping", return_value="stopping"), \
                      mock.patch.object(capture.climate, "run"), \
                      mock.patch.object(air, "run", side_effect=lambda *a, **k: got.update(k)):
                     capture.run_daemon(cfg, path)

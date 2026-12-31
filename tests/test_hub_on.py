@@ -28,7 +28,7 @@ class OlderInstalls(unittest.TestCase):
                                                 "capture", {"enabled": capture}))
             hub_on.apply(SimpleNamespace(config=config, version_dir=HERE, log=logging.getLogger("t")))
             cfg = load_config(config)
-            self.assertIn("; AcuRite Access 09155M hub relay", config.read_text())   # comments kept
+            self.assertIn("; AcuRite Access 09155M hub listener", config.read_text())   # comments kept
             return cfg.get("hub", "enabled")
 
     def test_a_station_recording_nothing_gets_the_hub(self):

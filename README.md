@@ -157,8 +157,8 @@ works with. See [Trademarks, your own risk, and no warranty](#trademarks-your-ow
 **How it gets its readings.** Your AcuRite Access hub already sends every reading
 over your house network to AcuRite's server. The station is a program on a computer
 in your house, and setup's **Find my hub** button tells the hub to send to that
-computer instead; the station keeps each reading and passes it on to AcuRite, so
-the AcuRite app keeps working. Nothing listens in on your network, and on Windows,
+computer instead; the station keeps each reading, and if you tick the box for it,
+passes it on to AcuRite, so the AcuRite app keeps working. Nothing listens in on your network, and on Windows,
 a Mac or Docker no cable goes from the hub to the computer. **The one thing it
 needs: the computer is on the same network as the hub,** that is, on the same
 router (Wi-Fi or cable, either is fine). A computer on another network, a guest
@@ -638,8 +638,11 @@ To see the dashboard from outside your house, forward one port on your router
 
 ### If Weather Underground stops
 
-The hub uploads to Weather Underground itself, over plain HTTP, whichever
-method you use; this program never touches it. If wunderground.com stops
+The hub doesn't upload to Weather Underground itself: AcuRite does, from what
+the hub sends it, if Weather Underground is linked in My AcuRite. Since 1.8.14
+the station can do it instead (`[weather_underground]`), with its own checks
+first; with both on, the status page asks which of the two should (see
+`[acurite]`), so no reading arrives twice. If wunderground.com stops
 showing new readings while the dashboard is fine, the usual cause is the
 password: it must be the **station key** shown under My Devices on
 wunderground.com, not your account password (and not an older key from a
@@ -659,8 +662,10 @@ Measured on firmware 051: the hub uses TLS 1.0/1.1 and
 doesn't check the certificate (a self-signed one is generated for you); it
 sends POST with everything in the query string; AcuRite rejects relayed
 readings unless the hub's own `Atlas/<fw>` User-Agent is passed along; and
-if the hub gets an error back it resends the same reading forever, so refusals
-are answered locally.
+if the hub gets an error back it resends the same reading forever. AcuRite's
+answer is always the time zone or `{}` (70,085 posts in a month), so since
+1.8.14 the station answers the hub itself, at once, and passes the post on
+to AcuRite afterwards.
 
 ## What it runs on, and what's been tested
 
@@ -1549,9 +1554,9 @@ to a server named in its settings. CC0AC-Weather is that server:
 
     sensors ──radio──▶ Access hub ──HTTPS──▶ this program (port 443)
                                               ├─ current.json / current.js / history.csv / weather.db
-                                              ├─ relays the reading to AcuRite (optional; their app keeps working)
+                                              ├─ passes the post on to AcuRite (optional; their app keeps working)
+                                              ├─ uploads to Weather Underground, Windy, … (optional)
                                               └─ web server ──▶ weather.html dashboard, charts.html charts
-    The hub uploads to Weather Underground itself; that is untouched.
 
 - One burst every 5 minutes, one request per sensor (Atlas, 5-in-1, Iris, towers, …).
 - `current.js` loads with a plain `<script>` tag, so the dashboard also works
@@ -1743,10 +1748,9 @@ The app is ready-built on the [app release](https://github.com/akienm/CC0AC-Weat
 Nothing is sent to us: there is no account, no analytics, no "phone home". What
 does go out, and only when it's switched on:
 
-- each reading to **AcuRite** (the relay, so their app keeps working; `[hub] relay`);
+- each reading the hub sends to **AcuRite**, if you choose it, so their app keeps working (`[acurite]`);
 - the station's readings to the **weather networks**, **MQTT broker**, **webhook**
-  and **InfluxDB** you set up (`[windy]`, `[cwop]`, `[mqtt]`, `[webhook]` and the rest); the hub uploads to Weather
-  Underground itself;
+  and **InfluxDB** you set up (`[weather_underground]`, `[windy]`, `[cwop]`, `[mqtt]`, `[webhook]` and the rest);
 - your **location** to the National Weather Service or Open-Meteo for the
   forecast and the internet's weather, and to NOAA (or Open-Meteo outside the
   US) for the normals;
@@ -1896,7 +1900,8 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/fsutil.py` | Small file helpers (atomic writes) |
 | `upkeep.py` | Launcher for `cc0ac/upkeep.py`, which the boot loader runs: disk checks and backups |
 | `cc0ac/sources/__init__.py` | The Reading every source produces, its fields and units, and how to add a source |
-| `cc0ac/sources/acurite_access.py` | The Access hub source: listener, relay to AcuRite, raw log |
+| `cc0ac/sources/acurite_access.py` | The Access hub source: listener, its answer to the hub, raw log |
+| `cc0ac/subscribers/acurite.py` | Passes the hub's posts on to AcuRite (a subscriber, 1.8.14) |
 | `cc0ac/sources/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
 | `cc0ac/sources/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
 | `cc0ac/diagnostics.py` | `--diagnostics` and the status page's download: one file to attach to a problem report |
@@ -1956,6 +1961,19 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.14** · Dec 31, 2026
+- **AcuRite is a subscriber** ([SPEC 5.7](SPEC.md#5-sensors-transports-and-subscribers)), the third
+  step. The station now answers the hub itself, at once, and passes the hub's post on to AcuRite
+  afterwards, exactly as it came (`[acurite]`, until now `[hub] relay`). In a month of posts
+  AcuRite only ever answered the time zone or `{}`, which is what the station answers; anything
+  else it answers is logged. A station that passed posts on keeps doing so; a new one starts with
+  it off, and setup's hub step has a box for it. Only readings of sensors you send on
+  (Show or Hide) go to AcuRite now, as for every other upload.
+- **Weather Underground asks, rather than knowing about AcuRite.** If AcuRite is on and also
+  uploads your hub to Weather Underground, the Status page asks which of the two should
+  (`[acurite] sends_to_weather_underground`); until you answer, the station leaves the hub's
+  readings to AcuRite, so nothing arrives twice. Tests no longer write into your home folder.
 
 **1.8.13** · Dec 31, 2026
 - **Subscribers** ([SPEC 5.3](SPEC.md#5-sensors-transports-and-subscribers)), the second step
@@ -3072,7 +3090,7 @@ your own network, with a station you own. Pointing a hub at this program
 changes one hub setting (method A, which can be undone in one command) or only
 where your own network sends the hub's traffic (method B, where the hub's
 settings never change). Neither changes the hub's firmware. Passing readings
-on to AcuRite is optional (`[hub] relay`). If you use any manufacturer's or
+on to AcuRite is optional (`[acurite]`). If you use any manufacturer's or
 service's cloud, app, or account, their terms still apply to you, and keeping
 to them is up to you.
 

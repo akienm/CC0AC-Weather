@@ -803,6 +803,17 @@ whole and listed with why. The database heads the Status page's Subscribers card
 gave is scrubbed from a diagnostics file whatever its key is called. Not yet: the pagelet (5.8),
 and a pull subscriber other than the pages. The creds split is optional; secrets.env stays.
 
+*Built 1.8.14* (step 3, `cc0ac/subscribers/acurite.py`): the hub transport answers the hub at
+once (`hub_answer()`, the time zone) and keeps nothing of AcuRite. The `acurite` subscriber is
+handed hub readings like any other, takes the post from the hub's saddlebag (5.2), held-back
+keys removed, and sends it on; an answer other than `{}` or the time zone is logged. It
+publishes `also_sends()`: WU asks every other subscriber, through `already_sent_to()`, whether a
+reading has already gone its way, and never names AcuRite. With both on and the question
+unanswered, `questions()` asks the owner, and WU leaves the hub's readings to AcuRite until
+answered. A station that relayed before keeps relaying (the update sets `[acurite] enabled`
+from `[hub] relay` and a hub actually heard); a new one starts with it off, chosen on the
+setup page. Only readings of sensors sent on (`all`, `hide`) reach it now.
+
 ### 5.12 Talking to a service: one piece for both directions
 
 A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber

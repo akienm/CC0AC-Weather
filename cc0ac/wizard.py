@@ -134,6 +134,12 @@ def _insert_at(lines: list[str], start: int, end: int) -> int:
     return at
 
 
+def _subscriber_sending(cfg: configparser.ConfigParser, name: str) -> bool:
+    """A subscriber's own answer to "are you sending?" (things ask, never reach inside)."""
+    from cc0ac import subscriber      # here: subscriber reads config, which reads this
+    return subscriber.sending(subscriber.load(name), cfg)
+
+
 def set_values(text: str, section: str, values: Mapping[str, str | None]) -> str:
     """Set keys in one section: replaced where they stand, else added at the end
     of the section (the section is added if missing). A value of None removes the key."""
@@ -327,7 +333,7 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
     answers: {"sensors": [{"id", "name", "disposition", "outdoor": bool}, ...] in display order,
               "station": {"name", "latitude", "longitude", "elevation_ft", "timezone",
                           "postal_code", "address_lookup"},
-              "forecast": bool, "online": bool, "hub": bool, "alerts": {"ntfy_topic", "email_to", ...},
+              "forecast": bool, "online": bool, "hub": bool, "acurite": bool, "alerts": {"ntfy_topic", "email_to", ...},
               "radio": {"enabled": bool, "frequency": "915M" or "" for 433.92M},
               "updates": {"automatic": bool, "time": "HH:MM"},
               "backup": {"path", "user", "password", "keep"},
@@ -401,6 +407,10 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
                                            "miles": f"{float(miles):g}", "min_magnitude": f"{float(mag):g}"})
     if "hub" in answers:
         text = set_values(text, "hub", {"enabled": "true" if answers["hub"] else "false"})
+    if "acurite" in answers:
+        # The acurite subscriber's own switch (SPEC 5.7); the old [hub] relay goes with it, so one setting says.
+        text = set_values(text, "acurite", {"enabled": "true" if answers["acurite"] else "false"})
+        text = set_values(text, "hub", {"relay": None})
     radio = answers.get("radio")
     if radio is not None:
         band = str(radio.get("frequency") or "").strip()
@@ -763,6 +773,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
     current["names"] = bound_values(cfg, current["keys"])
     hub_on = cfg.has_section("hub") and cfg.getboolean("hub", "enabled", fallback=True)
     current["hub"] = hub_on
+    current["acurite"] = _subscriber_sending(cfg, "acurite")
     if not hub_on:
         hub = {"found": False, "off": True, "sensors": [], "why": "The hub isn't switched on here."}
     elif leases.exists():

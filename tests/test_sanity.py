@@ -20,7 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import sanity                    # noqa: E402
-from cc0ac.sources import acurite_access   # noqa: E402
+from cc0ac.sources import acurite_access
+from cc0ac.subscribers import acurite   # noqa: E402
 
 from cc0ac import capture
 
@@ -235,25 +236,27 @@ class PassedOn(unittest.TestCase):
                          "id=X&windspeedmph=5&mt=tower")
 
     def relayed(self, hold_back: str) -> str:
-        sent = []
-        relay = acurite_access._relay
-        acurite_access._relay = lambda url, path, *a: sent.append(path) or (200, "application/json", b"{}")
+        """The path the acurite subscriber passes on, for a hub post with an impossible gust."""
+        heard = []
 
         def emit(r):
             r.fields, r.suspect = sanity.Watch(config()).check(r.sensor_id, r.fields, T0)
+            heard.append(r)
             return {"type": r.type, "name": "n", "fields": r.fields}
         with tempfile.TemporaryDirectory() as d:
             cfg = config(hub={"raw_dir": d}, sanity={"hold_back_from_acurite": hold_back})
             httpd = ThreadingHTTPServer(("127.0.0.1", 0), acurite_access._make_hub_handler(cfg, emit))
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_port}/weatherstation/updateweatherstation"
-                                       "?id=X&sensor=1&mt=Atlas&tempf=50&windgustmph=200", timeout=10).read()
+                urllib.request.urlopen(urllib.request.Request(
+                    f"http://127.0.0.1:{httpd.server_port}/weatherstation/updateweatherstation"
+                    "?id=X&sensor=1&mt=Atlas&tempf=50&windgustmph=200", headers={"User-Agent": "Atlas/051"}),
+                    timeout=10).read()
             finally:
                 httpd.shutdown()
                 httpd.server_close()
-                acurite_access._relay = relay
-        return sent[0]
+        url, _body, _headers = acurite.forwarded(cfg, heard[0])
+        return url[len(acurite.URL):]
 
     def test_held_back_is_left_out_when_asked(self):
         self.assertEqual(self.relayed("yes"), "/weatherstation/updateweatherstation?id=X&sensor=1&mt=Atlas&tempf=50")
