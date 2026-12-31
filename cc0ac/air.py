@@ -41,7 +41,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog, store
+from cc0ac import iolog, service, store
 from cc0ac.fsutil import write_atomic
 
 log = logging.getLogger("acurite")
@@ -121,8 +121,7 @@ def days_to_fetch(last_hour: int | None, now: float) -> int:
 
 def fetch_history(lat: float, lon: float, contact: str, past_days: int, now: float) -> list[dict]:
     req = urllib.request.Request(history_url(lat, lon, past_days), headers={"User-Agent": f"CC0AC-Weather ({contact})"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return parse_history(json.loads(resp.read()), now)
+    return parse_history(json.loads(service.fetch(req, timeout=60)), now)
 
 
 def url(lat: float, lon: float) -> str:
@@ -242,15 +241,13 @@ def fetch_pollen_com_history(zip_code: str) -> list[dict]:
     req = urllib.request.Request("https://www.pollen.com/api/forecast/historic/pollen/" + urllib.parse.quote(zip_code),
                                  headers={"Referer": page, "User-Agent": "Mozilla/5.0 (CC0AC-Weather)",
                                           "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return parse_pollen_com_history(json.loads(resp.read()))
+    return parse_pollen_com_history(json.loads(service.fetch(req, timeout=30)))
 
 
 def fetch_google_pollen(lat: float, lon: float, key: str) -> dict:
     q = {"key": key, "location.latitude": f"{lat:.4f}", "location.longitude": f"{lon:.4f}", "days": "2",
          "plantsDescription": "false"}
-    with urllib.request.urlopen(GOOGLE_POLLEN_API + "?" + urllib.parse.urlencode(q), timeout=30) as resp:
-        return parse_google_pollen(json.loads(resp.read()))
+    return parse_google_pollen(json.loads(service.fetch(GOOGLE_POLLEN_API + "?" + urllib.parse.urlencode(q), timeout=30)))
 
 
 def fetch_pollen_com(zip_code: str) -> dict:
@@ -259,8 +256,7 @@ def fetch_pollen_com(zip_code: str) -> dict:
     req = urllib.request.Request(POLLEN_COM_API + urllib.parse.quote(zip_code),
                                  headers={"Referer": page, "User-Agent": "Mozilla/5.0 (CC0AC-Weather)",
                                           "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return parse_pollen_com(json.loads(resp.read()))
+    return parse_pollen_com(json.loads(service.fetch(req, timeout=30)))
 
 
 def pollen_sources(lat: float, lon: float, google_key: str = "", zip_code: str = "") -> list:
@@ -279,8 +275,7 @@ def _redact(text: str, secret: str) -> str:
 
 def fetch(lat: float, lon: float, contact: str) -> dict:
     req = urllib.request.Request(url(lat, lon), headers={"User-Agent": f"CC0AC-Weather ({contact})"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return parse(json.loads(resp.read()))
+    return parse(json.loads(service.fetch(req, timeout=30)))
 
 
 def write(write_path: Path, doc: dict) -> None:

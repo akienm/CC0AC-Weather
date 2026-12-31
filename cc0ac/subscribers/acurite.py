@@ -32,7 +32,7 @@ from typing import Any, Callable
 
 from cc0ac import service
 from cc0ac.iolog import report
-from cc0ac.sources import Reading, acurite_access
+from cc0ac.transports import Reading, acurite_access
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")

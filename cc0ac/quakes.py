@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog, store
+from cc0ac import iolog, service, store
 from cc0ac.fsutil import write_atomic
 
 log = logging.getLogger("acurite")
@@ -116,8 +116,7 @@ def parse(doc: dict, lat: float, lon: float) -> list[dict]:
 
 def fetch(url: str, contact: str) -> dict:
     req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather ({contact})"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read())
+    return json.loads(service.fetch(req, timeout=60))
 
 
 def signature(lat: float, lon: float, miles: float, min_mag: float) -> str:

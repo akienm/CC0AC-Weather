@@ -17,6 +17,12 @@ trace). Without that memory a restarted station called again at once, and Windy
 refused it: 23 of its 24 refusals in the week to Dec 30, 2026 came within a
 minute of a restart.
 
+How often a download asks is its `*every` setting (every()): a default, and a floor
+a setting can't go under, because the free services ask their callers not to hammer
+them. (This was pace.py until 1.8.15.)
+
+    every = 6h        30m, 90s, 2d, 1.5h; a bare number is minutes
+
 A service says "wait" three ways, and all three are honoured: an HTTP
 `Retry-After` header (seconds, or a date), a JSON body with `retry_after`
 (Windy: {"retry_after":"2026-12-31T01:14:01.000Z"}), or a bare 429, which waits
@@ -26,9 +32,11 @@ date years off, or a clock that jumps, can't silence an output for good.
 
 from __future__ import annotations
 
+import configparser
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -109,6 +117,57 @@ def call(url: str, params: dict | None = None, body: bytes | None = None,
         return Answer(0, str(getattr(exc, "reason", exc)))
 
 
+DOWNLOAD_WAIT_S = 300.0   # a download refused with a bare 429 waits this long
+
+
+class Waiting(OSError):
+    """A download not made: its service asked us to wait, and the wait isn't over. An
+    OSError, so every fetch's existing "couldn't reach it" handling covers it."""
+
+
+_PACES: dict[str, "Pace"] = {}
+_PACES_LOCK = threading.Lock()
+
+
+def pace_of(name: str) -> "Pace":
+    """The one Pace for a service, shared by every thread that talks to it."""
+    with _PACES_LOCK:
+        if name not in _PACES:
+            _PACES[name] = Pace(name)
+        return _PACES[name]
+
+
+def forget() -> None:
+    """Drop every wait held in memory (a test's clean slate; what is saved stays)."""
+    with _PACES_LOCK:
+        _PACES.clear()
+
+
+def fetch(req: "urllib.request.Request | str", timeout: float = 30) -> bytes:
+    """One download (SPEC 5.12): the body, or the error urlopen raises, as before. What
+    it adds is the other half of being a good caller: the service is its host, and a
+    host that answers 429, or sends Retry-After, isn't asked again by anything in the
+    station until the wait it named is over (Waiting is raised instead). A request
+    without a User-Agent gets the station's."""
+    if isinstance(req, str):
+        req = urllib.request.Request(req)
+    if not req.has_header("User-agent"):
+        req.add_header("User-Agent", SOFTWARE)
+    host = urllib.parse.urlsplit(req.full_url).hostname or "unknown"
+    pace = pace_of(f"host-{host}")
+    if not pace.due(0):
+        until = datetime.fromtimestamp(pace.not_before or 0, timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
+        raise Waiting(f"{host} asked us to wait until {until}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        # The headers alone say it; the body is left for the caller, who may log it.
+        if exc.code == 429 or (exc.headers is not None and exc.headers.get("Retry-After")):
+            pace.answered(Answer(exc.code, "", retry_at(exc.code, exc.headers, "")), DOWNLOAD_WAIT_S)
+        raise
+
+
 class Pace:
     """How often one service is called, remembered across restarts."""
 
@@ -181,3 +240,49 @@ class Pace:
         log.info("%s asked us to wait until %s; waiting",
                  self.name, datetime.fromtimestamp(until, timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ"))
         return until
+
+
+# ── How often: the *every settings (was pace.py) ──────────────────────────────
+
+UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+_FORM = re.compile(r"\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*", re.I)
+_WORDS = {"sec": "s", "secs": "s", "second": "s", "seconds": "s", "min": "m", "mins": "m", "minute": "m",
+          "minutes": "m", "hr": "h", "hrs": "h", "hour": "h", "hours": "h", "day": "d", "days": "d"}
+
+
+def seconds(text: str) -> float:
+    """'6h' → 21600. A bare number is minutes. ValueError if it can't be read."""
+    m = _FORM.fullmatch(text)
+    if not m:
+        raise ValueError(f"not a length of time: {text!r}")
+    unit = m.group(2).lower() or "m"
+    unit = _WORDS.get(unit, unit)
+    if unit not in UNITS:
+        raise ValueError(f"not a length of time: {text!r} (use s, m, h or d)")
+    value = float(m.group(1)) * UNITS[unit]
+    if value <= 0:
+        raise ValueError(f"not a length of time: {text!r}")
+    return value
+
+
+def say(s: float) -> str:
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n and s % n == 0:
+            return f"{int(s // n)}{unit}"
+    return f"{s:g}s"
+
+
+def every(cfg: configparser.ConfigParser | None, section: str, key: str, default: float, floor: float) -> float:
+    """Seconds between fetches: [section] key if set and readable, at least `floor`; else `default`."""
+    text = cfg.get(section, key, fallback="").strip() if cfg is not None else ""
+    if not text:
+        return default
+    try:
+        asked = seconds(text)
+    except ValueError as e:
+        log.warning("[%s] %s: %s; using the default, %s", section, key, e, say(default))
+        return default
+    if asked < floor:
+        log.warning("[%s] %s = %s is faster than this service allows; using %s", section, key, text, say(floor))
+        return floor
+    return asked

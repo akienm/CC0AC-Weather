@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 
 from cc0ac import service
 from cc0ac.service import SOFTWARE, VERSION  # noqa: F401  (outputs import them from here)
-from cc0ac.sources import OUTDOOR_TYPES, Reading
+from cc0ac.transports import OUTDOOR_TYPES, Reading
 
 log = logging.getLogger("acurite")
 

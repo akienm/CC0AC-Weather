@@ -13,8 +13,8 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
-from cc0ac import air, forecast, pace   # noqa: E402
-from cc0ac.sources import online   # noqa: E402
+from cc0ac import air, forecast, service as pace   # noqa: E402  (pace.py folded into service.py, 1.8.15)
+from cc0ac.transports import online   # noqa: E402
 
 
 def config(text: str) -> configparser.ConfigParser:

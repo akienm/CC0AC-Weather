@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from cc0ac.sources import acurite_access
+from cc0ac.transports import acurite_access
 
 
 class TheHubTLS(unittest.TestCase):

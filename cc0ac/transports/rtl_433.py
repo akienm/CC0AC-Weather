@@ -45,11 +45,16 @@ from typing import Any
 
 from cc0ac import sensor_config
 from cc0ac.config import dongles
-from cc0ac.sources import FIELDS, Emit, Reading, derive, saddlebag
+from cc0ac.plugins import Setting
+from cc0ac.transports import FIELDS, Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
 NAME = "rtl_433"
+SECTION = "capture"
+SETTINGS = (Setting("device_index", "Which dongle"), Setting("protocols", "rtl_433 protocols"),
+            Setting("frequency", "Radio band"), Setting("hop_seconds", "Seconds on each band"),
+            Setting("read", "Recordings to decode instead"))
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
 DEFAULT_PROTOCOLS = ["40", "74"]   # see config.ini.example (wizard.ACURITE_PROTOCOLS too); `rtl_433 -R help` lists them all
 RAW_KEEP_DAYS = 14

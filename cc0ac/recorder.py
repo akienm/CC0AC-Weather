@@ -18,7 +18,7 @@ from typing import TypedDict
 from cc0ac import diagnostics, sanity, upkeep, zambretti
 from cc0ac.config import SensorNames, display_order
 from cc0ac.fsutil import write_atomic
-from cc0ac.sources import OUTDOOR_TYPES, Reading
+from cc0ac.transports import OUTDOOR_TYPES, Reading
 from cc0ac.store import (
     HISTORY_FIELDS,
     day_bounds,

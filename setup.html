@@ -269,7 +269,7 @@
 <script>
 const $ = id => document.getElementById(id);
 // [<sensor id>] disposition (cc0ac/sensor_config.py): what a sensor's readings are used for.
-// The station's own outdoor sensors (cc0ac/sources OUTDOOR_TYPES) and rain gauges need no Outdoor box.
+// The station's own outdoor sensors (cc0ac/transports OUTDOOR_TYPES) and rain gauges need no Outdoor box.
 const OUTDOOR_KINDS = ["Atlas", "Iris", "5N1", "outdoor", "rain899", "Rain899"];
 const USES = [["all", "Show"], ["hide", "Hide"], ["record_only", "Record only"], ["ignore", "Ignore"]];
 const ALERT_KEYS = ["quiet_minutes", "receiver_quiet_minutes", "ntfy_topic", "email_to", "email_from", "smtp_host", "smtp_port",

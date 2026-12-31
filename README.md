@@ -1410,6 +1410,22 @@ never serves a `.creds` file, and the Status page shows where each upload's
 settings come from, never what they are. A station without these files goes on
 as before.
 
+**Transports too (1.8.15).** The pipes readings arrive through (the Access hub,
+the USB radio, a console's upload, internet weather) can be set the same way:
+`<name>.transport.ini` with a `[transport]` section and `plugin =` one of
+`cc0ac/transports/` (`acurite_access`, `rtl_433`, `console_upload`, `online`),
+and any key it needs in `<name>.transport.creds`. What the file says is used
+over that transport's own section of `config.ini` (`[hub]`, `[capture]`,
+`[console]`, `[online]`):
+
+    ; radio.transport.ini
+    [transport]
+    plugin = rtl_433
+    frequency = 915M
+
+The Status page's Transports card shows each one, whether it is on, and where
+its settings come from.
+
 **Status:** the formats were checked 2026-10-21 against each network's live
 endpoint (each answers a wrong key with its own refusal) and, for CWOP, by an
 APRS parser; an accepted upload with a real account is not yet measured.
@@ -1870,7 +1886,7 @@ addresses, sensor names and location taken out.
 The shape: **sources** turn whatever a station sends (the hub's uploads, a radio,
 a console) into one kind of *Reading*; the program records each Reading, keeps
 `current.json` and the database up to date, and serves the pages; **outputs** send
-Readings on (networks, MQTT). Adding a brand is a new file in `cc0ac/sources/`, adding a
+Readings on (networks, MQTT). Adding a brand is a new file in `cc0ac/transports/`, adding a
 destination is a new file in `cc0ac/subscribers/`; each folder's `__init__.py` says how.
 Plain Python 3 standard library, no framework, so it runs on whatever Python the
 computer already has.
@@ -1899,11 +1915,15 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/web.py` | The web server: pages, data files, `/config.cgi`, `/status`, `/history.json` |
 | `cc0ac/fsutil.py` | Small file helpers (atomic writes) |
 | `upkeep.py` | Launcher for `cc0ac/upkeep.py`, which the boot loader runs: disk checks and backups |
-| `cc0ac/sources/__init__.py` | The Reading every source produces, its fields and units, and how to add a source |
-| `cc0ac/sources/acurite_access.py` | The Access hub source: listener, its answer to the hub, raw log |
+| `cc0ac/transports/__init__.py` | The Reading every transport produces, its fields and units, its saddlebag, and how to add one |
+| `cc0ac/transport.py` | Transports: loaded by name, `<name>.transport.ini` and `.creds`, the Status page's list (1.8.15) |
+| `cc0ac/subscriber.py` | Subscribers: loaded by name, `<name>.subscriber.ini` and `.creds`, "are you sending?" (1.8.13) |
+| `cc0ac/plugins.py` | What both share: a plugin by its name only, and reading its files and credentials |
+| `cc0ac/service.py` | Talking to a service, both ways: how often, waiting when asked (429), remembered across restarts |
+| `cc0ac/transports/acurite_access.py` | The Access hub source: listener, its answer to the hub, raw log |
 | `cc0ac/subscribers/acurite.py` | Passes the hub's posts on to AcuRite (a subscriber, 1.8.14) |
-| `cc0ac/sources/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
-| `cc0ac/sources/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
+| `cc0ac/transports/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
+| `cc0ac/transports/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
 | `cc0ac/diagnostics.py` | `--diagnostics` and the status page's download: one file to attach to a problem report |
 | `cc0ac/iolog.py` | The send logs: what was sent to each service and what came back |
 | `cc0ac/units.py` | `[units]`: the units the pages and alert messages show readings in |
@@ -1961,6 +1981,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.15** · Dec 31, 2026
+- **Transports** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the fourth step.
+  The pipes readings come out of (hub, radio, console, internet weather) are transport plugins
+  in `cc0ac/transports/` (until now `cc0ac/sources/`), loaded by name. Each can have a file of
+  its own, `<name>.transport.ini`, with any key in `<name>.transport.creds`
+  ([how](#weather-networks)); the Status page has a Transports card.
+- **Downloads wait when asked, too.** The forecast, air quality, pollen, earthquakes, climate
+  normals, the snow check and internet weather now go through the same piece as the uploads
+  ([SPEC 5.12](SPEC.md#512-talking-to-a-service-one-piece-for-both-directions)): a service that
+  answers "too many requests" or names a time to come back isn't asked again by anything in
+  the station until then. Nothing else about them changes.
 
 **1.8.14** · Dec 31, 2026
 - **AcuRite is a subscriber** ([SPEC 5.7](SPEC.md#5-sensors-transports-and-subscribers)), the third

@@ -14,7 +14,7 @@ import logging
 
 from cc0ac import service
 from cc0ac.iolog import report
-from cc0ac.sources import OUTDOOR_TYPES, Reading
+from cc0ac.transports import OUTDOOR_TYPES, Reading
 from cc0ac import subscriber
 from cc0ac.subscriber import Setting
 

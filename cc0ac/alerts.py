@@ -166,7 +166,7 @@ def _load_state(path: Path) -> dict:
 # Messages with the same title and targets in one check go out as one, a line each.
 # A message that fails to send is tried again next check: nothing is marked told.
 
-ONLINE_IDS = ("open-meteo", "nws-")    # sources/online.py: internet weather, not a station
+ONLINE_IDS = ("open-meteo", "nws-")    # transports/online.py: internet weather, not a station
 GRACE_S = 120.0                        # a strike heard this recently counts, whatever the stays-on
 DASHBOARD_FILE = "alerts"              # <write_path>/alerts.json and alerts.js: the dashboard's banners
 
@@ -807,13 +807,13 @@ RECEIVER_WORDS = {
     "hub": ("The hub", "Check the hub has power and its cable is in."),
     "console": ("The console", "Check the console is on and still sending to the station."),
 }
-RTL_433_LAST_EXIT = Path.home() / ".cc0ac-weather" / "rtl_433-last-exit.txt"   # sources/rtl_433.py writes it
+RTL_433_LAST_EXIT = Path.home() / ".cc0ac-weather" / "rtl_433-last-exit.txt"   # transports/rtl_433.py writes it
 
 
 def _receivers_on(cfg: configparser.ConfigParser) -> list[str]:
     """Each receiver switched on, by its name (config.receiver_names): several hubs
     listed in [hub] hub_id, or dongles in [capture] device_index, are each one."""
-    from cc0ac.sources import acurite_access, console_upload, rtl_433
+    from cc0ac.transports import acurite_access, console_upload, rtl_433
     names = receiver_names(cfg)
     on = []
     if rtl_433.enabled(cfg) and not cfg.get("capture", "read", fallback="").strip():

@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import wizard   # noqa: E402
 from cc0ac.config import load_config   # noqa: E402
-from cc0ac.sources import acurite_access   # noqa: E402
+from cc0ac.transports import acurite_access   # noqa: E402
 
 spec = importlib.util.spec_from_file_location("hub_on", HERE / "updates/migrations/0006_hub_on.py")
 hub_on = importlib.util.module_from_spec(spec)

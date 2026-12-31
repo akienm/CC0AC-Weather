@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from . import catalog, iolog
-from .sources import OUTDOOR_TYPES
+from .transports import OUTDOOR_TYPES
 
-# The stored fields (sources/__init__.py FIELDS) as channel names, and the kind of
+# The stored fields (transports/__init__.py FIELDS) as channel names, and the kind of
 # unit each is kept in (units.py KINDS), so a surface can show it in the owner's units.
 CHANNELS: dict[str, tuple[str, str | None]] = {
     "temp_f": ("temperature", "temperature"),

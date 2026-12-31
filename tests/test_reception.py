@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from cc0ac.sources import rtl_433   # noqa: E402
+from cc0ac.transports import rtl_433   # noqa: E402
 
 
 from cc0ac import recorder

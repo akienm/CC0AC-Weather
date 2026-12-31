@@ -23,7 +23,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import capture, config, recorder, sensor_config, store, wizard   # noqa: E402
-from cc0ac.sources import Reading                                          # noqa: E402
+from cc0ac.transports import Reading                                          # noqa: E402
 
 SECTIONS = ("[00000001]\ntitle = Yard\n\n"
             "[00000002]\ntitle = Spare\ndisposition = hide\n\n"

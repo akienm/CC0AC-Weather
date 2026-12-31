@@ -15,13 +15,13 @@ from typing import Any
 
 from cc0ac import noaa, sanity
 from cc0ac.config import Query, SensorNames, display_order
-from cc0ac.sources import FIELDS, OUTDOOR_TYPES, RAIN_TYPES, Reading
+from cc0ac.transports import FIELDS, OUTDOOR_TYPES, RAIN_TYPES, Reading
 
 log = logging.getLogger("acurite")
 
 
 #
-# Every source (see sources/) hands its readings to record_reading(), which
+# Every source (see transports/) hands its readings to record_reading(), which
 # folds each one into current.json / current.js, appends it to history.csv and
 # stores it in the database. Nothing here knows which source a reading came from.
 

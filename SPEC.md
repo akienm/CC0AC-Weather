@@ -814,6 +814,17 @@ answered. A station that relayed before keeps relaying (the update sets `[acurit
 from `[hub] relay` and a hub actually heard); a new one starts with it off, chosen on the
 setup page. Only readings of sensors sent on (`all`, `hide`) reach it now.
 
+*Built 1.8.15* (step 4, `cc0ac/transport.py`): `sources/` is `transports/`, each loaded by name
+through `cc0ac/plugins.py`, which subscribers now share (a name, never a path; one file per
+plugin; a file with a problem left out whole, loudly). Each transport publishes `SECTION` (the
+settings section it reads: `hub`, `capture`, `console`, `online`) and `SETTINGS`, and
+`<name>.transport.ini` with its `.creds` is read over that section; what a `.creds` gave is
+scrubbed from diagnostics and never served. Every recurring download goes through
+`service.fetch()`, whose pace is per host: a 429 or a `Retry-After` holds that host, and only
+that host, until the wait it named, and the wait is kept across a restart beside the uploads'
+(`pace/host-<host>.json`, written only when a host asks). `pace.py`'s how-often settings are `service.every()`. The pagelets (5.8) are not
+built yet, for either kind: each plugin publishes what they will draw.
+
 ### 5.12 Talking to a service: one piece for both directions
 
 A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber

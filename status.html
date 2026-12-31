@@ -52,6 +52,7 @@
 <div id="cards">
 <div class="card"><div class="name">This station</div><table id="station"></table></div>
 <div class="card"><div class="name">Sensors</div><table id="sensors"></table></div>
+<div class="card"><div class="name">Transports</div><table id="transports"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
 <div class="card"><div class="name">Subscribers</div><table id="subscribers"></table></div>
 <div class="card"><div class="name">Sent to</div><table id="sends"></table></div>
@@ -161,6 +162,15 @@ function show(d) {
   $("sources").innerHTML = rows(["Receiver", "Last heard", "What it heard, by day (UTC)"], (d.sources || []).map(s =>
     `<tr><td>${esc(s.name)}</td><td>${ago(s.last, QUIET_S)}</td>` +
     `<td>${s.logs.map(f => logLink(f, day(f))).join(" ") || '<span class="muted">no log kept</span>'}</td></tr>`));
+
+  // The pipes readings come out of (SPEC 5.2): each plugin, on or off, and where its settings come from.
+  $("transports").innerHTML = rows(["Transport", "On", "Settings from"], (d.transports || []).map(t =>
+    `<tr><td>${esc(t.name)}${t.plugin && t.plugin !== t.name ? `<div class="detail">${esc(t.plugin)}</div>` : ""}</td>` +
+    `<td>${t.problem ? `<span class="bad">left out</span><div class="detail bad">${esc(t.problem)}</div>`
+                     : t.on ? "yes" : '<span class="muted">no</span>'}</td>` +
+    `<td>${esc(t.from || "")}${t.section ? ` <span class="detail">[${esc(t.section)}]</span>` : ""}` +
+    `${t.creds ? ' <span class="detail">+ .creds</span>' : ""}` +
+    `${t.warning ? `<div class="detail bad">${esc(t.warning)}</div>` : ""}</td></tr>`));
 
   // What each reading is handed to (SPEC 5.3): the database first, then each plugin.
   $("subscribers").innerHTML = rows(["Subscriber", "Sending", "Settings from", "Asks you"], (d.subscribers || []).map(s =>

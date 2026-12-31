@@ -14,10 +14,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import forecast_check, iolog, pace, snow
+from cc0ac import forecast_check, iolog, service, snow
 from cc0ac.config import database_path, sensor_map, station_settings
 from cc0ac.fsutil import write_atomic
-from cc0ac.sources import online
+from cc0ac.transports import online
 
 log = logging.getLogger("acurite")
 
@@ -53,8 +53,7 @@ HOURS_KEPT = 48
 def _nws_get(url: str, contact: str) -> dict:
     req = urllib.request.Request(url, headers={
         "User-Agent": f"CC0AC-Weather ({contact})", "Accept": "application/geo+json"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read())
+    return json.loads(service.fetch(req, timeout=30))
 
 
 def _mph(wind: str | None) -> int | None:
@@ -121,16 +120,16 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
         return
     lat, lon = station["latitude"], station["longitude"]
     contact = cfg.get("forecast", "contact", fallback=DEFAULT_CONTACT).strip() or DEFAULT_CONTACT
-    forecast_every = pace.every(cfg, "forecast", "forecast_every", FORECAST_EVERY_S, FORECAST_FLOOR_S)
+    forecast_every = service.every(cfg, "forecast", "forecast_every", FORECAST_EVERY_S, FORECAST_FLOOR_S)
     every = {"point": POINT_EVERY_S, "forecast": forecast_every, "grid": forecast_every,
-             "observation": pace.every(cfg, "forecast", "observation_every", OBSERVATION_EVERY_S, OBSERVATION_FLOOR_S),
-             "alerts": pace.every(cfg, "forecast", "alerts_every", ALERTS_EVERY_S, ALERTS_FLOOR_S)}
+             "observation": service.every(cfg, "forecast", "observation_every", OBSERVATION_EVERY_S, OBSERVATION_FLOOR_S),
+             "alerts": service.every(cfg, "forecast", "alerts_every", ALERTS_EVERY_S, ALERTS_FLOOR_S)}
     if online.choose(cfg, "forecast", lat, lon) == "open-meteo":
         run_open_meteo_forecast(lat, lon, contact, write_path, every["forecast"])
         return
     if every["alerts"] > ALERTS_SLOW_S:
         log.warning("[forecast] alerts_every = %s: a tornado or flood warning can reach the page up to %s late",
-                    pace.say(every["alerts"]), pace.say(every["alerts"]))
+                    service.say(every["alerts"]), service.say(every["alerts"]))
     out: dict[str, Any] = {"source": "National Weather Service", "errors": {}}
     due = {"point": 0.0, "forecast": 0.0, "grid": 0.0, "observation": 0.0, "alerts": 0.0}
     db_path = database_path(cfg) if cfg.has_option("device", "write_path") else None

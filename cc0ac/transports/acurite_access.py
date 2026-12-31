@@ -26,11 +26,16 @@ from typing import Any
 
 from cc0ac import selfsigned
 from cc0ac.config import hub_ids
-from cc0ac.sources import Emit, Reading, saddlebag
+from cc0ac.plugins import Setting
+from cc0ac.transports import Emit, Reading, saddlebag
 
 log = logging.getLogger("acurite")
 
 NAME = "acurite-access"
+SECTION = "hub"
+SETTINGS = (Setting("port", "Port the hub sends to"), Setting("tls", "HTTPS (the hub's own way)"),
+            Setting("hub_id", "Only this hub (its Device ID)"), Setting("cert_dir", "Certificate folder"),
+            Setting("raw_dir", "Raw log folder"))
 BIND_RETRY_S = 60   # a busy or forbidden port 443 is tried again this often
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
 HUB_UPDATE_PATH = "/weatherstation/updateweatherstation"

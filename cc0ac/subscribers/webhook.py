@@ -28,7 +28,7 @@ import time
 from cc0ac import sensor_config
 from cc0ac.iolog import report
 from cc0ac.subscribers._station import SOFTWARE, needs, post
-from cc0ac.sources import FIELDS, OUTDOOR_TYPES, Reading
+from cc0ac.transports import FIELDS, OUTDOOR_TYPES, Reading
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")

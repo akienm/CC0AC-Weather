@@ -1,7 +1,7 @@
 """
 How readings are shown: [units] in config.ini.
 
-The station keeps every reading in one set of units, the ones sources/__init__.py
+The station keeps every reading in one set of units, the ones transports/__init__.py
 FIELDS names (°F, mph, inHg, inches, miles), so the database, the uploads and the
 records never change with this setting. It only changes what people read: the
 pages (units.js, from the choice put in current.json and /history.json) and the

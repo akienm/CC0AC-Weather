@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from cc0ac import alerts, recorder, wizard   # noqa: E402
 from cc0ac.config import hub_ids, receiver_kind, receiver_names   # noqa: E402
-from cc0ac.sources import acurite_access, rtl_433   # noqa: E402
+from cc0ac.transports import acurite_access, rtl_433   # noqa: E402
 
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc).timestamp()
 

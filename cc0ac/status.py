@@ -10,9 +10,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cc0ac import chart_cache, diagnostics, iolog, sensor_config, subscriber, upkeep
+from cc0ac import chart_cache, diagnostics, iolog, sensor_config, subscriber, transport, upkeep
 from cc0ac.config import database_path, page_title, receiver_kind, station_version
-from cc0ac.sources import acurite_access
+from cc0ac.transports import acurite_access
 from cc0ac.store import epoch_to_iso
 
 #
@@ -152,6 +152,6 @@ def system_status(cfg: configparser.ConfigParser, write_path: Path, now: float |
             "timezone": time.strftime("%Z"), "started": epoch_to_iso(STARTED), "uptime_s": round(now - STARTED),
             "machine_uptime_s": _machine_uptime(), "readings_written": current.get("written"),
             "history": depth, "sensors": sensors, "sources": sources, "sends": sends,
-            "subscribers": subscriber.listing(cfg),
+            "subscribers": subscriber.listing(cfg), "transports": transport.listing(cfg),
             "warnings": upkeep.problems(diagnostics.BOOT_ROOT) + upkeep.low_batteries(current.get("sensors", [])),
             "backup": backup, "charts": chart_cache.stats()}

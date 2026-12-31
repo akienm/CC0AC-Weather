@@ -41,7 +41,7 @@ class EveryShownNameHasASource(unittest.TestCase):
             self.assertIn(name, names.RESERVED, f"a sensor could be keyed {name!r}")
 
     def test_every_field_a_decoder_can_fill_has_a_channel_name(self):
-        from cc0ac.sources import FIELDS
+        from cc0ac.transports import FIELDS
         self.assertEqual(set(FIELDS) - set(names.CHANNELS), set())
 
     def test_writer_of(self):

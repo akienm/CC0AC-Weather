@@ -10,7 +10,7 @@ Calibration: a fixed correction for a sensor that reads a little off.
 Each part names a field and either an amount to add (+ or -) or a number to
 multiply by (x). A field may be named in the unit you measured the error in:
 temp_c, pressure_hpa, pressure_mmhg, rain_day_mm, wind_kmh, wind_ms; the amount
-is turned into the station's own units (sources/__init__.py FIELDS). Rain takes
+is turned into the station's own units (transports/__init__.py FIELDS). Rain takes
 only x, since an amount added would rain on every reading.
 
 It is applied as each reading arrives, before it is stored, shown or sent on, so
@@ -28,7 +28,7 @@ import logging
 import re
 
 from cc0ac import sensor_config
-from cc0ac.sources import derive
+from cc0ac.transports import derive
 
 log = logging.getLogger("acurite")
 

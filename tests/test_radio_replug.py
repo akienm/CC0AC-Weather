@@ -17,7 +17,7 @@ spec = importlib.util.spec_from_file_location("radio_replug", HERE / "updates/mi
 radio_replug = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(radio_replug)
 from updates import bootloader   # noqa: E402
-from cc0ac.sources import rtl_433   # noqa: E402
+from cc0ac.transports import rtl_433   # noqa: E402
 
 
 class RadioReplug(unittest.TestCase):

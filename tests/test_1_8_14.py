@@ -25,7 +25,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cc0ac import config, sanity, sensor_config, service, subscriber   # noqa: E402
-from cc0ac.sources import Reading, acurite_access, rtl_433   # noqa: E402,F401
+from cc0ac.transports import Reading, acurite_access, rtl_433   # noqa: E402,F401
 from cc0ac.subscribers import acurite, weather_underground   # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,7 +95,7 @@ class TheHubIsAnsweredAtOnce(unittest.TestCase):
 
     def test_the_relay_code_is_gone_from_the_hub(self):
         self.assertFalse(hasattr(acurite_access, "_relay"))
-        src = (ROOT / "cc0ac/sources/acurite_access.py").read_text()
+        src = (ROOT / "cc0ac/transports/acurite_access.py").read_text()
         handler = src[src.index("def _make_hub_handler"):src.index("def _hub_tls_context")]
         self.assertNotIn("urlopen", src)
         self.assertNotIn("relay", handler.replace("not a relay", ""))

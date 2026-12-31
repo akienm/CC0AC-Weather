@@ -48,6 +48,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cc0ac import service
+
 log = logging.getLogger("acurite")
 
 NCEI_SEARCH = "https://www.ncei.noaa.gov/access/services/search/v1/data"
@@ -170,8 +172,7 @@ def degree_days_and_et0(days: list[dict], today: str, lat: float | None, bases: 
 
 def _get_json(url: str, params: dict, timeout: int = 60) -> Any:
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    return json.loads(service.fetch(req, timeout=timeout))
 
 
 def miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:

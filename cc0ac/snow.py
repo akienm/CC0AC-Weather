@@ -29,7 +29,7 @@ import urllib.request
 from datetime import date, datetime
 from typing import Any
 
-from cc0ac import forecast_check
+from cc0ac import forecast_check, service
 
 AWC_METAR = "https://aviationweather.gov/api/data/metar?ids={station}&hours=26&format=json"
 
@@ -82,8 +82,7 @@ def airport_water(metars: list[dict], since: float) -> dict:
 def fetch_metars(station: str, contact: str) -> list[dict]:
     req = urllib.request.Request(AWC_METAR.format(station=station),
                                  headers={"User-Agent": f"CC0AC-Weather ({contact})", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        body = resp.read()
+    body = service.fetch(req, timeout=30)
     doc: Any = json.loads(body) if body.strip() else []
     if not isinstance(doc, list):
         raise ValueError("the Aviation Weather Center answered something other than a list of reports")

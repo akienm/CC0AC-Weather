@@ -35,7 +35,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from . import iolog, pace
+from . import iolog, service
 
 log = logging.getLogger("acurite")
 
@@ -93,7 +93,7 @@ NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 def _on(cfg: configparser.ConfigParser, name: str) -> bool:
     """Whether a built-in source is switched on, as the station decides it."""
-    from .sources import acurite_access, console_upload, online, rtl_433
+    from .transports import acurite_access, console_upload, online, rtl_433
     if name == "hub":
         return acurite_access.enabled(cfg)
     if name == "radio":
@@ -132,7 +132,7 @@ def own(cfg: configparser.ConfigParser, taken: set[str] = frozenset()) -> tuple[
             problems.append(f"[{section}]: parser {parser!r} isn't one the station has ({', '.join(OWN_PARSERS)})")
             continue
         try:
-            every = pace.every(cfg, section, "every", OWN_DEFAULT_S, OWN_FLOOR_S)
+            every = service.every(cfg, section, "every", OWN_DEFAULT_S, OWN_FLOOR_S)
         except ValueError as exc:
             problems.append(f"[{section}]: {exc}")
             continue
@@ -152,7 +152,7 @@ def every_of(cfg: configparser.ConfigParser, spec: dict) -> float | None:
     section, key = at
     text = cfg.get(section, key, fallback="").strip()
     try:
-        return pace.seconds(text) if text else None
+        return service.seconds(text) if text else None
     except ValueError:
         return None
 
@@ -212,8 +212,7 @@ def writer_of(name: str, sources: dict[str, dict] | None = None, sensors: set[st
 def fetch_json(url: str, contact: str) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather ({contact})",
                                                "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read())
+    return json.loads(service.fetch(req, timeout=60))
 
 
 def run_own(name: str, spec: dict, contact: str, write_path: Path,

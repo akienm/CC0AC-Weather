@@ -33,12 +33,15 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from cc0ac import pace
-from cc0ac.sources import Emit, Reading, derive, saddlebag
+from cc0ac import service
+from cc0ac.plugins import Setting
+from cc0ac.transports import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
 NAME = "online"
+SECTION = "online"
+SETTINGS = (Setting("source", "Where from (nws, open-meteo or auto)"), Setting("every", "How often"))
 NWS_API = "https://api.weather.gov"
 OPEN_METEO_API = "https://api.open-meteo.com/v1/forecast"
 DEFAULT_CONTACT = "github.com/akienm/CC0AC-Weather"
@@ -66,8 +69,7 @@ class NotCovered(Exception):
 
 def _get(url: str, contact: str, accept: str = "application/geo+json") -> str:
     req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather ({contact})", "Accept": accept})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return resp.read().decode("utf-8")
+    return service.fetch(req, timeout=30).decode("utf-8")
 
 
 def _contact(cfg: configparser.ConfigParser) -> str:
@@ -176,7 +178,7 @@ def _nws_latest(stations: list, contact: str) -> tuple[dict, str] | None:
             if _q(props, "temperature")[0] is not None:
                 return station, json.dumps(report)
         log.info("online: station %s has no report with a temperature in the last %s (newest: %s); trying the next",
-                 sid, pace.say(STALE_OBSERVATION_S), newest or "none")
+                 sid, service.say(STALE_OBSERVATION_S), newest or "none")
     return None
 
 
@@ -238,8 +240,8 @@ def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
     contact = _contact(cfg)
     source = choose(cfg, "online", lat, lon)
     log.info("online: readings from %s", "the Weather Service" if source == "nws" else "Open-Meteo")
-    every = (pace.every(cfg, "online", "every", NWS_EVERY_S, NWS_FLOOR_S) if source == "nws"
-             else pace.every(cfg, "online", "every", OPEN_METEO_EVERY_S, OPEN_METEO_FLOOR_S))
+    every = (service.every(cfg, "online", "every", NWS_EVERY_S, NWS_FLOOR_S) if source == "nws"
+             else service.every(cfg, "online", "every", OPEN_METEO_EVERY_S, OPEN_METEO_FLOOR_S))
     last = None
     stations: list = []
     while True:

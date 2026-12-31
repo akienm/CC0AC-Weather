@@ -35,11 +35,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from cc0ac.sources import Emit, Reading, derive, saddlebag
+from cc0ac.plugins import Setting
+from cc0ac.transports import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
 NAME = "console"
+SECTION = "console"
+SETTINGS = (Setting("port", "Port the console uploads to"), Setting("station", "Only this console"),
+            Setting("raw_dir", "Raw log folder"))
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
 DEFAULT_PORT = 12346
 CONNECTION_TIMEOUT = 15

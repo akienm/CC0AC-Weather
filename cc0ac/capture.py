@@ -4,12 +4,12 @@ acurite-capture.py — AcuRite weather sensor capture daemon.
 
 Two sources, either or both:
   * the AcuRite Access hub: an HTTPS listener the hub reports to, which records
-    each reading and relays it on to AcuRite unchanged ([hub], sources/acurite_access.py);
+    each reading and answers it ([hub], transports/acurite_access.py; [acurite] passes it on);
   * rtl_433 with a USB radio dongle, decoding the sensors off the air
-    ([capture], sources/rtl_433.py).
-Each source in sources/ turns what it hears into Readings (sources/__init__.py);
+    ([capture], transports/rtl_433.py).
+Each transport in transports/ turns what it hears into Readings (transports/__init__.py);
 readings land in <write_path>/current.json, current.js, history.csv and the
-database, and go on to each output switched on in outputs/ (such as Weather
+database, and go on to each subscriber switched on in subscribers/ (such as Weather
 Underground for a station heard by radio).
 With [forecast] on, the National Weather Service forecast, nearest airport
 observation and active alerts land in <write_path>/forecast.json and forecast.js.
@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import configparser
-import importlib
 import json
 import logging
 import os
@@ -81,11 +80,11 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, hub_point, names, pace, quakes, service, subscriber
+from cc0ac import air, catalog, hub_point, names, quakes, service, subscriber, transport
 from cc0ac.recorder import (
     Recorder,
 )
-from cc0ac.sources import OUTDOOR_TYPES, Reading, acurite_access, derive
+from cc0ac.transports import OUTDOOR_TYPES, Reading, acurite_access, derive
 from cc0ac.store import (
     OUTDOOR,
     believed_before,
@@ -202,15 +201,9 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
           f"{empty} with nothing usable; {days} days summed up. The records card counts them within the hour.")
 
 
-def _plugins(folder: str) -> list:
-    """Every module in a plug-in folder (sources/, subscribers/) beside this script."""
-    here = Path(__file__).resolve().parent / folder
-    return [importlib.import_module(f"cc0ac.{folder}.{p.stem}")
-            for p in sorted(here.glob("*.py")) if not p.name.startswith("_")]
-
-
 def load_sources() -> list:
-    return _plugins("sources")
+    """The transport plugins (transport.py), each loaded by its name."""
+    return [transport.load(name) for name in transport.plugin_names()]
 
 
 def load_outputs() -> list:
@@ -331,8 +324,8 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             asked = cfg.get("air", "pollen_every", fallback="").strip()
             pollen = {"google_key": cfg.get("air", "google_api_key", fallback="").strip(),
                       "zip_code": cfg.get("air", "pollen_zip", fallback="").strip(), "db_path": db_path,
-                      "every": pace.every(cfg, "air", "every", air.EVERY_S, air.EVERY_S),
-                      "pollen_every": pace.every(cfg, "air", "pollen_every", 0, air.POLLEN_FLOOR_S) if asked else None}
+                      "every": service.every(cfg, "air", "every", air.EVERY_S, air.EVERY_S),
+                      "pollen_every": service.every(cfg, "air", "pollen_every", 0, air.POLLEN_FLOOR_S) if asked else None}
             threading.Thread(target=air.run, args=(at["latitude"], at["longitude"], contact, write_path), kwargs=pollen,
                              daemon=True, name="air").start()
         else:
@@ -346,7 +339,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             threading.Thread(target=quakes.run, args=(at["latitude"], at["longitude"], contact, write_path, db_path),
                              kwargs={"miles": cfg.getfloat("quakes", "miles", fallback=quakes.MILES),
                                      "min_mag": cfg.getfloat("quakes", "min_magnitude", fallback=quakes.MIN_MAGNITUDE),
-                                     "every": pace.every(cfg, "quakes", "every", quakes.EVERY_S, quakes.FLOOR_S)},
+                                     "every": service.every(cfg, "quakes", "every", quakes.EVERY_S, quakes.FLOOR_S)},
                              daemon=True, name="quakes").start()
         else:
             log.warning("Earthquakes are on but [station] latitude/longitude are not set; earthquakes off")
@@ -529,7 +522,7 @@ def main() -> None:
         except (ValueError, sqlite3.Error) as e:
             sys.exit(str(e))
     elif args.discover:
-        from cc0ac.sources import rtl_433
+        from cc0ac.transports import rtl_433
         rtl_433.discover(cfg, args.discover_time)
     else:
         run_daemon(cfg, args.config.expanduser().resolve())

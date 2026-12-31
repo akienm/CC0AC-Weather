@@ -15,7 +15,7 @@ from typing import Any
 
 from cc0ac.iolog import report
 from cc0ac.subscribers._station import Station, get, needs, wu_format
-from cc0ac.sources import Reading
+from cc0ac.transports import Reading
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")

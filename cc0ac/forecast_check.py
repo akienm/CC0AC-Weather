@@ -35,7 +35,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from cc0ac.sources import OUTDOOR_TYPES
+from cc0ac.transports import OUTDOOR_TYPES
 
 log = logging.getLogger("acurite")
 

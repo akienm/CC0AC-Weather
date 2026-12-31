@@ -705,7 +705,7 @@ ALERT_KEYS = ("quiet_minutes", "receiver_quiet_minutes", "ntfy_topic", "ntfy_ser
               "smtp_host", "smtp_port", "smtp_user", "smtp_password", "healthcheck_url")
 
 
-ACURITE_PROTOCOLS = ["40", "74"]   # sources/rtl_433.py's default
+ACURITE_PROTOCOLS = ["40", "74"]   # transports/rtl_433.py's default
 
 
 def _protocols(text: str) -> list[str] | None:

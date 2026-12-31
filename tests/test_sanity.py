@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import sanity                    # noqa: E402
-from cc0ac.sources import acurite_access
+from cc0ac.transports import acurite_access
 from cc0ac.subscribers import acurite   # noqa: E402
 
 from cc0ac import capture
