@@ -27,15 +27,16 @@ What the words mean when we use them about this system.
 
 | Word | Means | Not |
 |---|---|---|
-| sensor | anything whose output we capture: a tower, the Atlas, the forecast, the quake feed, a GPS, one day the truck. Every sensor is a source. | the radio that hears it |
-| source | what emits. Every sensor is a source; the data a lookup brings back is a source. | the code that does the lookup |
+| source | what emits: anything whose output we capture. A tower, the Atlas, the forecast, the quake feed, a GPS, one day the truck. The data a lookup brings back is a source. The word in the model and in names. | the code that does the lookup; a query |
+| sensor | plain English for a source that measures something; not a separate idea (Akien, Dec 31: "you're right"). | |
+| query | asking a database for values (a face reading `database.atlas.temperature` is one). Not a source, and shaped differently. | a source |
 | transport | what carries the sources into the system: the Access hub, the USB radio, a console's upload, the code that does a URL lookup. Its job is to standardize and package what a source gives so every subscriber can understand it. | the data it carries |
 | reading | one sensor's values at one time. Heard through two transports, it is still one reading, with two saddlebags. | a row per transport |
 | saddlebag | what one transport alone knows about a reading it carried: the hub's raw post, the radio's signal, what a lookup asked and how it went. A reading carries one per transport that carried it. | the reading's values |
 | channel | one kind of value a sensor gives: `temperature`, `humidity` (section 7). | a radio channel (A/B/C), which is a sensor's `channel` |
 | subscriber | what a sensor's readings are handed to: the database, Weather Underground, Windy, AcuRite. | a display |
 | push / pull | how a subscriber gets values: handed them as they come (push), or asks when it wants them (pull). Displays pull from the database. | |
-| database | the subscriber that keeps everything, and the one door displays read through: a display reads `database.*` and nothing else. | the weather.db file alone |
+| database | the subscriber that keeps everything, and the one door faces read through: a face reads `database.*` and nothing else. One per wrangler; its file is named by a setting read first, so it can be called anything (`weather.db` on a house). | the file alone |
 | document | a whole file of data under one name (`forecast`, `quakes`), as against a sensor's channels (section 8). | a filelet |
 | process | what works things out from other values: dew point, the pressure outlook, alerts. | |
 | wrangler | what gathers, keeps and works things out: its transports, sources, database and processes. A weather wrangler, a truck wrangler, a trailer wrangler. | a server; the box it runs on |
@@ -322,17 +323,20 @@ piece of work is done is fixed in the last round.
   `wrangler.*`; `station.owner.*` → `outfit.owner.*`. New roots: `outfit` (the owner and
   what they have) and `device` (a box's own settings). `wrangler.location` reads a source
   (a GPS, or the place typed in), never a setting of its own.
-- **Q: "sensor" and "source" name the same thing** (every sensor is a source, and every
-  source we have is a sensor). Proposed: `source` is the word in the model and in names;
-  "sensor" stays plain English for a source that measures something. Then section 5 →
-  "Sources built in", `<name>.sensor.ini` → `<name>.source.ini`, the sensor editor → the
-  source editor.
-- **Q: the `display` root and faces.** Today `display.<surface>.…`, and a kiosk is written
-  as a surface (`display.kiosk.bedroom`), though it is a face. Proposed:
-  `display.<face>.<surface>.…`, with a face's settings that differ from the wrangler's
-  defaults (`display.kiosk_bedroom.dashboard.atlas.temperature.size`).
-- **Q: `weather.db`** → named once at setup. Proposed: one database per wrangler, its file
-  named by the wrangler's key (`house.db`, `truck.db`), recorded as `database.file`.
+- **"sensor" → "source"** (Akien, Dec 31: "you're right"): `source` is the word in the model
+  and in names; "sensor" is plain English. Section 5 → "Sources built in", `<name>.sensor.ini`
+  → `<name>.source.ini`, the sensor editor → the source editor, `Reading.sensor_id` → the
+  source's own id. A query is not a source.
+- **One database per wrangler** (Akien, Dec 31). Its file is a setting read before anything
+  else: `[storage] database` → `database.file`, defaulting to `weather.db`, so a wrangler's
+  database can be called anything and a house's stays `weather.db`.
+- **`[device] write_path`** is the wrangler's folder, not a box's setting → `wrangler.folder`
+  (`device` is now a box).
+- **Q: the `display` root and faces.** A face is an app, not a place: one CC0AC Weather app
+  runs in the bedroom, the bath, by the door and on phones (Akien, Dec 31). Proposed:
+  `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one the others inherit
+  from), `cc0ac_weather_web` and `cc0ac_weather_android`. Where a copy runs (the bedroom
+  tablet) is a device, and its differences are `device.<name>.*`.
 
 **Transports**
 
