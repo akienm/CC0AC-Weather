@@ -106,11 +106,23 @@ class Reading:
     # carrier's, as before; a reading made without bags (an import, a test) gets
     # one with BAG_KEYS only, from them.
     saddlebags: list = field(default_factory=list)
+    # A sensor whose output is a document, not measurements (SPEC 5.2, step 7): the
+    # quakes USGS listed, a forecast. Such a reading has no fields; the database
+    # subscriber stores it for its sensor (documents.py), and another subscriber is
+    # handed it only when the sensor names that subscriber.
+    doc: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.saddlebags:
             heard = {"snr_db": self.snr_db} if self.snr_db is not None else {}
             self.saddlebags = [saddlebag(self.source, self.receiver, self.received_utc, self.sensor_utc, **heard)]
+
+
+def memory_path(name: str):
+    """Where a transport keeps what it remembers across restarts (how far its asking has
+    got), beside the services' pace (service.py); None until the station keeps one."""
+    from cc0ac import service
+    return service.STATE_DIR.parent / "transports" / f"{name}.json" if service.STATE_DIR is not None else None
 
 
 def derive(fields: dict[str, Any]) -> dict[str, Any]:

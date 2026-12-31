@@ -62,7 +62,8 @@ def body(cfg: configparser.ConfigParser, reading: Reading) -> dict:
             "outdoor": reading.type in OUTDOOR_TYPES, "source": reading.source,
             "time": reading.sensor_utc or reading.received_utc,
             "fields": reading.fields, "units": {k: UNITS[k] for k in reading.fields if k in UNITS},
-            "held_back": reading.suspect, "software": SOFTWARE}
+            "held_back": reading.suspect, "software": SOFTWARE,
+            **({"doc": reading.doc} if reading.doc is not None else {})}
 
 
 def due(cfg: configparser.ConfigParser, sensor_id: str) -> bool:

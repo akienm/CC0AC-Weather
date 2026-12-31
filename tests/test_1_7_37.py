@@ -65,8 +65,12 @@ class Fetching(unittest.TestCase):
         self.asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)))
         return {"features": self.answer}
 
+    memory: dict = {}
+
     def step(self, now, miles=100):
-        return quakes.step(self.con, LAT, LON, miles, 2.5, "test", now, get=self.get)
+        # The transport asks (with its own memory), the database subscriber keeps.
+        rows, _, self.memory = quakes.ask(LAT, LON, miles, 2.5, "test", self.memory, now, self.get)
+        return quakes.take(self.con, quakes.signature(LAT, LON, miles, 2.5), rows)
 
     def test_the_backfill_goes_back_a_year_a_round_until_ten_years(self):
         now = time.time()

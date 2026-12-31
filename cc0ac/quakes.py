@@ -24,12 +24,11 @@ import math
 import sqlite3
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import iolog, service, store
+from cc0ac import store
 from cc0ac.fsutil import write_atomic
 
 log = logging.getLogger("acurite")
@@ -114,42 +113,53 @@ def parse(doc: dict, lat: float, lon: float) -> list[dict]:
     return rows
 
 
-def fetch(url: str, contact: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather ({contact})"})
-    return json.loads(service.fetch(req, timeout=60))
-
-
 def signature(lat: float, lon: float, miles: float, min_mag: float) -> str:
-    """What the stored quakes were asked for: a moved station or a new circle starts over."""
+    """What the quakes were asked for: a moved station or a new circle starts over."""
     return f"{lat:.2f},{lon:.2f},{miles:g},{min_mag:g}"
 
 
-def step(con: sqlite3.Connection, lat: float, lon: float, miles: float, min_mag: float, contact: str,
-         now: float, get=fetch) -> str:
-    """One round against USGS: a year of the backfill if any is left, then what changed since
-    the newest stored. Returns what it did, for the log."""
-    store.open_quakes(con)
+def ask(lat: float, lon: float, miles: float, min_mag: float, contact: str, memory: dict, now: float,
+        get) -> tuple[list[dict], list[str], dict]:
+    """One round of asking USGS (the transport's half, transports/usgs_quakes.py): a year of
+    the backfill if any is left, then what USGS added or revised since the last round.
+    `memory` is how far the asking has got; a new circle starts it over. Returns the
+    quakes, the addresses asked, and the memory after the round. Stores nothing."""
     sig = signature(lat, lon, miles, min_mag)
-    if store.quake_state(con, "signature") != sig:
-        con.execute("DELETE FROM quakes")
-        store.set_quake_state(con, "signature", sig)
-        store.set_quake_state(con, "backfilled_to", str(now))
-        store.set_quake_state(con, "polled_to", str(now - 30 * 86400))
-    done = []
-    back = float(store.quake_state(con, "backfilled_to"))
+    if memory.get("signature") != sig:
+        memory = {"signature": sig, "backfilled_to": now, "polled_to": now - 30 * 86400}
+    memory = dict(memory)
+    rows: list[dict] = []
+    asked: list[str] = []
+    back = float(memory["backfilled_to"])
     if back > now - BACKFILL_YEARS * YEAR_S:
         start = max(now - BACKFILL_YEARS * YEAR_S, back - YEAR_S)
-        n = store.store_quakes(con, parse(get(query_url(lat, lon, miles, min_mag, start, back), contact), lat, lon))
-        store.set_quake_state(con, "backfilled_to", str(start))
-        done.append(f"backfill {_iso(start)[:10]}..{_iso(back)[:10]}: {n}")
+        url = query_url(lat, lon, miles, min_mag, start, back)
+        rows += parse(get(url, contact), lat, lon)
+        asked.append(url)
+        memory["backfilled_to"] = start
     # What USGS added or revised since the last poll; a revision of an older quake comes too.
-    polled = float(store.quake_state(con, "polled_to"))
-    n = store.store_quakes(con, parse(get(query_url(lat, lon, miles, min_mag, min(polled, now - 30 * 86400),
-                                                    updated_after=polled - 300), contact), lat, lon))
-    store.set_quake_state(con, "polled_to", str(now))
+    polled = float(memory["polled_to"])
+    url = query_url(lat, lon, miles, min_mag, min(polled, now - 30 * 86400), updated_after=polled - 300)
+    rows += parse(get(url, contact), lat, lon)
+    asked.append(url)
+    memory["polled_to"] = now
+    return rows, asked, memory
+
+
+def backfilling(memory: dict, now: float) -> bool:
+    return float(memory.get("backfilled_to", 0)) > now - BACKFILL_YEARS * YEAR_S
+
+
+def take(con: sqlite3.Connection, signature_: str, rows: list[dict]) -> int:
+    """The database's half: keep each quake once, by its USGS id. Quakes asked for another
+    circle than the stored ones were go first. Returns how many were stored."""
+    store.open_quakes(con)
+    if store.quake_state(con, "signature") != signature_:
+        con.execute("DELETE FROM quakes")
+        store.set_quake_state(con, "signature", signature_)
+    n = store.store_quakes(con, rows)
     con.commit()
-    done.append(f"new or revised: {n}")
-    return "; ".join(done)
+    return n
 
 
 def summary(con: sqlite3.Connection, miles: float, min_mag: float, now: float) -> dict:
@@ -175,33 +185,33 @@ def write(write_path: Path, doc: dict) -> None:
     write_atomic(write_path / "quakes.js", f"window.ACURITE_QUAKES = {body};\n")
 
 
-def run(lat: float, lon: float, contact: str, write_path: Path, db_path: Path | None,
-        miles: float = MILES, min_mag: float = MIN_MAGNITUDE, every: float = EVERY_S) -> None:
-    """The loop: a round against USGS, quakes.json, sleep. A failure keeps the last good file."""
-    out: dict[str, Any] = {"errors": {}}
+# What quakes.json says besides the quakes: the last good round and the last error. The
+# database subscriber keeps it while the station runs, one per folder written.
+_OUT: dict[str, dict] = {}
+
+
+def record(reading: Any, write_path: Path, db_path: Path | None) -> None:
+    """The database subscriber, handed a reading of the sensor `quakes` (SPEC 5.2): its
+    quakes into the quakes table, then quakes.json. A reading whose transport failed
+    (its saddlebag carries the error) stores nothing and the file says why."""
+    doc = reading.doc or {}
+    bag = (reading.saddlebags or [{}])[0]
+    out = _OUT.setdefault(str(write_path), {"errors": {}})
     if db_path is None:
-        log.warning("Earthquakes need the station's database ([storage]); earthquakes off")
+        log.warning("Earthquakes need the station's database ([storage]); none stored")
         return
-    while True:
-        wait = every
-        con = sqlite3.connect(db_path, timeout=30)
-        try:
-            now = time.time()
-            try:
-                said = step(con, lat, lon, miles, min_mag, contact, now)
-                iolog.report("usgs-quakes", True, said)
-                out["errors"].pop("quakes", None)
-                out["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                if float(store.quake_state(con, "backfilled_to")) > now - BACKFILL_YEARS * YEAR_S:
-                    wait = min(every, 10)        # the backfill: a year every 10 s until it's done
-            except Exception as exc:
-                log.warning("Earthquakes from USGS failed: %s", exc)
-                iolog.report("usgs-quakes", False, str(exc))
-                out["errors"]["quakes"] = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}: {exc}"
-                wait = RETRY_S
-            out.update(summary(con, miles, min_mag, time.time()))
-        finally:
-            con.close()
-        out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        write(write_path, out)
-        time.sleep(wait)
+    con = sqlite3.connect(db_path, timeout=30)
+    try:
+        error = bag.get("error")
+        if error:
+            out["errors"]["quakes"] = f"{bag.get('received_utc') or ''}: {error}"
+        else:
+            take(con, doc.get("signature", ""), doc.get("quakes") or [])
+            out["errors"].pop("quakes", None)
+            out["updated"] = bag.get("received_utc")
+        miles, min_mag = doc.get("miles", MILES), doc.get("min_magnitude", MIN_MAGNITUDE)
+        out.update(summary(con, miles, min_mag, time.time()))
+    finally:
+        con.close()
+    out["written"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    write(write_path, out)

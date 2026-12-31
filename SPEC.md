@@ -841,6 +841,12 @@ exactly as it did:
    being threads of their own: each lookup is a transport, and what it brings back is a
    sensor's reading carrying that lookup's saddlebag, handed to its subscribers like any
    other. What the pages read stays where it is.
+   *Built 1.8.18, earthquakes* (`cc0ac/transports/usgs_quakes.py`, `cc0ac/documents.py`):
+   a Reading may carry a `doc` instead of fields; the database subscriber keeps it for its
+   sensor (the quakes table, `quakes.json`), it never enters the readings table, and only a
+   subscriber chosen for that sensor is handed it. One reading a round, not one a quake:
+   USGS answers in batches, and the page file is rewritten once a round. Air with pollen,
+   then the forecast, follow.
 8. **The last round of renames** (3.4.1, 3.4.6): whatever is still goofy when the steps
    above are done. Renames before then go with the step they belong to.
 

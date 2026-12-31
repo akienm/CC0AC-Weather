@@ -36,7 +36,7 @@ TOKEN = "tok-%-5e19a2"
 class TheFolder(unittest.TestCase):
     def test_sources_is_now_transports(self):
         self.assertFalse((ROOT / "cc0ac" / "sources").exists())
-        self.assertEqual(sorted(transport.plugin_names()), ["acurite_access", "console_upload", "online", "rtl_433"])
+        self.assertEqual(sorted(transport.plugin_names()), ["acurite_access", "console_upload", "online", "rtl_433", "usgs_quakes"])
 
     def test_the_station_loads_its_transports_by_name(self):
         loaded = capture.load_sources()
@@ -362,7 +362,7 @@ class DownloadsWaitWhenAsked(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_the_downloads_go_through_it(self):
-        for name in ("forecast", "air", "quakes", "catalog", "climate", "snow", "transports/online"):
+        for name in ("forecast", "air", "transports/usgs_quakes", "catalog", "climate", "snow", "transports/online"):
             with self.subTest(module=name):
                 source = (ROOT / "cc0ac" / f"{name}.py").read_text()
                 self.assertIn("service.fetch(", source)

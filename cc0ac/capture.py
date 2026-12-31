@@ -80,7 +80,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, hub_point, names, quakes, sensor, service, subscriber, transport
+from cc0ac import air, catalog, documents, hub_point, names, sensor, service, subscriber, transport
 from cc0ac.recorder import (
     Recorder,
 )
@@ -291,6 +291,19 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         if own_id:
             reading.sensor_id = own_id
         sid = reading.sensor_id.lower()
+        if reading.doc is not None:
+            # A document (the quakes USGS listed): stored for its sensor, and handed only to a
+            # subscriber chosen for that sensor (sensor.py); none is by default, and the uploads never.
+            if not documents.record(reading, write_path, db_path):
+                log.warning("No store for the sensor %s; its reading was dropped", sid)
+            chosen = handed_to.get(sid) or ()
+            for name, todo in queues:
+                if name in chosen:
+                    try:
+                        todo.put_nowait(reading)
+                    except queue.Full:
+                        log.warning("%s output is behind; dropped a reading", name)
+            return {"type": reading.type or "unknown", "name": reading.name or sid, "fields": {}}
         use = dispositions.get(sid, "all")
         if use not in sensor_config.RECORDED:      # ignore
             return {"type": reading.type or "unknown", "name": sensors.get(sid) or reading.name or sid, "fields": {}}
@@ -338,19 +351,6 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
                              daemon=True, name="air").start()
         else:
             log.warning("Air quality is on but [station] latitude/longitude are not set; air quality off")
-
-    # Earthquakes near the station: quakes.json every 2 minutes (quakes.py), from USGS.
-    if cfg.getboolean("quakes", "enabled", fallback=False):
-        at = station_settings(cfg)
-        if at:
-            contact = cfg.get("forecast", "contact", fallback="").strip() or "github.com/akienm/CC0AC-Weather"
-            threading.Thread(target=quakes.run, args=(at["latitude"], at["longitude"], contact, write_path, db_path),
-                             kwargs={"miles": cfg.getfloat("quakes", "miles", fallback=quakes.MILES),
-                                     "min_mag": cfg.getfloat("quakes", "min_magnitude", fallback=quakes.MIN_MAGNITUDE),
-                                     "every": service.every(cfg, "quakes", "every", quakes.EVERY_S, quakes.FLOOR_S)},
-                             daemon=True, name="quakes").start()
-        else:
-            log.warning("Earthquakes are on but [station] latitude/longitude are not set; earthquakes off")
 
     # The sources, named (catalog.py): sources.json for the namespace, and the owner's own
     # fetched sources ([source.<name>] in config.ini) started.
