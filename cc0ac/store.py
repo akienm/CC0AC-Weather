@@ -60,6 +60,18 @@ def open_db(path: Path) -> sqlite3.Connection:
     )""")
     if "suspect" not in {r[1] for r in con.execute("PRAGMA table_info(readings)")}:
         con.execute("ALTER TABLE readings ADD COLUMN suspect TEXT")   # a database from before 1.3.10
+    # One reading, many saddlebags (SPEC 5.13): the bags of the transports that carried a
+    # reading after the first, beside its row (the first is the row's own hub_id and query).
+    con.execute("""CREATE TABLE IF NOT EXISTS carried (
+        reading_id INTEGER NOT NULL,     -- the readings row it joined (its rowid)
+        transport TEXT NOT NULL,
+        receiver TEXT,
+        received_utc TEXT NOT NULL,
+        sensor_utc TEXT,
+        raw TEXT NOT NULL UNIQUE,        -- what this transport heard, exactly
+        bag TEXT                         -- the whole saddlebag, as JSON
+    )""")
+    con.execute("CREATE INDEX IF NOT EXISTS carried_by_time ON carried (received_utc)")
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_sensor ON readings (sensor_id, received_utc)")
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_time ON readings (received_utc)")
     # The few readings with these, found without reading the rest (1.7.27): a year's chart
@@ -73,8 +85,14 @@ def open_db(path: Path) -> sqlite3.Connection:
     return con
 
 
-def store_reading(con: sqlite3.Connection, reading: Reading) -> bool:
-    """Insert one reading; False if that exact reading was already stored."""
+def store_reading(con: sqlite3.Connection, reading: Reading) -> int | None:
+    """Insert one reading; its rowid, or None if that exact reading was already stored
+    (as a row, or as a saddlebag another reading carries, SPEC 5.13)."""
+    try:
+        if con.execute("SELECT 1 FROM carried WHERE raw = ?", [reading.raw]).fetchone():
+            return None
+    except sqlite3.OperationalError:   # a database opened without open_db: no carried table
+        pass
     row = {"received_utc": reading.received_utc, "hub_utc": reading.sensor_utc,
            "hub_id": reading.receiver, "sensor_id": reading.sensor_id, "type": reading.type,
            **reading.fields, "query": reading.raw,
@@ -82,7 +100,23 @@ def store_reading(con: sqlite3.Connection, reading: Reading) -> bool:
     cur = con.execute(f"INSERT OR IGNORE INTO readings ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
                       list(row.values()))
     con.commit()
-    return cur.rowcount == 1
+    return cur.lastrowid if cur.rowcount == 1 else None
+
+
+def store_carried(con: sqlite3.Connection, reading_id: int, added: dict, suspect: dict, joined: Reading) -> None:
+    """A reading another transport also carried (SPEC 5.13): the fields it added go into
+    the row, and its saddlebag and raw post into carried."""
+    cols = {k: v for k, v in added.items() if k in DB_COLUMNS}
+    sets = {**cols, "suspect": json.dumps(suspect) if suspect else None}
+    con.execute(f"UPDATE readings SET {', '.join(f'{k} = ?' for k in sets)} WHERE rowid = ?",
+                [*sets.values(), reading_id])
+    for bag in joined.saddlebags:
+        con.execute("INSERT OR IGNORE INTO carried (reading_id, transport, receiver, received_utc, sensor_utc, raw, bag)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [reading_id, bag.get("transport") or joined.source, bag.get("receiver"),
+                     bag.get("received_utc") or joined.received_utc, bag.get("sensor_utc"), joined.raw,
+                     json.dumps(bag, default=str)])
+    con.commit()
 
 
 def believed_before(db_path: Path, sensor_id: str) -> dict:

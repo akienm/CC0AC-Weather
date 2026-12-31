@@ -803,10 +803,9 @@ the display page editor."*).
 - ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `transport` is a
   sixth root for what carries it (3.4.0). Today's `source.<transport>` names move as
   this work goes (3.4.6).
-- **The same reading from two pipes.** The hub and the radio each catch some of
-  atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
-  short window are one reading, carrying every saddlebag. Still to decide: the window,
-  and which value is kept when the two differ.
+- ~~**The same reading from two pipes.**~~ Settled Dec 31 (Akien): *"one reading heard
+  by both is still one reading at one time, it can just have more than one transport
+  attaching saddle bags to it."* How it is told, 5.13.
 - ~~Credentials for what goes out.~~ Settled Dec 30: each thing has its own `.creds`
   file (5.4), uploads included, so an upload needs no outgoing transport.
 
@@ -822,9 +821,8 @@ drawn differently.
 Each step is a release of its own, and each leaves a station that isn't set up looking
 exactly as it did:
 1. **Saddlebags.** A reading carries one per transport that carried it, and the
-   transports pack them. Everything after this leans on them. *Built 1.8.11: each
-   reading still has one carrier; joining one reading heard by two pipes waits on
-   5.9.*
+   transports pack them. Everything after this leans on them. *Built 1.8.11, one carrier
+   a reading; 1.8.21 joins one reading heard by two pipes (5.13).*
 2. **Subscribers.** First the service piece (5.12), and the uploads onto it, which ends
    Windy's refusals after a restart. Then today's outputs become subscriber plugins with
    `.subscriber.ini` and `.creds` files, push or pull, each with its pagelet. The
@@ -897,7 +895,7 @@ Either spelling of a name is taken (`acurite_access` or `acurite-access`). A fil
 unknown transport or subscriber, a settings section, or a sensor another file already set is
 left out whole, loudly, and listed on the Status page's Sensors card; two sensors claiming one
 `also` get neither. No `.creds`: a sensor holds no keys. One broadcast heard by two
-transports is still two readings, each with its own saddlebag (5.9 stays open).
+transports is one reading with a saddlebag from each (5.13, 1.8.21).
 
 *Built 1.8.17* (step 6, `cc0ac/things.py`, `things.html`): `/things` has one editor per kind
 (transports, uploads, sensors), sharing nothing with the page editor. A transport's or a
@@ -942,6 +940,42 @@ Windy refused 24 uploads with 429, *"too many, come back at"* a time about 3 min
 uploaded on its first reading, under 5 minutes after the one before. One (Dec 27 03:25)
 was not after a restart. Only Weathercloud recognises a 429 at all, and only to word the
 error.
+
+
+### 5.13 One reading, many saddlebags
+
+*"One reading heard by both is still one reading at one time, it can just have more than
+one transport attaching saddle bags to it"* (Akien, Dec 31). The hub and the radio both
+hear the same sensors; a broadcast both caught is kept once, with each transport's bag.
+
+**What was measured** (akientiny, 7 days to Dec 31, 16,027 hub posts): the hub posts each
+sensor once every 5 minutes, the radio hears each one every 10–16 seconds. When a hub post
+arrived, the radio had heard that sensor within the last 20 seconds for 96% of them, and
+the temperatures agreed to 0.1 °F for 98%; where they didn't, by at most 0.3 °F (rounding:
+the radio has hundredths of a degree C). So the hub is carrying the broadcast the radio
+just kept.
+
+**The rule.** A reading is the one just kept for its sensor when:
+- it came by another transport, one that hasn't added a bag to that reading yet;
+- it reached us at most `[station] same_reading_seconds` after it (default 20); and
+- where both have a temperature or a humidity, they agree (within 0.5 °F, 1 %).
+
+Then its saddlebag is added to the kept reading, and so is any field the kept one didn't
+have (the hub's pressure, which the radio can't hear). A field both have keeps the first
+value: one reading has one value, and which pipe came first decides it. The second
+copy's values stay in its saddlebag and its raw post, nothing thrown away. Otherwise it
+is a reading of its own, as before. A reading by one transport only (a hub with no radio)
+is never touched.
+
+**What each part does with it:**
+- **The database**: one row per reading. Joining updates the row with the fields it lacked,
+  and the added bag goes into `carried` (the row's id, transport, receiver, when, and the raw
+  post). Reception counts read both, so the hub still counts every post it carried.
+- **The page and history.csv** take the added fields.
+- **Subscribers** are handed a reading once, when it is kept. When a bag adds fields, it is
+  handed again, whole (an upload takes the pressure; it never sees it twice as two
+  readings). A subscriber that works from one transport's bag (AcuRite, which passes on the
+  hub's post) says so (`CARRIED_BY`), and is handed the reading when that bag arrives.
 
 ## 6. Order
 

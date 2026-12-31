@@ -184,6 +184,18 @@ def reception_window_s(cfg: configparser.ConfigParser) -> float:
     return minutes * 60
 
 
+def same_reading_s(cfg: configparser.ConfigParser, default: float = 20.0) -> float:
+    """[station] same_reading_seconds: how soon after a reading another transport's copy of
+    it joins it as one reading (SPEC 5.13). 0 for never; unset or not a number, 20."""
+    text = cfg.get("station", "same_reading_seconds", fallback="").strip()
+    try:
+        seconds = float(text) if text else default
+    except ValueError:
+        log.warning("[station] same_reading_seconds = %s isn't a number; using %g", text, default)
+        return default
+    return max(seconds, 0.0)
+
+
 def listed(cfg: configparser.ConfigParser, section: str, key: str) -> list[str]:
     """A comma-separated setting as its items, blanks dropped; [] when unset."""
     return [v.strip() for v in cfg.get(section, key, fallback="").split(",") if v.strip()]

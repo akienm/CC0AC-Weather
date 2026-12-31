@@ -2031,6 +2031,20 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.21** · Dec 31, 2026
+- **One reading heard by two transports is one reading** ([SPEC 5.13](SPEC.md#513-one-reading-many-saddlebags)):
+  "one reading heard by both is still one reading at one time, it can just have more than
+  one transport attaching saddle bags to it." When the hub posts what the radio heard a few
+  seconds earlier (or the other way round), the second copy adds its saddlebag and any
+  fields the first lacked (the hub's pressure) to the reading already kept; a field both
+  have keeps the first value. A copy joins when it comes from another transport within
+  `[station] same_reading_seconds` (20 unset, 0 for never) and its temperature and humidity
+  agree. On the author's station 96% of a week's hub posts came within 20 s of the radio's
+  last hearing. The database keeps one row and puts the added bag in a new `carried` table;
+  the card's reception counts both receivers as before. Uploads are handed the reading again,
+  whole, only when the copy added fields, and AcuRite forwarding is handed each hub post
+  once (a subscriber names the transport it works from: `CARRIED_BY`).
+
 **1.8.20** · Dec 31, 2026
 - **The forecast is a sensor now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),
   step 7), and so are the nearest airport's weather now and the Weather Service's alerts.

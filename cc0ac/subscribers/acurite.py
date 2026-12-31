@@ -38,6 +38,9 @@ from cc0ac.subscriber import Setting
 log = logging.getLogger("acurite")
 
 NAME = "acurite"
+# Handed a reading when the hub's saddlebag arrives, on its own or joining a reading the
+# radio already kept (SPEC 5.13), so each post goes on once.
+CARRIED_BY = (acurite_access.NAME,)
 SETTINGS = (Setting("url", "AcuRite's address"),
             Setting("sends_to_weather_underground", "AcuRite also uploads to Weather Underground (yes / no)"),)
 URL = "https://atlasapi.myacurite.com"

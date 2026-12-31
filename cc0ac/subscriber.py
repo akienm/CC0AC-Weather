@@ -34,6 +34,13 @@ A plugin publishes (subscribers/__init__.py):
                                              # reaches through this one (AcuRite → Weather
                                              # Underground); asked by already_sent_to()
 
+A plugin that works from one transport's saddlebag (AcuRite, the hub's post as it came)
+names it: CARRIED_BY = ("acurite-access",). It is handed a reading when a bag of that
+transport arrives, on its own or joining a reading another transport already carried
+(SPEC 5.13), and at no other time. Every other subscriber is handed a reading when it is
+kept, and again, whole, when another transport's copy adds fields to it (the hub's pressure
+to the radio's reading); a copy that adds nothing is not handed twice.
+
 Things ask each other; none reaches inside another (SPEC 5.6).
 """
 

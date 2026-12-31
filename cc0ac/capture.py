@@ -76,11 +76,13 @@ from cc0ac.config import (
     station_settings,
     station_version,
     reception_window_s,
+    same_reading_s,
     receiver_names,
     strike_limit,
 )
 from cc0ac import catalog, documents, hub_point, names, sensor, service, subscriber, transport
 from cc0ac.recorder import (
+    SAME_READING_S,
     Recorder,
 )
 from cc0ac.transports import OUTDOOR_TYPES, Reading, acurite_access, derive
@@ -260,14 +262,19 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             "maps": map_list(cfg), "map_radar": map_radar(cfg),
             "sensor_cards": sensor_config.cards(cfg), "sun_moon_icon": sensor_config.sun_moon_icon(cfg)}
     db_path = database_path(cfg)
-    recorder = Recorder(strike_limit(cfg), reception_window_s(cfg), receiver_names(cfg))
+    recorder = Recorder(strike_limit(cfg), reception_window_s(cfg), receiver_names(cfg),
+                        same_reading_s(cfg, SAME_READING_S))
     with recorder.lock:
         recorder.seed_heard(db_path, time.time())
     recorder.refresh_snapshot(write_path, sensors, page)
 
     queues = []
+    # A subscriber that works from one transport's saddlebag (AcuRite, the hub's post) is
+    # handed a reading when a bag of that transport arrives, and only then (SPEC 5.13).
+    carried_by: dict[str, set] = {}
     for output in load_outputs():
         if output.enabled(cfg):
+            carried_by[output.NAME] = set(getattr(output, "CARRIED_BY", ()) or ())
             todo: queue.Queue = queue.Queue(maxsize=1000)
             threading.Thread(target=_run_output, args=(cfg, output, todo), daemon=True,
                              name=output.NAME).start()
@@ -315,15 +322,22 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         at = iso_to_epoch(reading.received_utc)
         reading.fields, reading.suspect = watch.check(
             reading.sensor_id, reading.fields, at, outdoor, recorder.reference_temp(reading.sensor_id, at) if outdoor else None)
-        entry = recorder.record_reading(reading, write_path, sensors, page, db_path)
+        kept = recorder.record(reading, write_path, sensors, page, db_path)
+        arrived = {b.get("transport") for b in reading.saddlebags}
         for name, todo in queues if use in sensor_config.SENT else ():
             if not sensor.handed(handed_to, sid, name):
                 continue
+            wants = carried_by.get(name)
+            if wants:          # handed when its transport's bag arrives, on its own or joining
+                if not arrived & wants:
+                    continue
+            elif kept.joined is not None and not kept.added:
+                continue       # the same reading again, with nothing new: handed once
             try:
-                todo.put_nowait(reading)
+                todo.put_nowait(kept.joined or reading)
             except queue.Full:
                 log.warning("%s output is behind; dropped a reading", name)
-        return entry
+        return kept.entry
 
     if cfg.getboolean("web", "enabled", fallback=False):
         threading.Thread(target=run_web_server, args=(cfg, write_path, config_path), daemon=True).start()

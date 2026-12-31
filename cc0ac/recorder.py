@@ -13,7 +13,8 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
+import dataclasses
 
 from cc0ac import diagnostics, sanity, upkeep, zambretti
 from cc0ac.config import SensorNames, display_order
@@ -28,6 +29,7 @@ from cc0ac.store import (
     open_db,
     roll_up,
     roll_up_slots,
+    store_carried,
     store_reading,
     strike_rise,
 )
@@ -37,6 +39,27 @@ log = logging.getLogger("acurite")
 PRESSURE_TREND_S = 3 * 3600
 
 HEARD_WINDOW_S = 3600
+# One reading, many saddlebags (SPEC 5.13): a reading by another transport this soon after
+# the one just kept for its sensor, its temperature and humidity agreeing, is that reading.
+# 20 s held 96% of 16,027 hub posts against the radio's last hearing (akientiny, Dec 2026).
+SAME_READING_S = 20.0
+AGREE = (("temp_f", 0.5), ("humidity_pct", 1.0))
+
+
+class Kept(NamedTuple):
+    """What record() did with a reading: the sensor's current entry; and, when it joined
+    the reading just kept (SPEC 5.13), that reading as it is now, and the fields it added."""
+    entry: dict
+    joined: Reading | None = None
+    added: dict = {}
+
+
+def _agree(a: dict, b: dict) -> bool:
+    for name, within in AGREE:
+        x, y = a.get(name), b.get(name)
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)) and abs(x - y) > within:
+            return False
+    return True
 
 RECEIVERS = {"rtl_433": "radio", "acurite-access": "hub", "console": "console", "online": "online"}
 
@@ -104,8 +127,12 @@ class Recorder:
     it); a test makes its own, so nothing carries over from one to the next."""
 
     def __init__(self, ignore_beyond_mi: float | None = None, heard_window_s: float = HEARD_WINDOW_S,
-                 receivers: dict[str, str] | None = None) -> None:
+                 receivers: dict[str, str] | None = None, same_reading_s: float = SAME_READING_S) -> None:
         self._current: dict[str, dict] = {}
+        # The reading just kept for each sensor, and its row, for the next transport's copy
+        # of it to join (SPEC 5.13); [station] same_reading_seconds, 0 for never.
+        self._latest: dict[str, tuple[Reading, int | None]] = {}
+        self.same_reading_s = same_reading_s
         self.receivers = receivers or {}   # config.receiver_names: a hub's ID -> "hub 2"
         self.lock = threading.Lock()   # guards everything below
 
@@ -158,6 +185,13 @@ class Recorder:
             con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10)
             rows = con.execute("SELECT sensor_id, hub_id, received_utc FROM readings WHERE received_utc >= ?"
                                " ORDER BY received_utc", (since,)).fetchall()
+            try:   # the bags carried after a reading's first (SPEC 5.13): heard by those receivers too
+                rows += con.execute("SELECT r.sensor_id, c.receiver, c.received_utc FROM carried c"
+                                    " JOIN readings r ON r.rowid = c.reading_id WHERE c.received_utc >= ?",
+                                    (since,)).fetchall()
+                rows.sort(key=lambda r: r[2])
+            except sqlite3.OperationalError:   # a database from before 1.8.21
+                pass
             con.close()
         except sqlite3.Error as exc:
             log.warning("Reception counts start empty, the store is unreadable: %s", exc)
@@ -317,95 +351,144 @@ class Recorder:
         for count, at, mi in today:
             self._count_strikes(sensor_id, count, day, at, mi)
 
+    def _joins(self, reading: Reading) -> tuple[Reading, int | None] | None:
+        """The reading just kept for this sensor, if this one is it, carried by another
+        transport (SPEC 5.13); None when it is a reading of its own."""
+        if self.same_reading_s <= 0:
+            return None
+        kept = self._latest.get(reading.sensor_id)
+        if kept is None:
+            return None
+        before = kept[0]
+        carried = {b.get("transport") for b in before.saddlebags}
+        if any(b.get("transport") in carried for b in reading.saddlebags):
+            return None
+        if abs(iso_to_epoch(reading.received_utc) - iso_to_epoch(before.received_utc)) > self.same_reading_s:
+            return None
+        return kept if _agree(before.fields, reading.fields) else None
+
     def record_reading(self, reading: Reading, write_path: Path, sensors: SensorNames, page: dict | None = None,
                        db_path: Path | None = None) -> dict:
+        """record(), the sensor's current entry only."""
+        return self.record(reading, write_path, sensors, page, db_path).entry
+
+    def record(self, reading: Reading, write_path: Path, sensors: SensorNames, page: dict | None = None,
+               db_path: Path | None = None) -> Kept:
         """Fold one reading into current.json / current.js, append history.csv,
-        and store it in the database at db_path. Returns the sensor's current entry.
+        and store it in the database at db_path. Returns the sensor's current entry,
+        and, when it was a reading already kept, carried by another transport (SPEC
+        5.13), that reading with this one's saddlebag added and the fields it added.
 
         page: settings the dashboard reads from the data file (it cannot read
         config.ini), e.g. {"lower_buttons": [{"label": ..., "url": ...}]}; empty values are left out."""
         sensor_id = reading.sensor_id
         kind = reading.type or "unknown"
-        now = reading.received_utc
-        fields = reading.fields
         with self.lock:
-            if not self._pressure_seeded:
-                self._seed_pressure(write_path / "history.csv", iso_to_epoch(now))
-                self._pressure_seeded = True
-            if isinstance(fields.get("pressure_inhg"), (int, float)):
-                self._current_page["pressure_change_3h"] = self._pressure_change(iso_to_epoch(now), float(fields["pressure_inhg"]))
-            entry = self._current.setdefault(sensor_id, {"sensor_id": sensor_id, "type": kind, "fields": {}})
-            entry["name"] = sensors.get(sensor_id) or reading.name or entry.get("name") or f"{kind} {sensor_id}"
-            entry["type"] = kind
-            entry["updated"] = now
-            entry["fields"].update(fields)
-            # What sanity.py held back: shown beside the last believed value until a
-            # reading of that field is believed again.
-            held = entry.setdefault("suspect", {})
-            for name in fields:
-                held.pop(name, None)
-            for name, h in reading.suspect.items():
-                held[name] = {**h, "since": held.get(name, {}).get("since", now)}
-            if not held:
-                del entry["suspect"]
-            if isinstance(fields.get("strike_count"), (int, float)):
-                if sensor_id not in self._strikes:
-                    self._seed_strikes(db_path, sensor_id, iso_to_epoch(now))
-                entry["fields"]["strikes_today"] = self._count_strikes(sensor_id, fields["strike_count"], epoch_to_day(iso_to_epoch(now)),
-                                                                 fields.get("last_strike_ts"), fields.get("last_strike_mi"))
-                if self._strikes[sensor_id]["rose"]:
-                    entry["fields"]["last_strike_heard"] = now
-                if ignored(fields.get("last_strike_mi"), self.ignore_beyond_mi):
-                    for name in ("last_strike_mi", "last_strike_ts"):
-                        kept = (self._strikes[sensor_id].get("kept") or {}).get(name)
-                        if kept is None:
-                            entry["fields"].pop(name, None)
-                        else:
-                            entry["fields"][name] = kept
-            if reading.channel:
-                entry["channel"] = reading.channel
-            # Reception, from the saddlebags (SPEC 5.2): each transport that carried
-            # this reading heard it, through its own receiver.
-            for bag in reading.saddlebags:
-                self._note_heard(sensor_id, _receiver_of(bag["transport"], bag["receiver"], self.receivers),
-                                 iso_to_epoch(bag["received_utc"]), bag.get("snr_db"))
-            if isinstance(fields.get("pressure_inhg"), (int, float)):
-                # Wind under 1 mph has no direction worth counting.
-                calm = not (entry["fields"].get("wind_mph") or 0) >= 1
-                self._current_page["zambretti"] = zambretti.outlook(
-                    float(fields["pressure_inhg"]), self._current_page.get("pressure_change_3h"),
-                    datetime.now().month, None if calm else entry["fields"].get("wind_dir_deg"),
-                    ((page or {}).get("station") or {}).get("latitude", 0) >= 0)
-            self._write_snapshot(write_path, sensors, page, now, reading.receiver or "")
-            history = write_path / "history.csv"
-            exists = history.exists()
+            join = self._joins(reading)
+            if join is None:
+                now, fields, suspect, merged = reading.received_utc, reading.fields, reading.suspect, None
+            else:
+                kept, row = join
+                had = set(kept.fields) | set(kept.suspect)
+                fields = {k: v for k, v in reading.fields.items() if k not in had and v is not None}
+                suspect = {k: v for k, v in reading.suspect.items() if k not in had}
+                merged = dataclasses.replace(kept, fields={**kept.fields, **fields},
+                                             suspect={**kept.suspect, **suspect},
+                                             saddlebags=[*kept.saddlebags, *reading.saddlebags])
+                now = kept.received_utc
+                kind = kept.type or kind
+            stored = self._fold(reading, sensor_id, kind, now, fields, suspect, write_path, sensors, page, db_path,
+                                merged, join[1] if join else None)
+            self._latest[sensor_id] = (merged, join[1]) if merged else (reading, stored)
+            return Kept(self._current[sensor_id], merged, fields if merged else {})
+
+    def _fold(self, reading: Reading, sensor_id: str, kind: str, now: str, fields: dict, suspect: dict,
+              write_path: Path, sensors: SensorNames, page: dict | None, db_path: Path | None,
+              merged: Reading | None, row: int | None) -> int | None:
+        """record()'s work, under the lock: fields are the reading's own, or only those it
+        added to the one it joined (merged). Returns the new row's id, if one was stored."""
+        stored = None
+        if not self._pressure_seeded:
+            self._seed_pressure(write_path / "history.csv", iso_to_epoch(now))
+            self._pressure_seeded = True
+        if isinstance(fields.get("pressure_inhg"), (int, float)):
+            self._current_page["pressure_change_3h"] = self._pressure_change(iso_to_epoch(now), float(fields["pressure_inhg"]))
+        entry = self._current.setdefault(sensor_id, {"sensor_id": sensor_id, "type": kind, "fields": {}})
+        entry["name"] = sensors.get(sensor_id) or reading.name or entry.get("name") or f"{kind} {sensor_id}"
+        entry["type"] = kind
+        entry["updated"] = now
+        entry["fields"].update(fields)
+        # What sanity.py held back: shown beside the last believed value until a
+        # reading of that field is believed again.
+        held = entry.setdefault("suspect", {})
+        for name in fields:
+            held.pop(name, None)
+        for name, h in suspect.items():
+            held[name] = {**h, "since": held.get(name, {}).get("since", now)}
+        if not held:
+            del entry["suspect"]
+        if isinstance(fields.get("strike_count"), (int, float)):
+            if sensor_id not in self._strikes:
+                self._seed_strikes(db_path, sensor_id, iso_to_epoch(now))
+            entry["fields"]["strikes_today"] = self._count_strikes(sensor_id, fields["strike_count"], epoch_to_day(iso_to_epoch(now)),
+                                                             fields.get("last_strike_ts"), fields.get("last_strike_mi"))
+            if self._strikes[sensor_id]["rose"]:
+                entry["fields"]["last_strike_heard"] = now
+            if ignored(fields.get("last_strike_mi"), self.ignore_beyond_mi):
+                for name in ("last_strike_mi", "last_strike_ts"):
+                    kept = (self._strikes[sensor_id].get("kept") or {}).get(name)
+                    if kept is None:
+                        entry["fields"].pop(name, None)
+                    else:
+                        entry["fields"][name] = kept
+        if reading.channel:
+            entry["channel"] = reading.channel
+        # Reception, from the saddlebags (SPEC 5.2): each transport that carried
+        # this reading heard it, through its own receiver.
+        for bag in reading.saddlebags:
+            self._note_heard(sensor_id, _receiver_of(bag["transport"], bag["receiver"], self.receivers),
+                             iso_to_epoch(bag["received_utc"]), bag.get("snr_db"))
+        if isinstance(fields.get("pressure_inhg"), (int, float)):
+            # Wind under 1 mph has no direction worth counting.
+            calm = not (entry["fields"].get("wind_mph") or 0) >= 1
+            self._current_page["zambretti"] = zambretti.outlook(
+                float(fields["pressure_inhg"]), self._current_page.get("pressure_change_3h"),
+                datetime.now().month, None if calm else entry["fields"].get("wind_dir_deg"),
+                ((page or {}).get("station") or {}).get("latitude", 0) >= 0)
+        self._write_snapshot(write_path, sensors, page, now, reading.receiver or "")
+        history = write_path / "history.csv"
+        exists = history.exists()
+        if fields or merged is None:   # a joining copy that added nothing has nothing to add here
             with history.open("a", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, extrasaction="ignore")
                 if not exists:
                     w.writeheader()
                 w.writerow({"timestamp": now, "sensor_id": sensor_id,
                             "sensor_name": entry["name"], "type": kind, **fields})
-            if db_path is not None:
-                try:
-                    if self._db is None:
-                        self._db = open_db(db_path)
-                    store_reading(self._db, reading)
-                    # The first reading of a new day sums up the days just finished.
-                    day = epoch_to_day(iso_to_epoch(now))
-                    if day != self._rolled_through:
-                        n = roll_up(self._db, iso_to_epoch(now))
-                        if n:
-                            log.info("Daily summaries: %d day(s) summed up", n)
-                        self._rolled_through = day
-                    # Each finished half-hour, for the charts (store.slots); the first
-                    # time, the whole history a week per reading, so none waits long.
-                    slot = int(iso_to_epoch(now)) // 1800
-                    if slot != self._slotted_through:
-                        if roll_up_slots(self._db, iso_to_epoch(now), most_s=7 * 86400):
-                            self._slotted_through = slot
-                except sqlite3.Error as exc:
-                    log.error("Store failed: %s (%s raw=%s)", exc, reading.source, reading.raw)
-        return entry
+        if db_path is not None:
+            try:
+                if self._db is None:
+                    self._db = open_db(db_path)
+                if merged is None:
+                    stored = store_reading(self._db, reading)
+                elif row is not None:
+                    store_carried(self._db, row, fields, merged.suspect, reading)
+                # The first reading of a new day sums up the days just finished.
+                day = epoch_to_day(iso_to_epoch(now))
+                if day != self._rolled_through:
+                    n = roll_up(self._db, iso_to_epoch(now))
+                    if n:
+                        log.info("Daily summaries: %d day(s) summed up", n)
+                    self._rolled_through = day
+                # Each finished half-hour, for the charts (store.slots); the first
+                # time, the whole history a week per reading, so none waits long.
+                slot = int(iso_to_epoch(now)) // 1800
+                if slot != self._slotted_through:
+                    if roll_up_slots(self._db, iso_to_epoch(now), most_s=7 * 86400):
+                        self._slotted_through = slot
+            except sqlite3.Error as exc:
+                log.error("Store failed: %s (%s raw=%s)", exc, reading.source, reading.raw)
+        return stored
 
     def close(self) -> None:
         """Let go of the database (a test removes its folder afterwards)."""
