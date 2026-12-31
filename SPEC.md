@@ -197,27 +197,36 @@ station.owner.name             the owner's own details are names too
 
 The addressing is the same for both.
 
-#### 3.4.0 Five roots
+#### 3.4.0 Six roots
 
-Every full name starts with one of five roots, which say **which side of a thing** a
+Every full name starts with one of six roots, which say **which side of a thing** a
 name is about. The rest of the name is the same under every root, and that tail is what
-links them: `atlas.temperature` is one thing, seen five ways.
+links them: `atlas.temperature` is one thing, seen from each side.
 
 | Root | What lives there | Example |
 |---|---|---|
-| `source` | where values come from: radios, lookups, sensors, and what only they read | `source.radio.atlas.radio_id` |
+| `source` | what emits: each sensor (5.2), and what only it knows about itself | `source.atlas.radio_id`, `source.forecast.office` |
+| `transport` | what carries the sources into the system: radios, the hub, the code that does a lookup; their settings, how their last fetch went, their saddlebags (5.2) | `transport.rtl_433.frequency`, `transport.weather-service.last.ok` |
 | `database` | the channels as stored: history, stored units, summaries | `database.atlas.temperature`, `.unit = F` |
 | `process` | what works things out: dew point, alerts, summaries, publishing, backups | `process.dewpoint` writes `atlas.dew_point` |
 | `display` | the surfaces, and how each one shows things | `display.dashboard.atlas.temperature.color` |
 | `station` | facts every root reads: its location, its name, the owner's own details | `station.location`, `station.owner.name` |
 
-- **Under `display` and `source`, the next segment is always a declared surface or
-  source** (`dashboard`, `kiosk.bedroom`, `radio`), so `display.dashboard.atlas` can't be
+- **A source and a transport are not the same** (Akien, Dec 31: *"A transport carries the
+  sources into the system."* and *"the code that does a URL lookup is a transport. But the
+  data resulting from the URL lookup is a source."*). The Weather Service's fetch is
+  `transport.weather-service`; the forecast it brings back is `source.forecast`. The radio
+  is `transport.rtl_433`; atlas, which it hears, is `source.atlas`.
+- **Under `display`, `source` and `transport`, the next segment is always a declared
+  surface, sensor or transport** (`dashboard`, `kiosk.bedroom`, `atlas`, `rtl_433`), so `display.dashboard.atlas` can't be
   misread as a thing called "dashboard".
 - **Short names resolve by where they're written.** Inside a dashboard filelet,
   `{{atlas.temperature}}` means `display.dashboard.atlas.temperature` if that's set, and
   otherwise `database.atlas.temperature` (3.4.2, 3.4.5).
-- "For now" (Akien, Dec 28): five roots until building shows a sixth is needed.
+- "For now" (Akien, Dec 28): five roots until building shows a sixth is needed. Building
+  showed it (Dec 31): `transport` is the sixth. The names `source.<transport>` used before
+  then (`[source.hub]`, `source.weather-service.last.ok`) stay readable as the transport's
+  (3.4.1).
 
 #### 3.4.1 A name is for ever
 
@@ -757,9 +766,8 @@ the display page editor."*).
 
 ### 5.9 Open
 
-- **The namespace.** The `source` root (3.4.0) would say `transport`, and sensors would
-  get settings of their own. A name is for ever (3.4.1), so `database.source.*` stays
-  readable whatever is decided.
+- ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `transport` is a
+  sixth root for what carries it (3.4.0). The old `source.<transport>` names stay readable.
 - **The same reading from two pipes.** The hub and the radio each catch some of
   atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
   short window are one reading, carrying every saddlebag. Still to decide: the window,
