@@ -448,10 +448,10 @@ mkdir -p ~/.cc0ac-weather
 cp ~/dev/src/CC0AC-Weather/config.ini.example ~/.cc0ac-weather/config.ini
 ```
 
-Edit `~/.cc0ac-weather/config.ini`: `write_path`, a section per sensor, named by
+Edit `~/.cc0ac-weather/config.ini`: `folder` under `[station]`, a section per sensor, named by
 its ID, with its `title` (see [Sensors: names, icons and links](#sensors-names-icons-and-links)), `hub_id` under `[hub]` (the hub's MAC, from its local web page),
 and `[web] enabled = true`. On its first start the station moves these settings
-into four files beside it (see [Where your settings live](#where-your-settings-live));
+into files beside it (see [Where your settings live](#where-your-settings-live));
 from then on, edit those, or use the settings page. Settings that a later update
 brings are added at their defaults (every upload off), so the files always list
 every option there is. Then install the service:
@@ -944,28 +944,37 @@ router that loops your outside name back to you makes you look like a visitor.
 
 ### Where your settings live
 
-Since 1.8 the settings are four files in the station's folder (`~/.cc0ac-weather/`,
-or wherever config.ini was), split by what they are about, and each section is
-headed by its full name:
+The settings are files in the station's folder (`~/.cc0ac-weather/`, or wherever
+config.ini was), split by what they are about, and each section is headed by its
+full name ([NAMES.md](NAMES.md) is the dictionary of every name):
 
 | File | Holds | For example |
 |---|---|---|
-| `station.ini` | the station itself | `[station]`, `[station.units]`, `[station.web]`, `[station.updates]`, `[station.device]` |
-| `source.ini` | where readings come from | `[source.hub]`, `[source.forecast]`, `[source.quakes]`, and each sensor: `[source.sensor.00001234]` |
-| `process.ini` | what's done with them | `[process.alerts]`, `[process.alert_rules]`, `[process.calibration]`, `[process.publish]`, `[process.backup]`, the weather networks |
+| `wrangler.ini` | the wrangler (the station) itself | `[wrangler]` (its name, place and `folder`), `[wrangler.units]`, `[wrangler.web]`, `[wrangler.updates]` |
+| `database.ini` | its one database | `[database]` `file` (unset: weather.db in the folder) |
+| `source_plugin.ini` | the source plugins, which carry readings in | `[source_plugin.acurite_access]` (the hub), `[source_plugin.rtl_433]` (the radio), `[source_plugin.weather_service]`, `[source_plugin.usgs_quakes]` |
+| `source.ini` | the sources, what emits | each sensor: `[source.sensor.00001234]`, `[source.sensors]`, your own `[source.river]` fetches |
+| `process.ini` | what works things out | `[process.alerts]`, `[process.alert_rules]`, `[process.calibration]`, `[process.climate]`, `[process.publish]`, `[process.backup]` |
+| `output_plugin.ini` | the output plugins, which send readings out | `[output_plugin.weather_underground]`, `[output_plugin.windy]`, `[output_plugin.mqtt]` |
 | `display.ini` | how they're shown | `[display.layout]`, `[display.outdoor_rows]`, `[display.buttons]` |
 
 Every setting inside means what it did. This README, and older notes, often name a
-section by its short name: `[units]` is `[station.units]`, `[layout]` is
-`[display.layout]`, a sensor's `[00001234]` is `[source.sensor.00001234]`.
+section by its short name: `[units]` is `[wrangler.units]`, `[layout]` is
+`[display.layout]`, `[hub]` is `[source_plugin.acurite_access]`, a sensor's
+`[00001234]` is `[source.sensor.00001234]`. Older headings still read: a
+`[station.units]` or `[process.windy]` pasted into the settings page is taken.
 
 **A station that already had a config.ini** moves it across by itself on its first
 start of 1.8. config.ini stays beside the new files, untouched except for a note at
 the top saying it is no longer read, so going back to 1.7 still finds your
-settings. Changing config.ini after the move does nothing.
+settings. Changing config.ini after the move does nothing. **One of 1.8.0–1.8.23**
+had four files, station.ini, source.ini, process.ini and display.ini; its first
+start of 1.8.24 moves them into the files above the same way. station.ini stays
+beside, marked as no longer read, and the old source.ini, process.ini and
+display.ini are kept as `<name>.before-1.8.24`.
 
 **The 12- or 24-hour clock** is `clock = 12` or `clock = 24` under
-`[station.units]`. Unset, US units read 12-hour and metric or UK units 24-hour.
+`[wrangler.units]`. Unset, US units read 12-hour and metric or UK units 24-hour.
 
 ### The status page
 
@@ -1178,7 +1187,7 @@ A page gets everything from two addresses on the same server:
 ### Units
 
 The pages and the alert messages show readings in US units unless `[units]`
-(`[station.units]` in station.ini) says otherwise:
+(`[wrangler.units]` in wrangler.ini) says otherwise:
 
     [units]
     system = metric       ; us, metric (°C, km/h, hPa, mm, km) or uk (°C, mph, hPa, mm, miles)
@@ -1945,7 +1954,7 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/capture.py` | The program's entry point: command-line options, the daemon, `--import` and `--noaa`; runs the sources and outputs |
 | `cc0ac/recorder.py` | Recording: folds each reading into `current.json`, `history.csv` and the database; reception, lightning and pressure-trend state |
 | `cc0ac/store.py` | The database: storing readings, daily summaries, the history and summary queries behind the charts |
-| `cc0ac/config.py` | Reading and saving the settings (station.ini, source.ini, process.ini, display.ini; moving a config.ini across), and the options the pages and daemon share |
+| `cc0ac/config.py` | Reading and saving the settings (wrangler.ini, database.ini, source_plugin.ini, source.ini, process.ini, output_plugin.ini, display.ini; moving a config.ini, or 1.8.0–1.8.23's four files, across), and the options the pages and daemon share |
 | `cc0ac/names.py` | The namespace: every value the station has, by name (`atlas.temperature`) |
 | `cc0ac/display.py` | The display map: units and filelets from `display/`, the owner's over the shipped |
 | `cc0ac/render.py` | Runs `render.js` with the qjs the station carries (`vendor/qjs`), checked by its hash |
@@ -2030,6 +2039,19 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.24** · Dec 31, 2026
+- **Names, second round: the settings files** ([NAMES.md](NAMES.md)): the settings are now
+  `wrangler.ini`, `database.ini`, `source_plugin.ini`, `source.ini`, `process.ini`,
+  `output_plugin.ini` and `display.ini` ([Where your settings live](#where-your-settings-live)).
+  The hub's settings are `[source_plugin.acurite_access]`, the radio's
+  `[source_plugin.rtl_433]`, the uploads' `[output_plugin.<name>]`, the climate records
+  `[process.climate]`. The station's folder is `folder` under `[wrangler]` (was `[device]
+  write_path`), its database `[database] file` (was `[storage] database`). A station moves
+  its four files on its first start, once: station.ini stays beside, marked as no longer
+  read, and the old source.ini, process.ini and display.ini are kept as
+  `<name>.before-1.8.24`. Every old heading and key still reads, and the boot loader reads
+  both.
 
 **1.8.23** · Dec 31, 2026
 - **Names, first round: source plugins and output plugins** ([NAMES.md](NAMES.md)): the pipes

@@ -57,7 +57,7 @@ class BoundFields(unittest.TestCase):
             (Path(d) / "names.json").write_text(json.dumps({"sensors": {"00001111": "kitchen"}, "retired": []}))
             text = wizard.apply_setup(self.text, self.answers({"station.units.clock": "24"}), {})
             cfg = read(text)
-            cfg.set("device", "write_path", d)
+            cfg.set("station", "folder", d)
             cur = wizard.setup_state(cfg, leases=Path("/nonexistent"))["current"]
             self.assertEqual(cur["keys"], {"00001111": "kitchen"})
             self.assertEqual(cur["names"], {"station.units.clock": "24", "kitchen.display_name": "Kitchen"})

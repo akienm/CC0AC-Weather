@@ -17,16 +17,16 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import wizard   # noqa: E402
 
-OLD = """[device]
+OLD = """[station]
 ; where the files go
-write_path = ~/AcuRite
+folder = ~/AcuRite
 
 [sensors]
 00001234 = Yard
 """
 
-EXAMPLE = """[device]
-write_path = ~/AcuRite
+EXAMPLE = """[station]
+folder = ~/AcuRite
 
 [sensors]
 
@@ -58,7 +58,7 @@ class MissingSections(unittest.TestCase):
         added, names = wizard.missing_sections(OLD, EXAMPLE)
         self.assertEqual(names, ["webhook", "windy", "cwop"])
         self.assertIn("[webhook]\n; Posts each reading.\nenabled = false\n; url =", added)
-        self.assertNotIn("[device]", added)
+        self.assertNotIn("[station]", added)
 
     def test_a_heading_travels_with_the_sections_under_it(self):
         added, _ = wizard.missing_sections(OLD, EXAMPLE)

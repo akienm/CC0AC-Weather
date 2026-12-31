@@ -14,7 +14,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import forecast_check, iolog, service, snow
+from cc0ac import forecast_check, iolog, renames, service, snow
 from cc0ac.config import database_path, sensor_map, station_settings
 from cc0ac.fsutil import write_atomic
 from cc0ac.source_plugins import online
@@ -196,5 +196,5 @@ def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
     a one-off run): source_plugins/weather_service.py carries, record() keeps."""
     from cc0ac.source_plugins import weather_service
     _OUT.pop(str(write_path), None)
-    db_path = database_path(cfg) if cfg.has_option("device", "write_path") else None
+    db_path = database_path(cfg) if renames.folder(cfg, "") else None
     weather_service.carry(cfg, lambda r: record(r, write_path, db_path, cfg))

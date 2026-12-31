@@ -254,21 +254,32 @@ class Boot:
         return c
 
     def settings_text(self) -> str:
-        """The station's settings as one text. From 1.8 they live in station.ini, source.ini,
-        process.ini and display.ini beside config.ini, headed by namespace names
-        ([station.updates], [process.backup]); this reads them by the old names
-        ([updates], [backup]), which is all the boot loader needs. Before the station
-        has moved them (its first start of 1.8), config.ini. Never both."""
+        """The station's settings as one text. From 1.8.24 they live in wrangler.ini,
+        database.ini, source_plugin.ini, source.ini, process.ini, output_plugin.ini and
+        display.ini beside config.ini, headed by namespace names ([wrangler.updates],
+        [process.backup]); 1.8.0-1.8.23 had station.ini, source.ini, process.ini and
+        display.ini ([station.updates]). This reads them by the code's names ([updates],
+        [backup], [station]), which is all the boot loader needs. Before the station has
+        moved them (its first start of 1.8), config.ini. Never two of them."""
         folder = self.config.parent
-        if not (folder / "station.ini").exists():
+        if (folder / "wrangler.ini").exists():
+            roots = ("wrangler", "database", "source_plugin", "source", "process", "output_plugin", "display")
+        elif (folder / "station.ini").exists():
+            roots = ("station", "source", "process", "display")
+        else:
             return self.config.read_text(encoding="utf-8") if self.config.exists() else ""
         parts = []
-        for root in ("station", "source", "process", "display"):
+        for root in roots:
             f = folder / f"{root}.ini"
             if f.exists():
-                parts.append(re.sub(rf"^(\s*)\[{root}\.([^.\]]+)\]", r"\1[\2]",
-                                    f.read_text(encoding="utf-8"), flags=re.M))
+                text = re.sub(rf"^(\s*)\[{root}\.([^.\]]+)\]", r"\1[\2]", f.read_text(encoding="utf-8"), flags=re.M)
+                parts.append(re.sub(r"^(\s*)\[wrangler\]", r"\1[station]", text, flags=re.M))
         return "\n".join(parts)
+
+    def folder(self, c: configparser.ConfigParser) -> Path:
+        """The station's folder: [wrangler] folder (1.8.24), [device] write_path before."""
+        got = c.get("station", "folder", fallback="").strip() or c.get("device", "write_path", fallback="").strip()
+        return self.expand(got or "~/AcuRite")
 
     def expand(self, path: str) -> Path:
         """A path from config.ini as the station sees it: ~ is its home (see station_env)."""
@@ -513,7 +524,7 @@ class Station:
 # ── Health check ──────────────────────────────────────────────────────────────
 
 def _current_json(boot: Boot) -> dict:
-    write_path = boot.expand(boot.cfg().get("device", "write_path", fallback="~/AcuRite"))
+    write_path = boot.folder(boot.cfg())
     try:
         return json.loads((write_path / "current.json").read_text())
     except (OSError, ValueError):

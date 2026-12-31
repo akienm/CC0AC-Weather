@@ -11,12 +11,6 @@
 ; does this for you: what it saves that is private goes into secrets.env beside
 ; this file, readable by you alone. Keep secrets.env to yourself.
 
-[device]
-; Folder where current.json, current.js, history.csv (and weather.html) are written.
-; Sync this folder to your cloud storage — OneDrive, Google Drive, Dropbox, etc.
-; Share the folder publicly and use that URL to access weather.html.
-write_path = ~/AcuRite
-
 [sensors]
 ; Each sensor has its own section, named by its ID, at the end of this file:
 ;
@@ -160,12 +154,12 @@ tls = true
 ; Every raw hub request, one file per day, for re-processing later.
 ; raw_dir = ~/.cc0ac-weather/hub-raw
 
-[storage]
-; Every hub reading is kept in a SQLite database (one row per sensor reading,
-; plus the hub's whole request). Default: weather.db in write_path. The web
-; server never serves it. To load readings from before it existed, out of the
-; raw hub logs:  python3 acurite-capture.py --import-raw
-; database = ~/AcuRite/weather.db
+[database]
+; The wrangler's one database: every reading is kept in it (one row per sensor
+; reading, plus the hub's whole request). Default: weather.db in the folder
+; ([station] folder). The web server never serves it. To load readings from
+; before it existed, out of the raw hub logs:  python3 acurite-capture.py --import-raw
+; file = ~/AcuRite/weather.db
 
 [web]
 ; Built-in web server for the dashboard: serves weather.html, charts.html,
@@ -245,7 +239,7 @@ keep = 8
 ; path: where to send them, as [backup] path: a folder (one a web server serves), a share,
 ; sftp://me@example.com/public_html/weather or ftp://me@example.com/public_html/weather,
 ; with user, password and key_file as [backup]'s. Blank: composed into
-; <write_path>/published and never sent. Only the files that changed go, in one login.
+; <folder>/published and never sent. Only the files that changed go, in one login.
 regen = no
 pages = dashboard
 every = 60
@@ -283,6 +277,12 @@ button3 =
 ;   map2 = Webcam | https://example.com/cam.jpg
 
 [station]
+; The wrangler's folder: current.json, current.js, history.csv, weather.html and
+; (unless [database] says otherwise) weather.db are written here. Sync this folder
+; to your cloud storage (OneDrive, Google Drive, Dropbox, ...) and share it publicly
+; to reach weather.html at that address.
+folder = ~/AcuRite
+
 ; The station's name, shown in the heading and browser tab of every page.
 ; name = CC0AC Weather
 ;

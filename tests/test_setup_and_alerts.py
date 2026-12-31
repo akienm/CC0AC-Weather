@@ -179,7 +179,7 @@ class ConfigEditing(unittest.TestCase):
             (Path(d) / "current.json").write_text(json.dumps({"sensors": [
                 {"sensor_id": "00001111", "type": "tower"}, {"sensor_id": "bad id!", "type": "x"}, {"type": "y"}]}))
             text = wizard.set_values(wizard.set_values(self.text, "hub", {"enabled": "true"}),
-                                     "device", {"write_path": d})
+                                     "station", {"folder": d})
             cfg = configparser.ConfigParser()
             cfg.read_string(text)
             state = wizard.setup_state(cfg, leases=Path(d) / "no-cable-port")

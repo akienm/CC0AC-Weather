@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, private, sensor_config, subscriber, source_plugin
+from cc0ac import alert_rules, private, renames, sensor_config, subscriber, source_plugin
 
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
 HERE = Path(__file__).resolve().parent.parent
@@ -213,7 +213,7 @@ def bundle(cfg: configparser.ConfigParser, out_dir: Path | None = None) -> Path:
     parts["backup.json"] = _tail(CONFIG_DIR / "backup.json", 50)
     parts["alert-rules.txt"] = alert_rules_text(cfg)
     parts["alert-state.json"] = timing(CONFIG_DIR / "alert-state.json")
-    write_path = Path(cfg.get("device", "write_path", fallback="~/AcuRite")).expanduser()
+    write_path = Path(renames.folder(cfg, "~/AcuRite")).expanduser()
     parts["alerts.json"] = timing(write_path / "alerts.json")     # the banners on the dashboard now
     try:
         # What the readings decoded to, with the sensors' names left out.

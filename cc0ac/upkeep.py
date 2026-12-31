@@ -46,7 +46,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import private
+from cc0ac import private, renames
 
 KEEP = 8
 WATCHED = {5: "sectors moved to spares", 197: "sectors waiting to be moved", 198: "unreadable sectors"}
@@ -129,8 +129,8 @@ def split_share(path: str) -> tuple[str, str]:
 
 def snapshot(cfg: configparser.ConfigParser, config_path: Path, dest: Path) -> Path:
     """The backup file, made in folder dest."""
-    write_path = Path(cfg.get("device", "write_path")).expanduser()
-    db = Path(cfg.get("storage", "database", fallback=str(write_path / "weather.db"))).expanduser()
+    write_path = Path(renames.folder(cfg)).expanduser()
+    db = Path(renames.database_file(cfg) or write_path / "weather.db").expanduser()
     name = f"cc0ac-weather-{socket.gethostname()}-{datetime.now():%Y%m%d-%H%M}.tar.gz"
     out = dest / name
     with tempfile.TemporaryDirectory(dir=dest) as tmp:

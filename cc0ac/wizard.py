@@ -29,7 +29,7 @@ from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
-from cc0ac import place, sensor_config
+from cc0ac import place, renames, sensor_config
 from cc0ac.layout import LAYOUT
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
@@ -290,7 +290,7 @@ BOUND: dict[str, tuple[str, str, tuple[str, ...]]] = {
 def sensor_keys(cfg: configparser.ConfigParser) -> dict[str, str]:
     """{sensor ID (lower case): its key}, as names.json has them; {} before the station has given any."""
     from cc0ac import names
-    write_path = cfg.get("device", "write_path", fallback="").strip()
+    write_path = renames.folder(cfg, "")
     if not write_path:
         return {}
     return {sid.lower(): key for sid, key in names.Keys(Path(write_path).expanduser() / "names.json").sensors.items()}
@@ -871,7 +871,7 @@ def radio_state(cfg: configparser.ConfigParser, usb: Path = USB) -> dict:
 
 def _current_json(cfg: configparser.ConfigParser) -> dict:
     try:
-        path = Path(cfg.get("device", "write_path", fallback="~/AcuRite")).expanduser() / "current.json"
+        path = Path(renames.folder(cfg, "~/AcuRite")).expanduser() / "current.json"
         got = json.loads(path.read_text())
         return got if isinstance(got, dict) else {}
     except (OSError, ValueError):

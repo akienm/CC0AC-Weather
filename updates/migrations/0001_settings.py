@@ -27,7 +27,7 @@ def apply(ctx):
         finally:
             sys.path.pop(0)
         text = (ctx.version_dir / "config.ini.example").read_text()
-        text = wizard.set_values(text, "device", {"write_path": str(readings)})
+        text = wizard.set_values(text, "station", {"folder": str(readings)})
         # The hub is on everywhere: by its cable (Pi, Debian) or by its server name (any of them).
         # With no hub it costs a quiet port 443; off, a hub pointed here went unheard (1.4.1).
         text = wizard.set_values(text, "hub", {"enabled": "true"})

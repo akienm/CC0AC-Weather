@@ -42,7 +42,7 @@ from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 
-from cc0ac import alert_rules, units
+from cc0ac import alert_rules, renames, units
 from cc0ac.config import receiver_kind, receiver_names
 from cc0ac.iolog import report
 
@@ -598,7 +598,7 @@ def dismiss(cfg: configparser.ConfigParser, alert_id: str, state_path: Path | No
     gone = {k: v for k, v in (state.get("dismissed") or {}).items() if now - float(v) <= DISMISSED_KEPT_S}
     gone[alert_id] = now
     _save_state(state_path, "dismissed", gone)
-    write_path = cfg.get("device", "write_path", fallback="").strip()
+    write_path = renames.folder(cfg, "")
     if write_path:
         write_dashboard(cfg, Path(write_path).expanduser(), _load_state(state_path), now)
 
@@ -711,7 +711,7 @@ def _say_service(cfg: configparser.ConfigParser, title: str, message: str, state
         events = [e for e in _load_state(state_path).get("events") or [] if now - float(e.get("at") or 0) <= longest]
         events.append({"row": shown[0].name, "title": title, "message": message, "at": now})
         _save_state(state_path, "events", events[-10:])
-        write_path = cfg.get("device", "write_path", fallback="").strip()
+        write_path = renames.folder(cfg, "")
         if write_path:
             write_dashboard(cfg, Path(write_path).expanduser(), _load_state(state_path), now)
     return problems

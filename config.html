@@ -45,11 +45,12 @@
 </div>
 <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
 <script>
-// The settings files one after another (1.8): station.ini, source.ini, process.ini and
-// display.ini, each section headed by its namespace name ([station.units],
-// [source.hub], [process.alerts], [display.layout]). Save sends the whole text. The
-// server checks that it reads as an ini file and every heading is under one of those
-// four roots, puts each section back in its root's file (keeping each old file as
+// The settings files one after another (1.8.24, NAMES.md): wrangler.ini, database.ini,
+// source_plugin.ini, source.ini, process.ini, output_plugin.ini and display.ini, each
+// section headed by its namespace name ([wrangler.units], [source_plugin.acurite_access],
+// [process.alerts], [output_plugin.windy], [display.layout]). Save sends the whole text.
+// The server checks that it reads as an ini file and every heading is under one of those
+// roots, puts each section back in its root's file (keeping each old file as
 // <name>.previous), and restarts so it takes effect. Revert throws away unsaved edits
 // and shows the files as they are on disk.
 const text = document.getElementById("text"), status = document.getElementById("status");

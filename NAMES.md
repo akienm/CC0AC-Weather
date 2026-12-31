@@ -80,9 +80,16 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 
 | File | Holds |
 |---|---|
-| `config.ini` | the station's settings, one section per part (the older form, read under the files below) |
-| `secrets.env` | credentials, until each thing has its own `.creds` |
+| `config.ini` | the settings before 1.8, one section per part; moved into the files below and kept, no longer read |
+| `wrangler.ini` | the wrangler's own settings: `[wrangler]` (its name, place, `folder`), `[wrangler.units]`, `[wrangler.web]`, `[wrangler.updates]` |
+| `database.ini` | `[database]`: `file`, the wrangler's one database (unset: `weather.db` in its folder) |
+| `source_plugin.ini` | the source plugins' settings: `[source_plugin.<name>]` |
+| `source.ini` | the sources' settings: `[source.sensor.<id>]`, `[source.<name>]` |
+| `process.ini` | the processes' settings: `[process.<name>]` |
+| `output_plugin.ini` | the output plugins' settings: `[output_plugin.<name>]` |
 | `display.ini` | the station's own display settings: `[display.<unit>]`, a property at a time |
+| `station.ini` | 1.8.0–1.8.23's file for the wrangler; moved into the files above and kept, no longer read |
+| `secrets.env` | credentials, until each thing has its own `.creds` |
 | `<name>.source_plugin.ini`, `<name>.source_plugin.creds` | one source plugin's settings, and its credentials |
 | `<name>.source.ini` | one source's settings |
 | `<name>.output_plugin.ini`, `<name>.output_plugin.creds` | one output plugin's settings, and its credentials |
@@ -328,11 +335,6 @@ piece of work is done is fixed in the last round.
   and in names; "sensor" is plain English. Section 5 → "Sources built in", `<name>.sensor.ini`
   → `<name>.source.ini`, the sensor editor → the source editor, `Reading.sensor_id` → the
   source's own id. A query is not a source.
-- **One database per wrangler** (Akien, Dec 31). Its file is a setting read before anything
-  else: `[storage] database` → `database.file`, defaulting to `weather.db`, so a wrangler's
-  database can be called anything and a house's stays `weather.db`.
-- **`[device] write_path`** is the wrangler's folder, not a box's setting → `wrangler.folder`
-  (`device` is now a box).
 - **Faces are apps** (Akien, Dec 31): one CC0AC Weather app runs in the bedroom, the bath, by
   the door and on phones. `display.<face>.<surface>.…`, with faces `cc0ac_weather` (the one
   the others inherit from), `cc0ac_weather_web` and `cc0ac_weather_android`. Where a copy
@@ -345,8 +347,9 @@ piece of work is done is fixed in the last round.
 **Source plugins** (were transports: Akien, Dec 31, "make it sensor plugins or source plugins
 for input. just 'input' is too vague for my taste")
 
-- **`source.<source plugin>`** (`[source.hub]`, `[source.radio]`, `source.weather_service.*`)
-  → `source_plugin.<name>.*`: they name pipes, and a source is what emits.
+- **`source.<source plugin>`** (`source.weather_service.*`, from `sources.json`) →
+  `source_plugin.<name>.*`: they name pipes, and a source is what emits. (Their settings
+  moved in 1.8.24: `[source_plugin.acurite_access]`.)
 - **One plugin, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`): the plugin's
   name is the name. `hub` and `radio` go. A second copy of one plugin (a second radio) is
   room left, not built.

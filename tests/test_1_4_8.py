@@ -60,7 +60,7 @@ class References(World):
         cfg = self.load("[device]\nwrite_path = /x\n\n[storage]\ndatabase = %(here)s/w.db\nhere = /y\n\n"
                         "[alerts]\nsmtp_password = plain\n")
         self.assertEqual(cfg.get("alerts", "smtp_password"), "plain")
-        self.assertEqual(cfg.get("storage", "database"), "/y/w.db")
+        self.assertEqual(cfg.get("database", "file"), "/y/w.db")     # [storage] database, as 1.8.24 names it
 
     def test_a_reference_that_points_at_nothing_is_loud_and_never_shows_a_value(self):
         self.secrets.write_text("OTHER=s3cret-other\n")

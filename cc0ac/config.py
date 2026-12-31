@@ -38,6 +38,7 @@ def load_config(path: Path) -> configparser.ConfigParser:
     cfg = private.parser(path)
     try:
         migrate(path)
+        move_to_wrangler(path)
     except OSError as e:
         log.error("Couldn't move config.ini's settings into the namespace files: %s", e)
     try:        # the last round of names (NAMES.md §12): what this station wrote under an old one
@@ -171,8 +172,8 @@ def display_order(sensors: SensorNames, sensor_id: str, name: str) -> tuple:
 
 
 def database_path(cfg: configparser.ConfigParser) -> Path:
-    write_path = Path(cfg.get("device", "write_path")).expanduser()
-    return Path(cfg.get("storage", "database", fallback=str(write_path / "weather.db"))).expanduser()
+    """The wrangler's one database: [database] file, else weather.db in its folder."""
+    return Path(renames.database_file(cfg) or Path(renames.folder(cfg)).expanduser() / "weather.db").expanduser()
 
 
 def reception_window_s(cfg: configparser.ConfigParser) -> float:
@@ -399,17 +400,18 @@ def check_config(text: str, config_path: Path | None = None) -> str | None:
 
 
 def save_config(config_path: Path, text: str) -> None:
-    """Save the settings (code-named, config.ini-shaped text) into the four namespace
-    files, each keeping its old self as <name>.previous, replaced in one step each, with
-    the permissions the settings had (they hold passwords)."""
+    """Save the settings (code-named, config.ini-shaped text) into the namespace files, each
+    keeping its old self as <name>.previous, replaced in one step each, with the permissions
+    the settings had (they hold passwords)."""
     config_path = Path(config_path)
     if not migrated(config_path) and config_path.exists():
         migrate(config_path)        # so the config.ini left behind says it's no longer read
+    move_to_wrangler(config_path)   # and 1.8.0-1.8.23's station.ini
     files = namespace_files(config_path)
-    have = files["station"] if files["station"].exists() else config_path
+    have = files["wrangler"] if files["wrangler"].exists() else config_path
     mode = have.stat().st_mode & 0o777 if have.exists() else 0o600
-    parts = split(text)
-    for root in ("source", "process", "display", "station"):
+    parts = split(renames.settings(text))
+    for root in (*ROOTS[1:], "wrangler"):
         _write_kept(files[root], parts[root], mode, keep_previous=True)
 
 
@@ -435,20 +437,43 @@ def station_version() -> str:
         return "unknown"
 
 
-# ── The namespace (1.8) ──────────────────────────────────────────────────────
-# config.ini's settings live in four files beside it, one per root of the station's
-# namespace (SPEC 3.3, 3.9): station.ini, source.ini, process.ini and display.ini. A
-# section's heading there is its namespace name ([station.units], [source.hub],
-# [source.sensor.00001234], [process.alerts], [display.layout]); every key in it means
-# what it meant in config.ini. The code reads them as one config, by the old section
-# names, so nothing that reads a setting changed. The station moves an existing
-# config.ini across on its first start of 1.8 and keeps it beside, marked as no longer
-# read (1.7 still reads it, if an update ever goes back). Until then config.ini is read;
-# after, only the four files. Nothing reads both.
+# ── The namespace (1.8; its files named as NAMES.md has them since 1.8.24) ─────
+# The settings live in one file per root of the namespace beside config.ini: wrangler.ini,
+# database.ini, source_plugin.ini, source.ini, process.ini, output_plugin.ini and display.ini.
+# A section's heading there is its namespace name ([wrangler.units],
+# [source_plugin.acurite_access], [source.sensor.00001234], [output_plugin.windy],
+# [display.layout]); every key in it means what it meant in config.ini. The code reads them
+# as one config, by the code's own section names ([units], [hub], [windy]), so nothing that
+# reads a setting changed. A station of 1.7 has its config.ini moved across on its first
+# start of 1.8 and kept beside, marked as no longer read; one of 1.8.0-1.8.23 has its four
+# files (station.ini, source.ini, process.ini, display.ini) moved the same way on its first
+# start of 1.8.24 (renames.py). The old headings still read.
 
-ROOTS = ("station", "source", "process", "display")
+ROOTS = ("wrangler", "database", "source_plugin", "source", "process", "output_plugin", "display")
+OLD_ROOTS = ("station", "source", "process", "display")      # the files of 1.8.0-1.8.23
 
-ROOT_OF = {
+# The code's section -> its heading.
+HEADING = {
+    "station": "wrangler",
+    **{s: f"wrangler.{s}" for s in ("units", "web", "duckdns", "updates")},
+    "database": "database",
+    "hub": "source_plugin.acurite_access", "capture": "source_plugin.rtl_433",
+    "console": "source_plugin.console", "online": "source_plugin.online",
+    "forecast": "source_plugin.weather_service", "air": "source_plugin.open_meteo_air",
+    "quakes": "source_plugin.usgs_quakes",
+    **{s: f"source.{s}" for s in ("sensors", "lightning")},
+    **{s: f"process.{s}" for s in ("calibration", "sanity", "alerts", "alert_rules", "reports", "publish",
+                                   "backup", "climate")},
+    **{s: f"output_plugin.{s}" for s in ("acurite", "weather_underground", "mqtt", "webhook", "influxdb",
+                                         "windy", "pwsweather", "weathercloud", "cwop")},
+    **{s: f"display.{s}" for s in ("layout", "sensor_order", "outdoor_rows", "sensor_rows", "sun_moon",
+                                   "buttons", "maps")},
+    "device": "wrangler.device", "storage": "wrangler.storage",   # only what settings() couldn't move
+}
+CODE = {heading: section for section, heading in HEADING.items()}
+
+# 1.8.0-1.8.23's headings, still read: <root>.<the code's section>, with station as its root.
+OLD_ROOT_OF = {
     **dict.fromkeys(("station", "units", "device", "storage", "web", "duckdns", "updates"), "station"),
     **dict.fromkeys(("sensors", "hub", "capture", "console", "online", "forecast", "air", "quakes",
                      "climate", "lightning"), "source"),
@@ -459,50 +484,76 @@ ROOT_OF = {
 }
 
 FILE_HEADS = {
-    "station": "; station.ini: what every part of the station reads (its name, place, units,\n"
-               "; folders, web server, updates). Moved here from config.ini by 1.8.",
-    "source": "; source.ini: where readings come from (the hub, the radio, a console, online\n"
-              "; lookups, your own [source.<name>] fetches) and each sensor's own settings.",
-    "process": "; process.ini: what works things out and sends them on: calibration, the\n"
-               "; sanity checks, alerts, reports, uploads, publishing and backups.",
+    "wrangler": "; wrangler.ini: what every part of the wrangler reads (its name, place, folder,\n"
+                "; units, web server, updates).",
+    "database": "; database.ini: the wrangler's one database ([database] file; unset, weather.db in its folder).",
+    "source_plugin": "; source_plugin.ini: the source plugins, which carry the sources in (the hub, the\n"
+                     "; radio, a console, the online lookups).",
+    "source": "; source.ini: the sources, what emits (each sensor's own settings, your own\n"
+              "; [source.<name>] fetches).",
+    "process": "; process.ini: what works things out: calibration, the sanity checks, alerts,\n"
+               "; reports, the climate records, publishing and backups.",
+    "output_plugin": "; output_plugin.ini: the output plugins, which send readings out (Weather\n"
+                     "; Underground, Windy, MQTT, ...).",
     "display": "; display.ini: what the pages show and in what order: the layout, rows, the\n"
                "; Sun & moon icon, the buttons and the maps. (The pages' templates are in display/.)",
 }
+OLD_FILE_HEADS = (
+    "; station.ini: what every part of the station reads (its name, place, units,\n"
+    "; folders, web server, updates). Moved here from config.ini by 1.8.",
+    "; source.ini: where readings come from (the hub, the radio, a console, online\n"
+    "; lookups, your own [source.<name>] fetches) and each sensor's own settings.",
+    "; process.ini: what works things out and sends them on: calibration, the\n"
+    "; sanity checks, alerts, reports, uploads, publishing and backups.",
+)
 
 MOVED_NOTE = ("; ── Not read since 1.8 ──────────────────────────────────────────────────────\n"
-              "; The station moved these settings into station.ini, source.ini, process.ini and\n"
-              "; display.ini beside this file, and reads only those now. This copy is kept as\n"
-              "; it was, for an update that ever goes back to 1.7. Edit the new files (or the\n"
-              "; setup page, or /config.cgi) instead.\n\n")
+              "; The station moved these settings into the namespace files beside this file\n"
+              "; (wrangler.ini, source.ini, process.ini, ...), and reads only those now. This\n"
+              "; copy is kept as it was, for an update that ever goes back to 1.7. Edit the new\n"
+              "; files (or the setup page, or /config.cgi) instead.\n\n")
+
+STATION_MOVED_NOTE = ("; ── Not read since 1.8.24 ───────────────────────────────────────────────────\n"
+                      "; Its settings moved into wrangler.ini, database.ini, source_plugin.ini and\n"
+                      "; output_plugin.ini beside it (NAMES.md), with source.ini, process.ini and\n"
+                      "; display.ini rewritten under the new headings. This copy is kept as it was,\n"
+                      "; for an update that ever goes back. Edit the new files instead.\n\n")
 
 
 def namespace_name(section: str) -> str:
     """config.ini's section name -> its heading in the namespace files."""
     s = section.strip()
-    if s in ROOT_OF:
-        return s if s == "station" else f"{ROOT_OF[s]}.{s}"
+    if s in HEADING:
+        return HEADING[s]
     if s.split(".", 1)[0] in ROOTS:
         return s                            # already a namespace name: an owner's [source.river]
     return f"source.sensor.{s}"             # anything else is a sensor's own section, as before
 
 
 def internal_name(name: str) -> str:
-    """A namespace heading -> the section name the code reads."""
+    """A namespace heading -> the section name the code reads. 1.8.0-1.8.23's headings
+    ([station.units], [source.hub], [process.windy]) read as they did."""
     s = name.strip()
+    if s in CODE:
+        return CODE[s]
     root, _, rest = s.partition(".")
-    if s == "station":
-        return s
     if root == "source" and rest.startswith("sensor."):
         return rest[len("sensor."):]
-    if root in ROOTS and ROOT_OF.get(rest) == root:
-        return rest
+    if s == "station" or (root in OLD_ROOTS and OLD_ROOT_OF.get(rest) == root):
+        return s if s == "station" else rest
     return s
 
 
 def root_of(name: str) -> str | None:
-    """The root a namespace heading belongs to; None when it names none."""
-    root = name.strip().split(".", 1)[0]
-    return root if root in ROOTS else None
+    """The root a namespace heading belongs to (an old heading: its root today); None when
+    it names none."""
+    s = name.strip()
+    root = s.split(".", 1)[0]
+    if root in ROOTS:
+        return root
+    if root == "station":
+        return root_of(namespace_name(internal_name(s)))
+    return None
 
 
 def namespace_files(config_path: Path) -> dict[str, Path]:
@@ -510,8 +561,15 @@ def namespace_files(config_path: Path) -> dict[str, Path]:
     return {root: folder / f"{root}.ini" for root in ROOTS}
 
 
+def old_files(config_path: Path) -> dict[str, Path]:
+    """1.8.0-1.8.23's four files."""
+    folder = Path(config_path).parent
+    return {root: folder / f"{root}.ini" for root in OLD_ROOTS}
+
+
 def migrated(config_path: Path) -> bool:
-    return namespace_files(config_path)["station"].exists()
+    """Has config.ini been moved into the namespace files (by 1.8 or later)?"""
+    return namespace_files(config_path)["wrangler"].exists() or old_files(config_path)["station"].exists()
 
 
 def _rename(text: str, how) -> str:
@@ -524,7 +582,7 @@ def _rename(text: str, how) -> str:
 
 def to_namespace(text: str) -> str:
     """config.ini-shaped text with its headings as namespace names (what /config.cgi shows)."""
-    return _rename(text, namespace_name)
+    return _rename(renames.settings(text), namespace_name)
 
 
 def from_namespace(text: str) -> str:
@@ -532,39 +590,45 @@ def from_namespace(text: str) -> str:
     for line in text.splitlines():
         m = wizard._SECTION.match(line)
         if m and root_of(m.group(1)) is None:
-            raise ValueError(f"[{m.group(1).strip()}] isn't under station, source, process or display "
+            raise ValueError(f"[{m.group(1).strip()}] isn't under {', '.join(ROOTS[:-1])} or {ROOTS[-1]} "
                              f"(a sensor's own section is [source.sensor.<its ID>])")
-    return _rename(text, internal_name)
+    return renames.settings(_rename(text, internal_name))
+
+
+def _without_head(text: str) -> str:
+    for head in (*FILE_HEADS.values(), *OLD_FILE_HEADS):
+        if text.startswith(head + "\n"):
+            return text[len(head) + 1:].lstrip("\n")
+    return text
 
 
 def read_text(config_path: Path) -> str:
-    """The settings as one config.ini-shaped text, by the code's section names: the four
-    files once they're there, else config.ini."""
+    """The settings as one config.ini-shaped text, by the code's section names: the namespace
+    files once they're there (1.8.0-1.8.23's four until 1.8.24 moves them), else config.ini."""
     config_path = Path(config_path)
     if not migrated(config_path):
-        return config_path.read_text(encoding="utf-8")
+        return renames.settings(config_path.read_text(encoding="utf-8"))
+    files = namespace_files(config_path) if namespace_files(config_path)["wrangler"].exists() \
+        else old_files(config_path)
     parts = []
-    for root, path in namespace_files(config_path).items():
+    for root, path in files.items():
         if not path.exists():
             continue
-        text = path.read_text(encoding="utf-8")
-        head = FILE_HEADS[root] + "\n"
-        if root != "station" and text.startswith(head):
-            text = text[len(head):].lstrip("\n")
+        text = _without_head(path.read_text(encoding="utf-8"))
         parts.append(_rename(text, internal_name).rstrip("\n") + "\n")
-    return "\n".join(p for p in parts if p.strip())
+    return renames.settings("\n".join(p for p in parts if p.strip()))
 
 
 def split(text: str) -> dict[str, str]:
     """Code-named config text -> {root: that file's text, headings as namespace names}.
-    The text before the first section goes to station.ini; a group heading ("; ── … ──")
+    The text before the first section goes to wrangler.ini; a group heading ("; ── … ──")
     at the end of one section goes with the section after it."""
     lines = text.splitlines()
     starts = [i for i, line in enumerate(lines) if wizard._SECTION.match(line)] + [len(lines)]
     chunks: dict[str, list[str]] = {root: [] for root in ROOTS}
     lead = lines[:starts[0]]
     carry: list[str] = []
-    last = "station"
+    last = "wrangler"
     for start, end in zip(starts, starts[1:]):
         own = lines[start:end]
         heading = next((i for i in range(1, len(own)) if wizard._GROUP.match(own[i])), None)
@@ -572,13 +636,13 @@ def split(text: str) -> dict[str, str]:
         carry = [] if heading is None else own[heading:]
         while block and not block[-1].strip():
             block.pop()
-        last = root_of(namespace_name(wizard._SECTION.match(lines[start]).group(1))) or "station"
+        last = root_of(namespace_name(wizard._SECTION.match(lines[start]).group(1))) or "wrangler"
         chunks[last].append(_rename("\n".join(block), namespace_name))
     if any(line.strip() for line in carry):
         chunks[last].append("\n".join(carry).rstrip())
     out = {}
     for root in ROOTS:
-        head = ("\n".join(lead).rstrip() if root == "station" and any(line.strip() for line in lead)
+        head = ("\n".join(lead).rstrip() if root == "wrangler" and any(line.strip() for line in lead)
                 else FILE_HEADS[root])
         out[root] = head + "\n\n" + "\n\n".join(chunks[root]) + ("\n" if chunks[root] else "")
     return out
@@ -601,11 +665,40 @@ def migrate(config_path: Path) -> bool:
         return False
     text = config_path.read_text(encoding="utf-8")
     mode = config_path.stat().st_mode & 0o777
-    files, parts = namespace_files(config_path), split(text)
-    for root in ("source", "process", "display", "station"):     # station.ini last: it marks the move done
+    files, parts = namespace_files(config_path), split(renames.settings(text))
+    for root in (*ROOTS[1:], "wrangler"):     # wrangler.ini last: it marks the move done
         _write_kept(files[root], parts[root], mode, keep_previous=False)
     if not text.startswith(MOVED_NOTE):
         _write_kept(config_path, MOVED_NOTE + text, mode, keep_previous=False)
-    log.info("Moved config.ini's settings into station.ini, source.ini, process.ini and display.ini "
-             "(config.ini is kept beside, no longer read)")
+    log.info("Moved config.ini's settings into %s (config.ini is kept beside, no longer read)",
+             ", ".join(f"{r}.ini" for r in ROOTS))
+    return True
+
+
+def move_to_wrangler(config_path: Path) -> bool:
+    """On the first start of 1.8.24 (NAMES.md): 1.8.0-1.8.23's station.ini, source.ini,
+    process.ini and display.ini into the files named as the namespace is now, under the new
+    headings. source.ini, process.ini and display.ini keep their old selves beside as
+    <name>.before-1.8.24 (a .previous goes at the next save); station.ini is kept beside, marked as no longer read (a boot loader of before 1.8.24
+    still reads it, until the update puts the new one in place). False when there's
+    nothing to move."""
+    config_path = Path(config_path)
+    files, old = namespace_files(config_path), old_files(config_path)
+    if files["wrangler"].exists() or not old["station"].exists():
+        return False
+    text = read_text(config_path)
+    mode = old["station"].stat().st_mode & 0o777
+    parts = split(text)
+    for root in OLD_ROOTS[1:]:
+        before = files[root].with_name(files[root].name + ".before-1.8.24")
+        if files[root].exists() and not before.exists():
+            _write_kept(before, files[root].read_text(encoding="utf-8"), mode, keep_previous=False)
+    for root in ROOTS[1:]:
+        _write_kept(files[root], parts[root], mode, keep_previous=False)
+    _write_kept(files["wrangler"], parts["wrangler"], mode, keep_previous=False)     # last: the move is done
+    was = old["station"].read_text(encoding="utf-8")
+    if not was.startswith(STATION_MOVED_NOTE):
+        _write_kept(old["station"], STATION_MOVED_NOTE + was, mode, keep_previous=False)
+    log.info("Names: the settings are now in %s (station.ini is kept beside, no longer read)",
+             ", ".join(f"{r}.ini" for r in ROOTS))
     return True

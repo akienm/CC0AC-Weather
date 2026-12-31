@@ -1,7 +1,8 @@
 """1.8.0: config.ini moves into the namespace (SPEC.md 3.9). Its settings live in station.ini,
 source.ini, process.ini and display.ini, each section headed by its namespace name; every key
 means what it meant. The station moves an existing config.ini across on its first start and
-keeps it beside, no longer read. Until then config.ini is read; after, only the four files."""
+keeps it beside, no longer read. Until then config.ini is read; after, only the files. (Since
+1.8.24 the files are named as NAMES.md has them: wrangler.ini, source_plugin.ini, ...)"""
 
 import configparser
 import os
@@ -68,23 +69,25 @@ class Move(unittest.TestCase):
         files = config.namespace_files(self.path)
         heads = {root: [line for line in files[root].read_text().splitlines() if line.startswith("[")]
                  for root in files}
-        self.assertIn("[station]", heads["station"])
-        self.assertIn("[station.units]", heads["station"])
-        self.assertIn("[source.hub]", heads["source"])
+        self.assertIn("[wrangler]", heads["wrangler"])
+        self.assertIn("[wrangler.units]", heads["wrangler"])
+        self.assertIn("[database]", heads["database"])
+        self.assertIn("[source_plugin.acurite_access]", heads["source_plugin"])
         self.assertIn("[source.sensor.00001234]", heads["source"])
         self.assertIn("[source.river]", heads["source"])
         self.assertIn("[process.alerts]", heads["process"])
+        self.assertIn("[output_plugin.windy]", heads["output_plugin"])
         self.assertIn("[display.layout]", heads["display"])
         for root, lines in heads.items():
             for line in lines:
-                self.assertTrue(line == "[station]" or line.startswith(f"[{root}."), (root, line))
+                self.assertTrue(line == f"[{root}]" or line.startswith(f"[{root}."), (root, line))
         for f in files.values():
             self.assertEqual(f.stat().st_mode & 0o777, 0o600)      # they may hold passwords
 
-    def test_its_opening_words_go_to_station_ini(self):
+    def test_its_opening_words_go_to_wrangler_ini(self):
         config.load_config(self.path)
         lead = OWNERS[:OWNERS.index("\n[")].rstrip()
-        self.assertTrue(config.namespace_files(self.path)["station"].read_text().startswith(lead))
+        self.assertTrue(config.namespace_files(self.path)["wrangler"].read_text().startswith(lead))
 
     def test_config_ini_is_kept_beside_and_no_longer_read(self):
         config.load_config(self.path)
@@ -100,7 +103,7 @@ class Move(unittest.TestCase):
 
     def test_the_move_happens_once(self):
         config.load_config(self.path)
-        station = config.namespace_files(self.path)["station"]
+        station = config.namespace_files(self.path)["wrangler"]
         station.write_text(station.read_text() + "\n; mine\n")
         config.load_config(self.path)
         self.assertIn("; mine", station.read_text())
@@ -122,14 +125,14 @@ class Move(unittest.TestCase):
     def test_a_new_setting_lands_in_its_roots_file(self):
         config.load_config(self.path)
         files = config.namespace_files(self.path)
-        text = files["source"].read_text()
-        start = text.index("[source.quakes]")
+        text = files["source_plugin"].read_text()
+        start = text.index("[source_plugin.usgs_quakes]")
         end = text.index("\n[", start + 1)
-        files["source"].write_text(text[:start] + text[end + 1:])
+        files["source_plugin"].write_text(text[:start] + text[end + 1:])
         cfg = config.load_config(self.path)
         self.assertIn("quakes", cfg.sections())
-        self.assertIn("[source.quakes]", files["source"].read_text())
-        self.assertNotIn("quakes]", files["station"].read_text())
+        self.assertIn("[source_plugin.usgs_quakes]", files["source_plugin"].read_text())
+        self.assertNotIn("quakes]", files["wrangler"].read_text())
 
     def test_a_sensor_heard_for_the_first_time_lands_in_source_ini(self):
         config.load_config(self.path)
@@ -138,11 +141,11 @@ class Move(unittest.TestCase):
         self.assertIn("0000beef", config.load_config(self.path).sections())
 
     def test_every_settings_section_has_a_root(self):
-        self.assertEqual(sorted(sensor_config.SETTINGS - set(config.ROOT_OF)), [])
+        self.assertEqual(sorted(sensor_config.SETTINGS - set(config.HEADING)), [])
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read_string(EXAMPLE)
         for section in cfg.sections():
-            self.assertIn(section, config.ROOT_OF, section)
+            self.assertIn(section, config.HEADING, section)
             self.assertEqual(config.internal_name(config.namespace_name(section)), section)
 
 
@@ -181,7 +184,7 @@ class Editor(unittest.TestCase):
     def test_it_shows_namespace_names(self):
         code, text = self.call("/config.cgi?raw=1")
         self.assertEqual(code, 200)
-        self.assertIn("[station.units]", text)
+        self.assertIn("[wrangler.units]", text)
         self.assertIn("[source.sensor.00001234]", text)
         self.assertNotIn("\n[units]", text)
 
@@ -220,11 +223,12 @@ class Others(unittest.TestCase):
 
     def test_a_backup_carries_the_files(self):
         cfg = config.read_config(self.path)
-        cfg.set("device", "write_path", self.tmp.name)
+        cfg.set("station", "folder", self.tmp.name)
         out = upkeep.snapshot(cfg, self.path, Path(self.tmp.name))
         with tarfile.open(out) as tar:
             names = {Path(n).name for n in tar.getnames()}
-        self.assertTrue({"station.ini", "source.ini", "process.ini", "display.ini", "config.ini"} <= names, names)
+        self.assertTrue({"wrangler.ini", "database.ini", "source_plugin.ini", "source.ini", "process.ini",
+                         "output_plugin.ini", "display.ini", "config.ini"} <= names, names)
 
 
 if __name__ == "__main__":

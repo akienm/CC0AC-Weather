@@ -15,10 +15,23 @@ left where it is, and said.
 - in the database: carried.transport -> carried.source_plugin, its values underscored;
   the internet's sensors nws-<station> and open-meteo -> nws_<station> and open_meteo
 - names.json beside the database: those sensors keep the keys they were given
+
+1.8.24, the settings files:
+- station.ini -> wrangler.ini; its old copy is kept beside, marked as no longer read
+- [source.hub], [source.capture], [source.forecast], [source.air], [source.quakes],
+  [source.console], [source.online] -> [source_plugin.<the plugin's name>]
+  (acurite_access, rtl_433, weather_service, open_meteo_air, usgs_quakes, console, online),
+  in source_plugin.ini
+- the uploads' [process.<name>] -> [output_plugin.<name>], in output_plugin.ini
+- [source.climate] -> [process.climate]
+- [station.device] write_path -> [wrangler] folder;
+  [station.storage] database -> [database] file, in database.ini
+The old headings and keys still read (settings(), folder(), database_file()).
 """
 
 from __future__ import annotations
 
+import configparser
 import json
 import logging
 import re
@@ -193,3 +206,90 @@ def config_files(paths: list[Path]) -> list[str]:
             moved.append(f"{path.name}: sensor sections underscored")
             log.info("Names: %s's internet sensor sections underscored", path.name)
     return moved
+
+
+# ── 1.8.24: the settings ─────────────────────────────────────────────────────
+
+def folder(cfg: configparser.ConfigParser, fallback: str | None = None) -> str:
+    """The wrangler's folder ([wrangler] folder; [device] write_path before 1.8.24).
+    No fallback and none set: NoOptionError, as cfg.get would."""
+    for section, key in (("station", "folder"), ("device", "write_path")):
+        if cfg.has_option(section, key) and cfg.get(section, key).strip():
+            return cfg.get(section, key).strip()
+    if fallback is None:
+        raise configparser.NoOptionError("folder", "wrangler")
+    return fallback
+
+
+def database_file(cfg: configparser.ConfigParser) -> str | None:
+    """The wrangler's database file as set ([database] file; [storage] database before
+    1.8.24), or None: weather.db in its folder."""
+    for section, key in (("database", "file"), ("storage", "database")):
+        if cfg.has_option(section, key) and cfg.get(section, key).strip():
+            return cfg.get(section, key).strip()
+    return None
+
+
+_HEAD = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_KEY = re.compile(r"^(\s*;?\s*)([A-Za-z0-9_.-]+)(\s*[=:].*)$")
+
+
+def _blocks(lines: list[str]) -> list[list]:
+    """[[section name or None, first line, end line], ...] over config text's lines."""
+    out = [[None, 0, len(lines)]]
+    for i, line in enumerate(lines):
+        m = _HEAD.match(line)
+        if m:
+            out[-1][2] = i
+            out.append([m.group(1).strip(), i, len(lines)])
+    return out
+
+
+FOLDER_NOTE = ("; The wrangler's folder: current.json, current.js, history.csv, weather.html and\n"
+               "; (unless [database] says otherwise) weather.db are written here.")
+
+
+def settings(text: str) -> str:
+    """Code-named settings text with the 1.8.24 keys: [device] write_path -> [station] folder
+    ([wrangler] folder in wrangler.ini), [storage] database -> [database] file. Text that
+    has them already comes back as it was."""
+    lines = text.splitlines()
+    blocks = _blocks(lines)
+    names = [b[0] for b in blocks]
+    drop: set[int] = set()
+    add_to_station: list[str] = []
+    for name, start, end in blocks:
+        if name == "device":
+            keys = [i for i in range(start + 1, end) if _KEY.match(lines[i]) and not lines[i].lstrip().startswith(";")]
+            path = [i for i in keys if _KEY.match(lines[i]).group(2) == "write_path"]
+            if path:
+                value = re.split(r"[=:]", lines[path[0]], maxsplit=1)[1].strip()
+                add_to_station = [FOLDER_NOTE, f"folder = {value}"]
+                # Its own section goes with it, comments and all, unless it holds more.
+                drop.update(range(start, end) if len(keys) == 1 else path)
+        elif name == "storage" and "database" not in names:
+            lines[start] = lines[start].replace("[storage]", "[database]", 1)
+            for i in range(start + 1, end):
+                m = _KEY.match(lines[i])
+                if m and m.group(2) == "database":
+                    lines[i] = f"{m.group(1)}file{m.group(3)}"
+    if not add_to_station and not drop:
+        return text
+    out: list[str] = []
+    station_seen = False
+    for i, line in enumerate(lines):
+        if i in drop:
+            continue
+        out.append(line)
+        m = _HEAD.match(line)
+        if m and m.group(1).strip() == "station" and add_to_station:
+            station_seen = True
+            has = any(_KEY.match(lines[j]) and _KEY.match(lines[j]).group(2) == "folder"
+                      and not lines[j].lstrip().startswith(";")
+                      for b in blocks if b[0] == "station" for j in range(b[1] + 1, b[2]))
+            if not has:
+                out.extend(add_to_station)
+    if add_to_station and not station_seen:
+        first = next((k for k, line in enumerate(out) if _HEAD.match(line)), len(out))
+        out[first:first] = ["[station]", *add_to_station, ""]
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")

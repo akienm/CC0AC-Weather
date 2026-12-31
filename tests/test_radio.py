@@ -80,7 +80,7 @@ class SeesTheRadio(unittest.TestCase):
         (Path(self.tmp.name) / "current.json").write_text(json.dumps({"sensors": [
             {"sensor_id": "00000505", "type": "Atlas",
              "reception": {"radio": {"last": datetime.fromtimestamp(now - 120, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}}}]}))
-        cfg = parsed(wizard.set_values(EXAMPLE, "device", {"write_path": self.tmp.name}))
+        cfg = parsed(wizard.set_values(EXAMPLE, "station", {"folder": self.tmp.name}))
         with mock.patch.object(wizard.shutil, "which", return_value="/usr/bin/rtl_433"):
             state = wizard.radio_state(cfg, self.usb)
         self.assertTrue(state["installed"])

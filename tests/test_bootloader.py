@@ -35,7 +35,7 @@ c = configparser.ConfigParser(inline_comment_prefixes=("#", ";")); c.read(a.conf
 behavior = (here / "BEHAVIOR").read_text().strip()
 if behavior == "crash":
     sys.exit(3)
-out = Path(c.get("device", "write_path")); out.mkdir(parents=True, exist_ok=True)
+out = Path(c.get("station", "folder", fallback="") or c.get("device", "write_path")); out.mkdir(parents=True, exist_ok=True)
 port = int(c.get("web", "port").split(",")[-1])
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -139,7 +139,7 @@ class Install(unittest.TestCase):
         c = configparser.ConfigParser(inline_comment_prefixes=("#", ";"))
         c.read(self.home / "config.ini")
         self.assertTrue(c.getboolean("hub", "enabled"))        # on everywhere: a hub can send by its server name
-        self.assertEqual(c.get("device", "write_path"), str(self.home / "readings"))
+        self.assertEqual(c.get("station", "folder"), str(self.home / "readings"))
         self.assertTrue(c.getboolean("updates", "automatic"))
         self.assertIn(boot.state["weekday"], range(7))
 

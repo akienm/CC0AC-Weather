@@ -356,7 +356,7 @@ class ASettingsSectionNotASensor(unittest.TestCase):
     def test_every_subscribers_section_is_the_programs(self):
         for name in subscriber.plugin_names():
             self.assertFalse(sensor_config.is_sensor(name), name)
-            self.assertEqual(config.namespace_name(name), f"process.{name}", name)
+            self.assertEqual(config.namespace_name(name), f"output_plugin.{name}", name)
 
 
 if __name__ == "__main__":
