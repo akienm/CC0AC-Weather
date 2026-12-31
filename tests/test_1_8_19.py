@@ -1,5 +1,5 @@
 """1.8.19: air quality and pollen are sensors; the Open-Meteo / pollen lookup is their
-transport (SPEC 5.2, step 7).
+source plugin (SPEC 5.2, step 7).
 
 The lookup asks and emits a reading of `air` or `pollen`; it stores nothing. The
 database subscriber keeps the hours and days and writes air.json, so the page reads
@@ -21,8 +21,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cc0ac import air, capture, config, store, transport  # noqa: E402
-from cc0ac.transports import open_meteo_air  # noqa: E402
+from cc0ac import air, capture, config, store, source_plugin  # noqa: E402
+from cc0ac.source_plugins import open_meteo_air  # noqa: E402
 
 NOW = 1_800_000_000.0
 FORECAST = {"source": "pollen.com", "scale": 12,
@@ -42,21 +42,21 @@ class TheTransport(unittest.TestCase):
         self.quiet.stop()
 
     def test_it_is_a_transport_plugin_named_for_its_log(self):
-        self.assertIn("open_meteo_air", transport.plugin_names())
-        plugin = transport.load("open_meteo_air")
-        self.assertEqual((plugin.NAME, plugin.SECTION), ("open-meteo-air", "air"))
+        self.assertIn("open_meteo_air", source_plugin.plugin_names())
+        plugin = source_plugin.load("open_meteo_air")
+        self.assertEqual((plugin.NAME, plugin.SECTION), ("open_meteo_air", "air"))
         self.assertEqual(plugin.SADDLEBAG, ("asked", "error"))
 
     def test_an_air_round_is_one_reading_with_its_saddlebag(self):
         with mock.patch.object(air, "fetch", return_value={"aqi": 30}), \
              mock.patch.object(air, "fetch_history", return_value=hours(NOW - 7200, NOW - 3600)):
             reading, memory = open_meteo_air.air_round(1, 2, "test", {}, True, NOW)
-        self.assertEqual((reading.sensor_id, reading.source, reading.fields), ("air", "open-meteo-air", {}))
+        self.assertEqual((reading.sensor_id, reading.source_plugin, reading.fields), ("air", "open_meteo_air", {}))
         self.assertEqual(reading.doc["now"], {"aqi": 30})
         self.assertEqual(len(reading.doc["hours"]), 2)
         bag = reading.saddlebags[0]
-        self.assertEqual((bag["transport"], bag["receiver"], bag["error"]),
-                         ("open-meteo-air", "air-quality-api.open-meteo.com", None))
+        self.assertEqual((bag["source_plugin"], bag["receiver"], bag["error"]),
+                         ("open_meteo_air", "air-quality-api.open-meteo.com", None))
         self.assertEqual(bag["asked"], [f"history, {air.BACKFILL_DAYS} days", "now"])
         self.assertEqual(memory, {"last_hour": int(NOW - 3600)})
 
@@ -84,14 +84,14 @@ class TheTransport(unittest.TestCase):
         def google():
             raise OSError("403 for key=SECRETKEY")
         reading, answered = open_meteo_air.pollen_round(
-            [("google-pollen", google), ("pollen-com", lambda: FORECAST)], "SECRETKEY", [])
+            [("google_pollen", google), ("pollen_com", lambda: FORECAST)], "SECRETKEY", [])
         self.assertEqual((reading.sensor_id, answered, reading.saddlebags[0]["receiver"]),
-                         ("pollen", "pollen-com", "pollen-com"))
+                         ("pollen", "pollen_com", "pollen_com"))
         self.assertEqual(reading.doc["forecast"], FORECAST)
-        reading, answered = open_meteo_air.pollen_round([("google-pollen", google)], "SECRETKEY", [])
+        reading, answered = open_meteo_air.pollen_round([("google_pollen", google)], "SECRETKEY", [])
         self.assertEqual(answered, "")
         self.assertNotIn("SECRETKEY", json.dumps(reading.saddlebags))
-        self.assertIn("google-pollen: 403 for key=***", reading.saddlebags[0]["error"])
+        self.assertIn("google_pollen: 403 for key=***", reading.saddlebags[0]["error"])
 
     def test_the_loop_starts_from_what_it_remembered(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(service_dir(), "STATE_DIR", Path(d) / "services"):
@@ -153,7 +153,7 @@ class TheDatabaseKeeps(unittest.TestCase):
 
     def test_pollen_and_air_share_the_page_and_their_errors_stay_apart(self):
         air.record(self.reading("air", {"now": {"aqi": 42}, "hours": []}), self.root, self.db)
-        air.record(self.reading("pollen", {"forecast": None, "history": []}, "pollen-com: down"), self.root, self.db)
+        air.record(self.reading("pollen", {"forecast": None, "history": []}, "pollen_com: down"), self.root, self.db)
         page = self.page()
         self.assertEqual((page["aqi"], list(page["errors"])), (42, ["pollen"]))
         air.record(self.reading("pollen", {"forecast": FORECAST, "history": []}), self.root, self.db)
@@ -177,14 +177,14 @@ class TheDatabaseKeeps(unittest.TestCase):
 
 
 class AtWork(unittest.TestCase):
-    """run_daemon with the air transport made up: the readings reach the database
+    """run_daemon with the air source plugin made up: the readings reach the database
     subscriber, never an upload, and nothing goes into the readings table."""
 
     def test_air_and_pollen_reach_the_database_and_no_upload(self):
         readings = [open_meteo_air._reading("air", "x", {"now": {"aqi": 42}, "hours": hours(NOW)}, ["now"], None),
-                    open_meteo_air._reading("pollen", "pollen-com", {"forecast": FORECAST, "history": []}, [], None)]
+                    open_meteo_air._reading("pollen", "pollen_com", {"forecast": FORECAST, "history": []}, [], None)]
         sent = []
-        source = types.SimpleNamespace(NAME="open-meteo-air", enabled=lambda cfg: True,
+        source = types.SimpleNamespace(NAME="open_meteo_air", enabled=lambda cfg: True,
                                        run=lambda cfg, emit: [emit(r) for r in readings])
         output = types.SimpleNamespace(NAME="windy", enabled=lambda cfg: True,
                                        send=lambda cfg, r: sent.append(r.sensor_id))

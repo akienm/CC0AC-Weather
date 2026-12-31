@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict
 
-from cc0ac import private, sensor, sensor_config, subscriber, transport, wizard
+from cc0ac import private, renames, sensor, sensor_config, subscriber, source_plugin, wizard
 from cc0ac.layout import LAYOUT, high_low, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
@@ -40,6 +40,12 @@ def load_config(path: Path) -> configparser.ConfigParser:
         migrate(path)
     except OSError as e:
         log.error("Couldn't move config.ini's settings into the namespace files: %s", e)
+    try:        # the last round of names (NAMES.md §12): what this station wrote under an old one
+        renames.files(path.parent)
+        renames.state(path.parent)
+        renames.config_files([path, *namespace_files(path).values()])
+    except OSError as e:
+        log.error("Names: couldn't move a file to its new name: %s", e)
     if not path.exists() and not migrated(path):
         log.error("Config not found: %s", path)
         log.error("Copy config.ini.example to %s and edit it.", path)
@@ -50,9 +56,9 @@ def load_config(path: Path) -> configparser.ConfigParser:
         cfg.read_string(read_text(path), source=str(path))
     for problem in private.problems(cfg):
         log.error("Config: %s", problem)
-    subscriber.overlay(cfg, path.parent)      # <name>.subscriber.ini and .creds, over the settings
-    transport.overlay(cfg, path.parent)       # <name>.transport.ini and .creds, the same way
-    sensor.overlay(cfg, path.parent)          # <name>.sensor.ini, over the sensor's section
+    subscriber.overlay(cfg, path.parent)      # <name>.output_plugin.ini and .creds, over the settings
+    source_plugin.overlay(cfg, path.parent)       # <name>.source_plugin.ini and .creds, the same way
+    sensor.overlay(cfg, path.parent)          # <name>.source.ini, over the sensor's section
     return cfg
 
 
@@ -61,7 +67,7 @@ def read_config(path: Path) -> configparser.ConfigParser:
     cfg = private.parser(Path(path))
     cfg.read_string(read_text(Path(path)), source=str(path))
     subscriber.overlay(cfg, Path(path).parent)
-    transport.overlay(cfg, Path(path).parent)
+    source_plugin.overlay(cfg, Path(path).parent)
     sensor.overlay(cfg, Path(path).parent)
     return cfg
 
@@ -185,7 +191,7 @@ def reception_window_s(cfg: configparser.ConfigParser) -> float:
 
 
 def same_reading_s(cfg: configparser.ConfigParser, default: float = 20.0) -> float:
-    """[station] same_reading_seconds: how soon after a reading another transport's copy of
+    """[station] same_reading_seconds: how soon after a reading another source plugin's copy of
     it joins it as one reading (SPEC 5.13). 0 for never; unset or not a number, 20."""
     text = cfg.get("station", "same_reading_seconds", fallback="").strip()
     try:

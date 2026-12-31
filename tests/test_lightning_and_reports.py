@@ -149,9 +149,9 @@ class FarStrikesNotCounted(unittest.TestCase):
         st = Station()
         try:
             rec = Recorder(ignore_beyond_mi=10)
-            from cc0ac.transports import Reading
+            from cc0ac.source_plugins import Reading
             def hear(at, count, ts, mi):
-                return rec.record_reading(Reading(source="test", received_utc=at, sensor_id="s", type="Atlas", raw=f"r{at}",
+                return rec.record_reading(Reading(source_plugin="test", received_utc=at, sensor_id="s", type="Atlas", raw=f"r{at}",
                                                   fields={"strike_count": count, "last_strike_ts": ts, "last_strike_mi": mi}),
                                           st.root, {}, None, st.db)
             hear("2026-11-06T20:00:00Z", 5, "a", 4)

@@ -27,7 +27,7 @@ from typing import Any
 
 from cc0ac import sensor_config
 from cc0ac.iolog import report
-from cc0ac.transports import FIELDS, Reading
+from cc0ac.source_plugins import FIELDS, Reading
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
@@ -195,7 +195,7 @@ def messages(cfg: configparser.ConfigParser, reading: Reading) -> list[tuple[str
         device = {"identifiers": [f"cc0ac-weather-{sid}"], "model": reading.type or "sensor",
                   "name": name or reading.name or f"{reading.type} {sid}"}
         # The hub's sensors, and AcuRite's heard by radio (their IDs are all digits).
-        if reading.source == "acurite-access" or (reading.source == "rtl_433" and sid.isdigit()):
+        if reading.source_plugin == "acurite_access" or (reading.source_plugin == "rtl_433" and sid.isdigit()):
             device["manufacturer"] = "AcuRite"
         # A sensor silent this long shows as unavailable, not as its last value forever.
         stale_s = 60 * cfg.getint("mqtt", "stale_after_minutes", fallback=60)

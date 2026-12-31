@@ -3,27 +3,27 @@ Sensors (SPEC 5.2, 5.4, 5.11 step 5): a file of its own for each, if the owner l
 
 A sensor is anything whose output we capture. Its settings have lived in its own
 section of config.ini, named by its ID (sensor_config.py); a file beside config.ini
-can hold them instead, `<name>.sensor.ini`:
+can hold them instead, `<name>.source.ini`:
 
-    [sensor]
+    [source]
     id = 00001234                 ; the ID it is known by: the section it stands for
     title = Atlas
     icon = sky
     disposition = all
-    also = rtl_433:1234           ; the same sensor under another ID on another transport
+    also = rtl_433:1234           ; the same sensor under another ID on another source plugin
     subscribers = windy, cwop     ; only these subscribers are handed its readings
 
 What the file says is read over that section. Two keys are new:
 
-- `also`: one sensor can be carried by more than one transport, and a transport
-  may know it by another ID. A reading that comes through that transport with that
-  ID is this sensor's: recorded, shown and sent under `id`. So one transport going
+- `also`: one sensor can be carried by more than one source plugin, and a source plugin
+  may know it by another ID. A reading that comes through that source plugin with that
+  ID is this sensor's: recorded, shown and sent under `id`. So one source plugin going
   quiet no longer takes the sensor with it.
 - `subscribers`: which subscribers (by name: `windy`, `weather_underground`) are
   handed its readings. Unset, every one that is sending, as before. The database is
   always handed them; what it keeps is the disposition's say.
 
-A sensor has no credentials: what reaches it with a key is a transport. A file with
+A sensor has no credentials: what reaches it with a key is a source plugin. A file with
 a problem is left out whole, loudly, and the rest carry on.
 """
 
@@ -35,11 +35,11 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from cc0ac import sensor_config, subscriber, transport
+from cc0ac import sensor_config, subscriber, source_plugin
 
 log = logging.getLogger("acurite")
 
-KIND = "sensor"
+KIND = "source"
 ID = re.compile(r"[0-9a-z][0-9a-z_-]{0,23}")
 
 # What the sensor files said when the settings were last read: the status page shows it.
@@ -48,11 +48,11 @@ FILES: list[dict] = []
 
 @lru_cache(maxsize=None)
 def transport_names() -> dict[str, str]:
-    """Every way a transport may be named ({acurite_access, acurite-access} → acurite-access):
+    """Every way a source plugin may be named ({acurite_access, acurite-access} → acurite-access):
     a file may use its plugin's name or the name its readings carry."""
     out = {}
-    for plugin in transport.plugin_names():
-        name = transport.load(plugin).NAME
+    for plugin in source_plugin.plugin_names():
+        name = source_plugin.load(plugin).NAME
         for spelling in (plugin, name, name.replace("-", "_")):
             out[spelling] = name
     return out
@@ -77,7 +77,7 @@ def _check(sid: str, values: dict) -> None:
     for item in _list(values.get("also", "")):
         via, _, other = item.partition(":")
         if not other or via.strip() not in transport_names():
-            raise ValueError(f"also = {item}: give a transport ({', '.join(transport.plugin_names())}), a colon "
+            raise ValueError(f"also = {item}: give a source plugin ({', '.join(source_plugin.plugin_names())}), a colon "
                              "and its ID there")
         if not ID.fullmatch(other.strip()):
             raise ValueError(f"also = {item}: {other.strip()!r} isn't an ID")
@@ -88,7 +88,7 @@ def _check(sid: str, values: dict) -> None:
 
 
 def overlay(cfg: configparser.ConfigParser, folder: Path) -> list[dict]:
-    """Read every <name>.sensor.ini in folder into cfg, over the sensor's section."""
+    """Read every <name>.source.ini in folder into cfg, over the sensor's section."""
     found: list[dict] = []
     taken: dict[str, str] = {}
     suffix = f".{KIND}.ini"
@@ -124,7 +124,7 @@ def overlay(cfg: configparser.ConfigParser, folder: Path) -> list[dict]:
 
 
 def aliases(cfg: configparser.ConfigParser) -> dict[tuple[str, str], str]:
-    """{(transport name, ID on it): the sensor's ID}, from every sensor's `also`. A pairing that
+    """{(source plugin name, ID on it): the sensor's ID}, from every sensor's `also`. A pairing that
     two sensors both claim is left out, said."""
     out: dict[tuple[str, str], str] = {}
     clash = set()
@@ -136,7 +136,7 @@ def aliases(cfg: configparser.ConfigParser) -> dict[tuple[str, str], str]:
             via, _, other = item.partition(":")
             name = transport_names().get(via.strip())
             if not name or not ID.fullmatch(other.strip()):
-                log.warning("[%s] also = %s isn't a transport and an ID; left out", section, item)
+                log.warning("[%s] also = %s isn't a source plugin and an ID; left out", section, item)
                 continue
             pair = (name, other.strip())
             if pair in out and out[pair] != sid:

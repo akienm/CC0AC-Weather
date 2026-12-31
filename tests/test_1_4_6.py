@@ -206,7 +206,7 @@ class SensorNotices(Home):
         self.assertEqual(self.check(), "sensors: fine")
 
     def test_internet_weather_is_not_a_sensor_to_watch(self):
-        self.current([self.sensor("a1", "Den", 1), self.sensor("open-meteo", "Online", 90)])
+        self.current([self.sensor("a1", "Den", 1), self.sensor("open_meteo", "Online", 90)])
         self.assertEqual(self.check(), "sensors: fine")
 
     def test_a_reading_held_back(self):

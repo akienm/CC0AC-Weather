@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CC0AC Weather: transports, uploads, sensors</title>
+<title>CC0AC Weather: source plugins, uploads, sensors</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔌</text></svg>">
 <link rel="stylesheet" href="theme.css">
 <style>
   /* The editors for things (SPEC 5.8). Each kind has its own, and none shares anything with
-     the page editor. A transport's or an upload's card is its pagelet: the fields its plugin
+     the page editor. A source plugin's or an upload's card is its pagelet: the fields its plugin
      publishes, drawn as given; this page knows no plugin's fields itself. A credential is set
      or replaced, never shown back. A sensor's card is its identity and its choices. A save
      goes into the thing's own file beside config.ini, then the station restarts. */
@@ -47,23 +47,23 @@
 </head>
 <body>
 <h1>TRANSPORTS · UPLOADS · SENSORS <a href="/status">Status</a><a href="/editor">Page editor</a><a href="/setup">Setup</a><a href="/">Dashboard</a></h1>
-<p class="lede">Sensors are what we capture; transports are the pipes their readings come out of; uploads
+<p class="lede">Sensors are what we capture; source plugins are the pipes their readings come out of; uploads
   (subscribers) are who is handed them. What you save here goes into the thing's own file beside
-  config.ini (<code>&lt;name&gt;.transport.ini</code>, <code>.subscriber.ini</code>, <code>.sensor.ini</code>), a
+  config.ini (<code>&lt;name&gt;.source_plugin.ini</code>, <code>.output_plugin.ini</code>, <code>.source.ini</code>), a
   password or key into its <code>.creds</code> file, and the station restarts. Saved keys are never shown back.</p>
 <div class="tabs">
-  <button data-kind="transport">Transports</button><button data-kind="subscriber">Uploads</button><button data-kind="sensor">Sensors</button>
+  <button data-kind="source_plugin">Source plugins</button><button data-kind="output_plugin">Output plugins</button><button data-kind="source">Sources</button>
 </div>
 <div id="problems"></div>
 <div class="grid" id="grid"></div>
 
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let KIND = (location.hash.slice(1) || 'transport');
+let KIND = (location.hash.slice(1) || 'source_plugin');
 let STATE = null;
 
 async function show(kind) {
-  KIND = ['transport', 'subscriber', 'sensor'].includes(kind) ? kind : 'transport';
+  KIND = ['source_plugin', 'output_plugin', 'source'].includes(kind) ? kind : 'source_plugin';
   history.replaceState(null, '', '#' + KIND);
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === KIND));
   const grid = document.getElementById('grid');
@@ -72,7 +72,7 @@ async function show(kind) {
   if (!r.ok) { grid.innerHTML = `<div class="problem">${esc(await r.text())}</div>`; return; }
   STATE = await r.json();
   document.getElementById('problems').innerHTML = (STATE.problems || []).map(p => `<div class="problem">${esc(p)}</div>`).join('');
-  grid.innerHTML = KIND === 'sensor' ? STATE.sensors.map(sensorCard).join('') ||
+  grid.innerHTML = KIND === 'source' ? STATE.sensors.map(sensorCard).join('') ||
       '<div class="note">No sensors yet: they appear here once the station has heard them.</div>'
     : STATE.things.map(pagelet).join('');
   grid.querySelectorAll('input, select').forEach(el => el.addEventListener('input', () => mark(el)));
@@ -92,7 +92,7 @@ function mark(el) {
 
 function bar() { return '<div class="bar"><button disabled>Save</button><span class="msg"></span></div>'; }
 
-// A transport's or an upload's pagelet: exactly the fields its plugin publishes.
+// A source plugin's or an upload's pagelet: exactly the fields its plugin publishes.
 function pagelet(t) {
   const fields = t.fields.map(f => f.secret
     ? `<label class="f">${esc(f.label)} 🔒</label><input type="password" data-creds="${esc(f.key)}" autocomplete="new-password"
@@ -108,7 +108,7 @@ function pagelet(t) {
     ${mode}${fields}${bar()}</div>`;
 }
 
-// A sensor: who it is, how it's shown, which transports carry it, who is handed its readings.
+// A sensor: who it is, how it's shown, which source plugins carry it, who is handed its readings.
 function sensorCard(s) {
   const text = (k, label, hint) => `<label class="f">${esc(label)}${hint ? ` <span class="from">${esc(hint)}</span>` : ''}</label>` +
     `<input type="text" data-key="${k}" value="${esc(s[k])}">`;
@@ -122,7 +122,7 @@ function sensorCard(s) {
     ${text('calibration', 'Calibration', 'e.g. temp_f -1.5')}
     <label class="f">Readings are</label>${disp}
     <div class="row"><input type="checkbox" data-key="outdoor"${/^(1|yes|true|on)$/i.test(s.outdoor) ? ' checked' : ''}> <span>Outdoors</span></div>
-    ${text('also', 'Also carried by', `transport:ID, e.g. rtl_433:1234 (${STATE.transports.join(', ')})`)}
+    ${text('also', 'Also carried by', `source plugin:ID, e.g. rtl_433:1234 (${STATE.source_plugins.join(', ')})`)}
     <label class="f">Handed to</label>
     <div class="row"><input type="checkbox" data-every${s.chosen ? '' : ' checked'}> <span>Every upload that's on</span></div>
     <div class="subs"${s.chosen ? '' : ' hidden'}>${subs}</div>
@@ -134,7 +134,7 @@ async function save(card) {
   card.querySelectorAll('[data-key].changed').forEach(el => {
     values[el.dataset.key] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value; });
   card.querySelectorAll('[data-creds].changed').forEach(el => { if (el.value) creds[el.dataset.creds] = el.value; });
-  if (KIND === 'sensor' && card.querySelector('[data-every].changed, [data-sub].changed')) {
+  if (KIND === 'source' && card.querySelector('[data-every].changed, [data-sub].changed')) {
     values.subscribers = card.querySelector('[data-every]').checked ? null
       : [...card.querySelectorAll('[data-sub]:checked')].map(el => el.dataset.sub).join(', ');
   }

@@ -21,7 +21,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import capture, selfsigned   # noqa: E402
-from cc0ac.transports import acurite_access   # noqa: E402
+from cc0ac.source_plugins import acurite_access   # noqa: E402
 
 
 class HubCertificate(unittest.TestCase):

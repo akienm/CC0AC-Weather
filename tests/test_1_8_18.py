@@ -1,4 +1,4 @@
-"""1.8.18: earthquakes are a sensor; the USGS lookup is its transport (SPEC 5.2, step 7).
+"""1.8.18: earthquakes are a sensor; the USGS lookup is its source plugin (SPEC 5.2, step 7).
 
 The lookup asks and emits; it stores nothing. The database subscriber keeps the
 quakes and writes quakes.json, so the page reads what it read before. A round that
@@ -20,8 +20,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cc0ac import capture, config, quakes, service, store, transport  # noqa: E402
-from cc0ac.transports import usgs_quakes  # noqa: E402
+from cc0ac import capture, config, quakes, service, store, source_plugin  # noqa: E402
+from cc0ac.source_plugins import usgs_quakes  # noqa: E402
 
 LAT, LON = 37.70, -121.93
 
@@ -34,20 +34,20 @@ def feature(qid, t, mag, qlat=LAT + 0.05, qlon=LON, depth=6):
 
 class TheTransport(unittest.TestCase):
     def test_it_is_a_transport_plugin_named_for_its_log(self):
-        self.assertIn("usgs_quakes", transport.plugin_names())
-        plugin = transport.load("usgs_quakes")
-        self.assertEqual((plugin.NAME, plugin.SECTION), ("usgs-quakes", "quakes"))
+        self.assertIn("usgs_quakes", source_plugin.plugin_names())
+        plugin = source_plugin.load("usgs_quakes")
+        self.assertEqual((plugin.NAME, plugin.SECTION), ("usgs_quakes", "quakes"))
         self.assertEqual(plugin.SADDLEBAG, ("asked", "answered", "error"))
 
     def test_a_round_is_one_reading_of_the_sensor_with_its_saddlebag(self):
         now = time.time()
         reading, memory = usgs_quakes.round_reading(
             LAT, LON, 100, 2.5, "test", {}, now, get=lambda url, c: {"features": [feature("nc1", now - 600, 3.0)]})
-        self.assertEqual((reading.sensor_id, reading.source, reading.fields), ("quakes", "usgs-quakes", {}))
+        self.assertEqual((reading.sensor_id, reading.source_plugin, reading.fields), ("quakes", "usgs_quakes", {}))
         self.assertEqual([q["id"] for q in reading.doc["quakes"]], ["nc1", "nc1"])     # backfill + poll
         self.assertEqual(reading.doc["signature"], quakes.signature(LAT, LON, 100, 2.5))
         bag = reading.saddlebags[0]
-        self.assertEqual((bag["transport"], bag["receiver"], bag["error"]), ("usgs-quakes", "earthquake.usgs.gov", None))
+        self.assertEqual((bag["source_plugin"], bag["receiver"], bag["error"]), ("usgs_quakes", "earthquake.usgs.gov", None))
         self.assertEqual(len(bag["asked"]), 2)
         self.assertEqual(bag["answered"], 2)
         self.assertEqual(memory["signature"], reading.doc["signature"])
@@ -62,7 +62,7 @@ class TheTransport(unittest.TestCase):
         self.assertEqual(memory, before)
 
     def test_it_stores_nothing_itself(self):
-        source = (ROOT / "cc0ac" / "transports" / "usgs_quakes.py").read_text()
+        source = (ROOT / "cc0ac" / "source_plugins" / "usgs_quakes.py").read_text()
         for word in ("sqlite3", "store.", "write_atomic", "quakes.json", "quakes.record", "quakes.take"):
             self.assertNotIn(word, source.split('"""', 2)[2], word)
 
@@ -73,7 +73,7 @@ class TheTransport(unittest.TestCase):
             try:
                 usgs_quakes._remember({"signature": "s", "backfilled_to": 5.0, "polled_to": 6.0})
                 self.assertEqual(usgs_quakes._recall(), {"signature": "s", "backfilled_to": 5.0, "polled_to": 6.0})
-                self.assertTrue((Path(d) / "transports" / "usgs-quakes.json").exists())
+                self.assertTrue((Path(d) / "source_plugins" / "usgs_quakes.json").exists())
             finally:
                 service.STATE_DIR = saved
 
@@ -92,7 +92,7 @@ class TheTransport(unittest.TestCase):
         self.assertEqual(given, [{"signature": "remembered"}])
 
     def test_it_never_ends_when_the_place_is_missing(self):
-        # A transport that returns reads as one that finished: the station would stop.
+        # A source plugin that returns reads as one that finished: the station would stop.
         cfg = config.configparser.ConfigParser()
         cfg["quakes"] = {"enabled": "true"}
         with mock.patch.object(usgs_quakes.threading, "Event") as event, self.assertLogs("acurite", "WARNING"):
@@ -149,7 +149,7 @@ class TheDatabaseKeeps(unittest.TestCase):
         con.close()
 
     def test_an_updated_station_keeps_its_history(self):
-        # Before 1.8.18 the quakes thread kept its signature in the database; the transport
+        # Before 1.8.18 the quakes thread kept its signature in the database; the source plugin
         # starts with no memory of its own, and must not wipe ten years of quakes.
         now = time.time()
         con = sqlite3.connect(self.db)
@@ -165,7 +165,7 @@ class TheDatabaseKeeps(unittest.TestCase):
 
 
 class AtWork(unittest.TestCase):
-    """run_daemon with the quakes transport made up: the reading reaches the database
+    """run_daemon with the quakes source plugin made up: the reading reaches the database
     subscriber, never an upload, and nothing goes into the readings table."""
 
     def test_the_quakes_reach_the_database_and_no_upload(self):
@@ -173,7 +173,7 @@ class AtWork(unittest.TestCase):
         reading, _ = usgs_quakes.round_reading(LAT, LON, 100, 2.5, "test", {}, now,
                                                get=lambda url, c: {"features": [feature("near", now - 1800, 3.5)]})
         sent = []
-        source = types.SimpleNamespace(NAME="usgs-quakes", enabled=lambda cfg: True, run=lambda cfg, emit: emit(reading))
+        source = types.SimpleNamespace(NAME="usgs_quakes", enabled=lambda cfg: True, run=lambda cfg, emit: emit(reading))
         output = types.SimpleNamespace(NAME="windy", enabled=lambda cfg: True,
                                        send=lambda cfg, r: sent.append(r.sensor_id))
         with tempfile.TemporaryDirectory() as d:

@@ -12,8 +12,8 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import place, wizard   # noqa: E402
 from cc0ac.config import button_list   # noqa: E402
-from cc0ac.subscribers import _station   # noqa: E402
-from cc0ac.transports import Reading   # noqa: E402
+from cc0ac.output_plugins import _station   # noqa: E402
+from cc0ac.source_plugins import Reading   # noqa: E402
 
 SILVER_CITY = (32.7701, -108.2803)
 
@@ -98,7 +98,7 @@ class SavingThem(unittest.TestCase):
 
 
 def reading(**fields):
-    return Reading(source="rtl_433", sensor_id="00001234", type="Atlas",
+    return Reading(source_plugin="rtl_433", sensor_id="00001234", type="Atlas",
                    received_utc="2026-12-16T23:28:00Z", raw="", fields=fields)
 
 

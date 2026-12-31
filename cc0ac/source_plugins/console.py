@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, derive, saddlebag
+from cc0ac.source_plugins import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -125,7 +125,7 @@ def readings(params: dict, method: str, received_utc: str, raw: str) -> list[Rea
             if b is not None:
                 fields["battery"] = b
                 break
-        return Reading(source=NAME, sensor_id=sensor_id, type=kind, received_utc=received_utc,
+        return Reading(source_plugin=NAME, sensor_id=sensor_id, type=kind, received_utc=received_utc,
                        raw=raw, fields=derive(fields), receiver=receiver, sensor_utc=sensor_utc,
                        saddlebags=[saddlebag(NAME, receiver, received_utc, sensor_utc, method=method, upload=raw)])
 

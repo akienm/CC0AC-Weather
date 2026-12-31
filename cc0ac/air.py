@@ -17,8 +17,8 @@ Either gives a pollen forecast for today and tomorrow: one index per day, its
 level and colour, and the plants behind it. Without either, the card leaves
 pollen out.
 
-Air quality and pollen are sensors (SPEC 5.2, step 7). The lookup is their transport
-(transports/open_meteo_air.py: hourly, the model's steps being hourly), which emits
+Air quality and pollen are sensors (SPEC 5.2, step 7). The lookup is their source plugin
+(source_plugins/open_meteo_air.py: hourly, the model's steps being hourly), which emits
 readings of `air` and `pollen`. This file holds what both halves share (the services'
 addresses and how to read their answers) and the database's half, record(): it
 keeps the last good copy when a fetch fails, so the page shows an old reading with
@@ -52,8 +52,8 @@ log = logging.getLogger("acurite")
 AIR_API = "https://air-quality-api.open-meteo.com/v1/air-quality"
 EVERY_S = 3600             # [air] every: the model is hourly, so never faster
 RETRY_S = 300
-POLLEN_EVERY_S = {"google-pollen": 6 * 3600,   # [air] pollen_every: a daily forecast, and calls count against a key
-                  "pollen-com": 3600}
+POLLEN_EVERY_S = {"google_pollen": 6 * 3600,   # [air] pollen_every: a daily forecast, and calls count against a key
+                  "pollen_com": 3600}
 POLLEN_FLOOR_S = 3600
 
 POLLUTANTS = ["us_aqi", "us_aqi_pm2_5", "us_aqi_pm10", "us_aqi_ozone", "us_aqi_nitrogen_dioxide",
@@ -266,9 +266,9 @@ def pollen_sources(lat: float, lon: float, google_key: str = "", zip_code: str =
     """[(log name, fetch)] in the order tried: Google, then pollen.com."""
     out = []
     if google_key:
-        out.append(("google-pollen", lambda: fetch_google_pollen(lat, lon, google_key)))
+        out.append(("google_pollen", lambda: fetch_google_pollen(lat, lon, google_key)))
     if zip_code:
-        out.append(("pollen-com", lambda: fetch_pollen_com(zip_code)))
+        out.append(("pollen_com", lambda: fetch_pollen_com(zip_code)))
     return out
 
 
@@ -339,9 +339,9 @@ def record(reading: Any, write_path: Path, db_path: Path | None, cfg: Any = None
 
 def run(lat: float, lon: float, contact: str, write_path: Path, google_key: str = "", zip_code: str = "",
         db_path: Path | None = None, every: float = EVERY_S, pollen_every: float | None = None) -> None:
-    """The transport and the database's half wired together without a station (the tests,
-    a one-off run): transports/open_meteo_air.py carries, record() keeps."""
-    from cc0ac.transports import open_meteo_air
+    """The source plugin and the database's half wired together without a station (the tests,
+    a one-off run): source_plugins/open_meteo_air.py carries, record() keeps."""
+    from cc0ac.source_plugins import open_meteo_air
     _OUT.pop(str(write_path), None)
     open_meteo_air.carry(lat, lon, contact, lambda r: record(r, write_path, db_path), google_key, zip_code,
                          history=db_path is not None, every=every, pollen_every=pollen_every)

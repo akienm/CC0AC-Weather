@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 
 from cc0ac import service
 from cc0ac.service import SOFTWARE, VERSION  # noqa: F401  (outputs import them from here)
-from cc0ac.transports import OUTDOOR_TYPES, Reading
+from cc0ac.source_plugins import OUTDOOR_TYPES, Reading
 
 log = logging.getLogger("acurite")
 
@@ -48,7 +48,7 @@ class Station:
 
     def take(self, cfg: configparser.ConfigParser, reading: Reading) -> tuple[dict, datetime] | None:
         """Add a reading; the station's fields and their time if an upload is due now."""
-        if reading.source == "online" or reading.type not in OUTDOOR_TYPES:
+        if reading.source_plugin == "online" or reading.type not in OUTDOOR_TYPES:
             return None
         with self.lock:
             wanted = cfg.get(self.section, "sensor", fallback="").strip().lower()
@@ -92,7 +92,7 @@ def number(fields: dict, name: str) -> float | None:
 def wu_format(fields: dict, when: datetime) -> dict:
     """The fields in Weather Underground's upload format, which Windy and
     PWSweather take too: their names, US units, and dateutc."""
-    from cc0ac.subscribers.weather_underground import WU_FIELDS
+    from cc0ac.output_plugins.weather_underground import WU_FIELDS
     out = {"dateutc": when.strftime("%Y-%m-%d %H:%M:%S"), "softwaretype": SOFTWARE}
     for field, (name, places) in WU_FIELDS.items():
         v = number(fields, field)

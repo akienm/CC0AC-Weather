@@ -14,8 +14,8 @@ from pathlib import Path
 from unittest import mock
 
 from cc0ac import service
-from cc0ac.subscribers import _station, weather_underground, weathercloud, windy
-from cc0ac.transports import Reading
+from cc0ac.output_plugins import _station, weather_underground, weathercloud, windy
+from cc0ac.source_plugins import Reading
 
 # Windy's answer, as it came on Dec 30 2026, but three minutes from now so the wait is still ahead.
 WINDY_UNTIL = float(int(time.time()) + 180)
@@ -24,7 +24,7 @@ WINDY_429 = ('{"retry_after":"%s.000Z"}'
 
 
 def reading(**fields) -> Reading:
-    return Reading(source="rtl_433", sensor_id="00001234", type="Atlas",
+    return Reading(source_plugin="rtl_433", sensor_id="00001234", type="Atlas",
                    received_utc="2026-12-30T18:00:00Z", raw="", fields=fields or {"temp_f": 50.0})
 
 

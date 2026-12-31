@@ -5,7 +5,7 @@ Each .py file in this folder is one plugin, such as an upload to Weather
 Underground. Every reading the database emits is handed to each plugin that is
 switched on, in order, in that plugin's own thread, so a slow or failing one
 never holds up recording or the others. subscriber.py loads them by name and
-reads each one's own <name>.subscriber.ini and .creds files.
+reads each one's own <name>.output_plugin.ini and .creds files.
 
 A plugin provides:
 

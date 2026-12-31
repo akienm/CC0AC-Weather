@@ -86,10 +86,10 @@ class WeatherAlerts(unittest.TestCase):
         self.assertEqual(self.look(sensor("1", 90, feels=100), change=0.0), "weather: heat over, storm over")
 
     def test_station_sensor_beats_internet_and_stale_is_ignored(self):
-        self.look(sensor("open-meteo", 20.0, type="outdoor"), sensor("1", 50.0))
+        self.look(sensor("open_meteo", 20.0, type="outdoor"), sensor("1", 50.0))
         self.assertEqual(self.sent, [])
-        self.look(sensor("open-meteo", 20.0, type="outdoor"), sensor("1", 30.0, minutes_ago=120))
-        self.assertEqual(self.sent[-1][1], "Frost risk: 20.0°F at Sopen-meteo.")
+        self.look(sensor("open_meteo", 20.0, type="outdoor"), sensor("1", 30.0, minutes_ago=120))
+        self.assertEqual(self.sent[-1][1], "Frost risk: 20.0°F at Sopen_meteo.")
 
     def test_off_unless_asked(self):
         self.c["alerts"]["weather"] = ""
@@ -363,7 +363,7 @@ class Import(unittest.TestCase):
     def test_import_keeps_only_what_came_before_and_never_twice(self):
         db = self.root / "weather.db"
         con = store.open_db(db)
-        store.store_reading(con, capture.Reading(source="acurite-access", sensor_id="00001234", type="Atlas",
+        store.store_reading(con, capture.Reading(source_plugin="acurite_access", sensor_id="00001234", type="Atlas",
                                                    received_utc="2024-05-02T00:00:00Z", raw="live-1",
                                                    fields={"temp_f": 60.0}))
         con.close()

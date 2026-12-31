@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, private, sensor_config, subscriber, transport
+from cc0ac import alert_rules, private, sensor_config, subscriber, source_plugin
 
 CONFIG_DIR = Path.home() / ".cc0ac-weather"
 HERE = Path(__file__).resolve().parent.parent
@@ -199,7 +199,7 @@ def bundle(cfg: configparser.ConfigParser, out_dir: Path | None = None) -> Path:
               for k in cfg.options(s) if private.is_private(s, k)
               for v in (private.get_raw(cfg, s, k),) if len(v.strip()) >= 4]
     # And whatever a .creds file gave, whatever the setting is called.
-    names += [v.strip() for s, k in subscriber.FROM_CREDS | transport.FROM_CREDS if cfg.has_option(s, k)
+    names += [v.strip() for s, k in subscriber.FROM_CREDS | source_plugin.FROM_CREDS if cfg.has_option(s, k)
               for v in (cfg.get(s, k, fallback=""),) if len(v.strip()) >= 4]
     parts = {
         "info.txt": info(cfg),

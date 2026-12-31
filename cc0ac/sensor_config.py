@@ -63,7 +63,7 @@ SENT = ("all", "hide")              # sent to the outputs
 RECORDED = ("all", "hide", "record_only")
 
 # Sources whose sensors are the house's own (rtl_433 hears the neighbours' too).
-OWN_SOURCES = ("acurite-access", "console")
+OWN_SOURCES = ("acurite_access", "console")
 
 
 def is_sensor(section: str) -> bool:

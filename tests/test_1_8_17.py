@@ -1,8 +1,8 @@
 """
 1.8.17: the editors for things (SPEC 5.8, 5.11 step 6).
 
-/things has an editor for each kind: transports, uploads (subscribers), sensors. A
-transport's or an upload's card is its pagelet, drawn from what its plugin publishes;
+/things has an editor for each kind: source plugins, uploads (subscribers), sensors. A
+source plugin's or an upload's card is its pagelet, drawn from what its plugin publishes;
 a credential is set or replaced, never shown back, and saved to its .creds file. A
 sensor's card is its identity and choices. A save goes into the thing's own file,
 read back through the station's own reader first: a file it would leave out is never
@@ -23,7 +23,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cc0ac import config, plugins, sensor, sensor_config, subscriber, things, transport, web  # noqa: E402
+from cc0ac import config, plugins, sensor, sensor_config, subscriber, things, source_plugin, web  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,7 +36,7 @@ class Home(unittest.TestCase):
         self.config = self.dir / "config.ini"
         self.config.write_text("[station]\nname = Home\n\n[web]\nenabled = true\n\n[windy]\nenabled = false\n"
                                "station_id = old-id\npassword = hunter2\n\n[00001234]\ntitle = Atlas\n")
-        self.saved = [(m.FILES, list(m.FILES)) for m in (transport, subscriber, sensor)]
+        self.saved = [(m.FILES, list(m.FILES)) for m in (source_plugin, subscriber, sensor)]
 
     def tearDown(self):
         for live, was in self.saved:
@@ -48,7 +48,7 @@ class Home(unittest.TestCase):
 
 class Pagelets(Home):
     def test_drawn_from_what_each_plugin_publishes(self):
-        for kind, mod in (("transport", transport), ("subscriber", subscriber)):
+        for kind, mod in (("source_plugin", source_plugin), ("output_plugin", subscriber)):
             got = things.pagelets(self.now(), kind)
             self.assertEqual([t["plugin"] for t in got], mod.plugin_names())
             for t in got:
@@ -56,15 +56,15 @@ class Pagelets(Home):
                 self.assertEqual([f["key"] for f in t["fields"]], [s.key for s in published])
 
     def test_a_credential_is_never_shown_back(self):
-        windy = next(t for t in things.pagelets(self.now(), "subscriber") if t["plugin"] == "windy")
+        windy = next(t for t in things.pagelets(self.now(), "output_plugin") if t["plugin"] == "windy")
         fields = {f["key"]: f for f in windy["fields"]}
         self.assertEqual(fields["station_id"]["value"], "old-id")
         self.assertEqual(fields["password"], {"key": "password", "label": "Password", "secret": True, "set": True})
-        self.assertNotIn("hunter2", json.dumps(things.pagelets(self.now(), "subscriber")))
+        self.assertNotIn("hunter2", json.dumps(things.pagelets(self.now(), "output_plugin")))
 
     def test_the_page_knows_no_plugins_fields(self):
         page = (ROOT / "things.html").read_text()
-        for mod in (subscriber, transport):
+        for mod in (subscriber, source_plugin):
             for name in mod.plugin_names():
                 for s in getattr(mod.load(name), "SETTINGS", ()):
                     with self.subTest(plugin=name, key=s.key):
@@ -80,14 +80,14 @@ class Pagelets(Home):
 
 class SavingAPagelet(Home):
     def test_into_its_own_files(self):
-        saved = things.save_pagelet(self.dir, "subscriber", "windy", {"station_id": "new-id", "enabled": True},
+        saved = things.save_pagelet(self.dir, "output_plugin", "windy", {"station_id": "new-id", "enabled": True},
                                     {"password": "s3cret%"})
-        self.assertEqual(saved, "windy.subscriber.ini")
-        ini = (self.dir / "windy.subscriber.ini").read_text()
+        self.assertEqual(saved, "windy.output_plugin.ini")
+        ini = (self.dir / "windy.output_plugin.ini").read_text()
         self.assertIn("plugin = windy", ini)
         self.assertIn("station_id = new-id", ini)
         self.assertNotIn("s3cret", ini)
-        creds = self.dir / "windy.subscriber.creds"
+        creds = self.dir / "windy.output_plugin.creds"
         self.assertEqual(plugins.read_creds(creds), {"password": "s3cret%"})
         self.assertEqual(stat.S_IMODE(creds.stat().st_mode), 0o600)
         cfg = self.now()
@@ -96,32 +96,32 @@ class SavingAPagelet(Home):
         self.assertTrue(subscriber.sending(subscriber.load("windy"), cfg))
 
     def test_the_owners_lines_stand(self):
-        (self.dir / "my-windy.subscriber.ini").write_text("; mine\n[subscriber]\nplugin = windy\nsensor = 1234\n")
-        (self.dir / "my-windy.subscriber.creds").write_text("# the key\npassword = old\n")
+        (self.dir / "my-windy.output_plugin.ini").write_text("; mine\n[output_plugin]\nplugin = windy\nsensor = 1234\n")
+        (self.dir / "my-windy.output_plugin.creds").write_text("# the key\npassword = old\n")
         self.now()
-        self.assertEqual(things.save_pagelet(self.dir, "subscriber", "windy", {"station_id": "x"}), "my-windy.subscriber.ini")
-        ini = (self.dir / "my-windy.subscriber.ini").read_text()
+        self.assertEqual(things.save_pagelet(self.dir, "output_plugin", "windy", {"station_id": "x"}), "my-windy.output_plugin.ini")
+        ini = (self.dir / "my-windy.output_plugin.ini").read_text()
         self.assertIn("; mine", ini)
         self.assertIn("sensor = 1234", ini)
-        self.assertEqual((self.dir / "my-windy.subscriber.creds").read_text(), "# the key\npassword = old\n")
-        things.save_pagelet(self.dir, "subscriber", "windy", creds={"password": "new"})
-        self.assertEqual((self.dir / "my-windy.subscriber.creds").read_text(), "# the key\npassword = new\n")
+        self.assertEqual((self.dir / "my-windy.output_plugin.creds").read_text(), "# the key\npassword = old\n")
+        things.save_pagelet(self.dir, "output_plugin", "windy", creds={"password": "new"})
+        self.assertEqual((self.dir / "my-windy.output_plugin.creds").read_text(), "# the key\npassword = new\n")
 
     def test_a_transport_over_its_own_section(self):
-        things.save_pagelet(self.dir, "transport", "rtl_433", {"frequency": "915M"} if any(
-            s.key == "frequency" for s in transport.load("rtl_433").SETTINGS) else {"enabled": "true"})
+        things.save_pagelet(self.dir, "source_plugin", "rtl_433", {"frequency": "915M"} if any(
+            s.key == "frequency" for s in source_plugin.load("rtl_433").SETTINGS) else {"enabled": "true"})
         self.assertTrue(self.now().getboolean("capture", "enabled"))
 
     def test_refused_and_nothing_written(self):
         for kind, name, values, creds, why in (
-                ("subscriber", "windy", {"password": "x"}, None, "isn't one of its settings"),     # a key, in plain
-                ("subscriber", "windy", None, {"station_id": "x"}, "isn't one of its settings"),
-                ("subscriber", "windy", {"nonsense": "x"}, None, "isn't one of its settings"),
-                ("subscriber", "windy", {"station_id": "a\nb"}, None, "one line"),
-                ("subscriber", "windy", {"mode": "pull"}, None, "can only be push"),
-                ("subscriber", "windy", {}, {}, "nothing to save"),
-                ("subscriber", "../windy", {"enabled": "true"}, None, "no subscriber plugin"),
-                ("transport", "windy", {"enabled": "true"}, None, "no transport plugin"),
+                ("output_plugin", "windy", {"password": "x"}, None, "isn't one of its settings"),     # a key, in plain
+                ("output_plugin", "windy", None, {"station_id": "x"}, "isn't one of its settings"),
+                ("output_plugin", "windy", {"nonsense": "x"}, None, "isn't one of its settings"),
+                ("output_plugin", "windy", {"station_id": "a\nb"}, None, "one line"),
+                ("output_plugin", "windy", {"mode": "pull"}, None, "can only be push"),
+                ("output_plugin", "windy", {}, {}, "nothing to save"),
+                ("output_plugin", "../windy", {"enabled": "true"}, None, "no output plugin"),
+                ("source_plugin", "windy", {"enabled": "true"}, None, "no source plugin"),
                 ("display", "windy", {"enabled": "true"}, None, "no editor")):
             with self.subTest(values=values, creds=creds, name=name):
                 with self.assertRaises((ValueError, LookupError)) as e, self.assertLogs("acurite") if why == "can only be push" else _quiet():
@@ -130,14 +130,14 @@ class SavingAPagelet(Home):
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["config.ini"])
 
     def test_the_station_lists_stand_after_a_check(self):
-        (self.dir / "radio.transport.ini").write_text("[transport]\nplugin = rtl_433\n")
-        (self.dir / "mine.subscriber.ini").write_text("[subscriber]\nplugin = cwop\n")
+        (self.dir / "radio.source_plugin.ini").write_text("[source_plugin]\nplugin = rtl_433\n")
+        (self.dir / "mine.output_plugin.ini").write_text("[output_plugin]\nplugin = cwop\n")
         self.now()
-        lists = lambda: [list(m.FILES) for m in (transport, subscriber, sensor)]   # noqa: E731
+        lists = lambda: [list(m.FILES) for m in (source_plugin, subscriber, sensor)]   # noqa: E731
         before = lists()
-        things.save_pagelet(self.dir, "subscriber", "windy", {"station_id": "x"})
+        things.save_pagelet(self.dir, "output_plugin", "windy", {"station_id": "x"})
         self.assertEqual(lists(), before)
-        (self.dir / "windy.subscriber.ini").unlink()
+        (self.dir / "windy.output_plugin.ini").unlink()
         things.save_sensor(self.dir, "00001234", {"title": "Atlas", "icon": "x"})
         self.assertEqual(lists(), before)
 
@@ -151,7 +151,7 @@ class SavingASensor(Home):
     def test_into_a_file_named_for_it(self):
         saved = things.save_sensor(self.dir, "00001234", {"title": "Back yard 100%", "also": "rtl_433:1234",
                                                           "subscribers": "windy"})
-        self.assertEqual(saved, "back-yard-100.sensor.ini")
+        self.assertEqual(saved, "back-yard-100.source.ini")
         cfg = self.now()
         self.assertEqual(sensor_config.title(cfg, "00001234"), "Back yard 100%")
         self.assertEqual(sensor.aliases(cfg), {("rtl_433", "1234"): "00001234"})
@@ -164,14 +164,14 @@ class SavingASensor(Home):
         things.save_sensor(self.dir, "00001234", {"subscribers": ""})
         got = things.sensors(self.now())
         atlas = next(s for s in got["sensors"] if s["id"] == "00001234")
-        self.assertEqual((atlas["title"], atlas["file"], atlas["chosen"]), ("Atlas", "atlas.sensor.ini", True))
-        self.assertEqual(got["transports"], transport.plugin_names())
+        self.assertEqual((atlas["title"], atlas["file"], atlas["chosen"]), ("Atlas", "atlas.source.ini", True))
+        self.assertEqual(got["source_plugins"], source_plugin.plugin_names())
         self.assertIn("windy", got["subscribers"])
         self.assertIn("record_only", got["dispositions"])
 
     def test_refused_and_nothing_written(self):
         for sid, values, why in (("web", {"title": "x"}, "which sensor"), ("../x", {"title": "x"}, "which sensor"),
-                                 ("00001234", {"also": "pigeon:1"}, "give a transport"),
+                                 ("00001234", {"also": "pigeon:1"}, "give a source plugin"),
                                  ("00001234", {"subscribers": "myspace"}, "no subscriber called that"),
                                  ("00001234", {"plugin": "x"}, "isn't one of its settings"),
                                  ("00001234", {}, "nothing to save")):
@@ -206,32 +206,32 @@ class TheDoors(Home):
         status, page, _ = self.call("/things")
         self.assertEqual(status, 200)
         self.assertIn("/things.cgi", page)
-        status, body, _ = self.call("/things.json?kind=subscriber")
+        status, body, _ = self.call("/things.json?kind=output_plugin")
         self.assertEqual(status, 200)
         self.assertNotIn("hunter2", body)
         self.assertIn("windy", [t["plugin"] for t in json.loads(body)["things"]])
-        self.assertEqual(json.loads(self.call("/things.json?kind=sensor")[1])["sensors"][0]["id"], "00001234")
+        self.assertEqual(json.loads(self.call("/things.json?kind=source")[1])["sensors"][0]["id"], "00001234")
         self.assertEqual(self.call("/things.json?kind=nothing")[0], 400)
 
     def test_a_save_then_a_restart(self):
-        status, said, restarted = self.call("/things.cgi", {"kind": "subscriber", "name": "windy",
+        status, said, restarted = self.call("/things.cgi", {"kind": "output_plugin", "name": "windy",
                                                             "values": {"station_id": "via-door"}, "creds": {"password": "pw"}})
         self.assertEqual((status, restarted), (200, True), said)
-        self.assertIn("windy.subscriber.ini", said)
+        self.assertIn("windy.output_plugin.ini", said)
         self.assertEqual(self.now().get("windy", "station_id"), "via-door")
-        status, said, restarted = self.call("/things.cgi", {"kind": "sensor", "name": "00001234",
+        status, said, restarted = self.call("/things.cgi", {"kind": "source", "name": "00001234",
                                                             "values": {"icon": "🌲"}})
         self.assertEqual((status, restarted), (200, True), said)
 
     def test_a_refusal_restarts_nothing(self):
-        status, said, restarted = self.call("/things.cgi", {"kind": "sensor", "name": "00001234",
+        status, said, restarted = self.call("/things.cgi", {"kind": "source", "name": "00001234",
                                                             "values": {"also": "pigeon:1"}})
         self.assertEqual((status, restarted), (400, False))
         self.assertIn("Not saved", said)
 
     def test_only_the_pages_own_script_saves(self):
         before = sorted(p.name for p in self.dir.iterdir())
-        status, _, restarted = self.call("/things.cgi", {"kind": "sensor", "name": "00001234",
+        status, _, restarted = self.call("/things.cgi", {"kind": "source", "name": "00001234",
                                                          "values": {"icon": "x"}}, header=None)
         self.assertEqual((status, restarted), (403, False))
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), before)

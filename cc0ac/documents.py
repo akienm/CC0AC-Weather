@@ -13,9 +13,9 @@ from cc0ac import air, forecast, quakes
 
 KEEPERS: dict[str, Callable[..., None]] = {
     "quakes": quakes.record,
-    "air": air.record,          # transports/open_meteo_air.py
+    "air": air.record,          # source_plugins/open_meteo_air.py
     "pollen": air.record,
-    "forecast": forecast.record,   # transports/weather_service.py
+    "forecast": forecast.record,   # source_plugins/weather_service.py
     "airport": forecast.record,
     "weather_alerts": forecast.record,
 }

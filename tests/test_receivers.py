@@ -195,7 +195,7 @@ class TwoCycles(Receivers):
 
     def test_the_last_lines_are_kept(self):
         import io
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         tail, reader = rtl_433._keep_tail(io.StringIO("Found 1 device\n\nsetting gain\nAllocating 15 zero-copy buffers\n"
                                                       "Input: Input device start failed\nbye\n"))
         reader.join(2)
@@ -208,7 +208,7 @@ class Rtl433GetsGoingAgain(unittest.TestCase):
     """Akien 2026-11-11: "it's supposed to be an appliance ... like a maytag, just keeps on working"."""
 
     def step(self, failed, restarted_ago=None):
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         return rtl_433.next_step(failed, NOW, None if restarted_ago is None else NOW - restarted_ago)
 
     def test_the_ladder(self):
@@ -221,7 +221,7 @@ class Rtl433GetsGoingAgain(unittest.TestCase):
         self.assertEqual(self.step(41, restarted_ago=3600), "restart")
 
     def test_only_rtl_sdr_dongles_are_reset(self):
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         with tempfile.TemporaryDirectory() as d:
             for name, vendor, product in (("1-1", "0bda", "2838"), ("1-2", "046d", "c52b")):
                 dev = Path(d) / name
@@ -233,13 +233,13 @@ class Rtl433GetsGoingAgain(unittest.TestCase):
         self.assertIn("could not reset 1-1", did[0])
 
     def test_no_dongle_no_reset(self):
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(rtl_433.reset_dongles(Path(d) / "absent"), [])
 
     def test_a_radio_that_will_not_start_climbs_the_ladder(self):
         # The loop itself, with an rtl_433 that dies at once as on 2026-11-09.
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         with tempfile.TemporaryDirectory() as d:
             home = Path(d)
             saved = (rtl_433.command, rtl_433.time.sleep, rtl_433.os._exit, rtl_433.reset_dongles, rtl_433.replug_dongles,

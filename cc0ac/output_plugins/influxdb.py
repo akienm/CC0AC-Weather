@@ -6,7 +6,7 @@ that may write to the bucket. InfluxDB 1.x: `url`, `database`, and `username`
 and `password` if it asks for them. Each reading is one line of InfluxDB's line
 protocol in the measurement `weather` (`measurement` to change it):
 
-    weather,sensor_id=00001234,name=Yard,type=Atlas,source=acurite-access temp_f=61.2,humidity_pct=44.0 1792864800
+    weather,sensor_id=00001234,name=Yard,type=Atlas,source=acurite_access temp_f=61.2,humidity_pct=44.0 1792864800
 
 Tagged by sensor, so a Grafana panel picks a sensor by its name. The fields are
 in the stored units (°F, mph, inHg, in); every number is written as a float, so
@@ -22,8 +22,8 @@ import urllib.parse
 
 from cc0ac import sensor_config
 from cc0ac.iolog import report
-from cc0ac.subscribers._station import _utc, needs, post
-from cc0ac.transports import Reading
+from cc0ac.output_plugins._station import _utc, needs, post
+from cc0ac.source_plugins import Reading
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
@@ -57,7 +57,7 @@ def line(cfg: configparser.ConfigParser, reading: Reading) -> str | None:
     """The reading as one line of line protocol; None when it has no fields."""
     name = sensor_config.title(cfg, reading.sensor_id)
     tags = {"sensor_id": reading.sensor_id, "name": name or reading.name or "",
-            "type": reading.type or "", "source": reading.source}
+            "type": reading.type or "", "source": reading.source_plugin}
     fields = []
     for k, v in sorted(reading.fields.items()):
         if isinstance(v, bool) or v is None:

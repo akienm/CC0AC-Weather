@@ -59,7 +59,7 @@ class Station(unittest.TestCase):
                 (3, 4, 30.0, 0.0, 6.0, 8.0, 270), (3, 14, 44.0, 0.0, 6.0, 12.0, 270)):
             n += 1
             store.store_reading(con, capture.Reading(
-                source="acurite-access", sensor_id=SENSOR, type="Atlas", received_utc=utc(2024, 5, day, hour, 0),
+                source_plugin="acurite_access", sensor_id=SENSOR, type="Atlas", received_utc=utc(2024, 5, day, hour, 0),
                 raw=f"fake-{n}", fields={"temp_f": temp, "rain_day_in": rain, "wind_mph": wind,
                                          "wind_gust_mph": gust, "wind_dir_deg": heading}))
         con.close()
@@ -225,7 +225,7 @@ class Cumulus(unittest.TestCase):
         (self.root / "data" / "Oct24log.txt").write_text(LOG_US)
         db = self.root / "weather.db"
         con = store.open_db(db)
-        store.store_reading(con, capture.Reading(source="acurite-access", sensor_id=SENSOR, type="Atlas",
+        store.store_reading(con, capture.Reading(source_plugin="acurite_access", sensor_id=SENSOR, type="Atlas",
                                                    received_utc="2026-10-01T00:00:00Z", raw="live-1",
                                                    fields={"temp_f": 60.0}))
         con.close()

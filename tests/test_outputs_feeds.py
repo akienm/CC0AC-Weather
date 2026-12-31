@@ -15,8 +15,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import iolog   # noqa: E402
-from cc0ac.subscribers import influxdb, webhook   # noqa: E402
-from cc0ac.transports import Reading   # noqa: E402
+from cc0ac.output_plugins import influxdb, webhook   # noqa: E402
+from cc0ac.source_plugins import Reading   # noqa: E402
 
 
 def cfg(**sections) -> configparser.ConfigParser:
@@ -28,7 +28,7 @@ def cfg(**sections) -> configparser.ConfigParser:
 
 
 def reading(sid="00001234", type="Atlas", suspect=None, **fields) -> Reading:
-    return Reading(source="acurite-access", sensor_id=sid, type=type, received_utc="2026-10-24T18:00:00Z",
+    return Reading(source_plugin="acurite_access", sensor_id=sid, type=type, received_utc="2026-10-24T18:00:00Z",
                    raw="", fields=fields or {"temp_f": 61, "humidity_pct": 44, "battery": "normal"},
                    suspect=suspect or {})
 
@@ -136,12 +136,12 @@ class LineProtocol(unittest.TestCase):
         conf = cfg(influxdb={"bucket": "b"}, sensors={"00001234": "Back yard, north"})
         got = influxdb.line(conf, reading(temp_f=61, humidity_pct=44.5, battery="low", flag=True))
         self.assertEqual(got, "weather,sensor_id=00001234,name=Back\\ yard\\,\\ north,type=Atlas,"
-                              "source=acurite-access battery=\"low\",humidity_pct=44.5,temp_f=61.0 1792864800")
+                              "source=acurite_access battery=\"low\",humidity_pct=44.5,temp_f=61.0 1792864800")
 
     def test_measurement_and_an_unnamed_sensor(self):
         conf = cfg(influxdb={"measurement": "my house"})
         got = influxdb.line(conf, reading(type=None, temp_f=1))
-        self.assertTrue(got.startswith("my\\ house,sensor_id=00001234,source=acurite-access temp_f=1.0 "))
+        self.assertTrue(got.startswith("my\\ house,sensor_id=00001234,source=acurite_access temp_f=1.0 "))
 
     def test_nothing_to_write(self):
         self.assertIsNone(influxdb.line(cfg(influxdb={}), reading(battery=None, flag=False)))

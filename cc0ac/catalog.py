@@ -49,17 +49,17 @@ BUILT_IN: dict[str, dict[str, Any]] = {
             "about": "the AcuRite Access hub's posts"},
     "radio": {"type": TRIGGERED, "parser": "rtl_433", "writes": ["<sensor>.*"],
               "about": "a radio dongle decoding the sensors off the air"},
-    "console": {"type": TRIGGERED, "parser": "console_upload", "writes": ["<sensor>.*"],
+    "console": {"type": TRIGGERED, "parser": "console", "writes": ["<sensor>.*"],
                 "about": "a weather console's uploads"},
-    "online": {"type": FETCHED, "parser": "online", "log": "open-meteo", "writes": ["<sensor>.*"],
+    "online": {"type": FETCHED, "parser": "online", "log": "open_meteo", "writes": ["<sensor>.*"],
                "about": "readings from the Weather Service or Open-Meteo, for a station without sensors"},
-    "forecast": {"type": FETCHED, "parser": "nws", "log": "weather-service", "host": "api.weather.gov",
+    "forecast": {"type": FETCHED, "parser": "nws", "log": "weather_service", "host": "api.weather.gov",
                  "every": ("forecast", "forecast_every"), "writes": ["forecast.*", "alerts.*"],
                  "about": "the forecast and advisories"},
-    "air": {"type": FETCHED, "parser": "open_meteo_air", "log": "open-meteo-air",
+    "air": {"type": FETCHED, "parser": "open_meteo_air", "log": "open_meteo_air",
             "host": "air-quality-api.open-meteo.com", "every": ("air", "every"), "writes": ["air.*"],
             "about": "air quality and pollen"},
-    "quakes": {"type": FETCHED, "parser": "usgs", "log": "usgs-quakes", "host": "earthquake.usgs.gov",
+    "quakes": {"type": FETCHED, "parser": "usgs", "log": "usgs_quakes", "host": "earthquake.usgs.gov",
                "every": ("quakes", "every"), "writes": ["quakes.*"],
                "about": "earthquakes near the station"},
     "climate": {"type": PROGRAMMED, "parser": "climate", "writes": ["climate.*"],
@@ -93,13 +93,13 @@ NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 def _on(cfg: configparser.ConfigParser, name: str) -> bool:
     """Whether a built-in source is switched on, as the station decides it."""
-    from .transports import acurite_access, console_upload, online, rtl_433
+    from .source_plugins import acurite_access, console, online, rtl_433
     if name == "hub":
         return acurite_access.enabled(cfg)
     if name == "radio":
         return rtl_433.enabled(cfg)
     if name == "console":
-        return console_upload.enabled(cfg)
+        return console.enabled(cfg)
     if name == "online":
         return online.enabled(cfg)
     if name in ("forecast", "air", "quakes"):

@@ -1,11 +1,12 @@
 """1.8.21: one reading, many saddlebags (SPEC 5.13). "One reading heard by both is still one
-reading at one time, it can just have more than one transport attaching saddle bags to it."
+reading at one time, it can just have more than one transport attaching saddle bags to it." (Akien, when the pipes were
+still called transports.)
 
-A reading by another transport within [station] same_reading_seconds (20) of the one just
+A reading by another source plugin within [station] same_reading_seconds (20) of the one just
 kept for its sensor, its temperature and humidity agreeing, is that reading: its bag and the
 fields it lacked are added; a field both have keeps the first value. The row is updated, not
 added; the bag goes into `carried`; reception counts both. Subscribers are handed it again only
-when it gained fields, and one that names a transport (CARRIED_BY: AcuRite) when that bag arrives.
+when it gained fields, and one that names a source plugin (CARRIED_BY: AcuRite) when that bag arrives.
 python3 -m unittest tests/test_1_8_21.py"""
 
 import json
@@ -23,8 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from cc0ac import capture, config, recorder, store  # noqa: E402
-from cc0ac.subscribers import acurite  # noqa: E402
-from cc0ac.transports import Reading, saddlebag  # noqa: E402
+from cc0ac.output_plugins import acurite  # noqa: E402
+from cc0ac.source_plugins import Reading, saddlebag  # noqa: E402
 
 SENSOR = "00001234"
 
@@ -34,16 +35,16 @@ def iso(s: int) -> str:
 
 
 def radio(at: int, **fields) -> Reading:
-    return Reading(source="rtl_433", sensor_id=SENSOR, type="Atlas", received_utc=iso(at),
+    return Reading(source_plugin="rtl_433", sensor_id=SENSOR, type="Atlas", received_utc=iso(at),
                    raw=f"radio line {at} {sorted(fields.items())}", fields=fields, receiver="rtl_433 dongle 0",
                    snr_db=20.0)
 
 
 def hub(at: int, **fields) -> Reading:
     path = f"/weatherstation/updateweatherstation?id=X&sensor={SENSOR}&at={at}"
-    bag = saddlebag("acurite-access", "24C86E0A1B2C", iso(at), iso(at - 2), method="GET", path=path,
+    bag = saddlebag("acurite_access", "24C86E0A1B2C", iso(at), iso(at - 2), method="GET", path=path,
                     body=None, user_agent="Atlas/1.0", content_type="")
-    return Reading(source="acurite-access", sensor_id=SENSOR, type="Atlas", received_utc=iso(at),
+    return Reading(source_plugin="acurite_access", sensor_id=SENSOR, type="Atlas", received_utc=iso(at),
                    raw=f"hub post {at}", fields=fields, receiver="24C86E0A1B2C", saddlebags=[bag])
 
 
@@ -78,10 +79,10 @@ class OneReading(Recording):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["temp_f"], rows[0]["pressure_inhg"], rows[0]["hub_id"]),
                          (50.12, 30.01, "rtl_433 dongle 0"))     # the first value stays; the gap fills
-        self.assertEqual([(c["transport"], c["receiver"], c["raw"], c["reading_id"]) for c in carried],
-                         [("acurite-access", "24C86E0A1B2C", "hub post 5", rows[0]["rowid"])])
+        self.assertEqual([(c["source_plugin"], c["receiver"], c["raw"], c["reading_id"]) for c in carried],
+                         [("acurite_access", "24C86E0A1B2C", "hub post 5", rows[0]["rowid"])])
         self.assertEqual(json.loads(carried[0]["bag"])["user_agent"], "Atlas/1.0")
-        self.assertEqual([b["transport"] for b in kept.joined.saddlebags], ["rtl_433", "acurite-access"])
+        self.assertEqual([b["source_plugin"] for b in kept.joined.saddlebags], ["rtl_433", "acurite_access"])
         self.assertEqual((kept.added, kept.joined.received_utc), ({"pressure_inhg": 30.01}, iso(0)))
         self.assertEqual(kept.joined.fields, {"temp_f": 50.12, "humidity_pct": 40, "pressure_inhg": 30.01})
         self.assertEqual(kept.entry["fields"]["pressure_inhg"], 30.01)
@@ -90,13 +91,13 @@ class OneReading(Recording):
         self.keep(hub(0, temp_f=50.1, humidity_pct=40, pressure_inhg=30.01))
         kept = self.keep(radio(8, temp_f=50.1, humidity_pct=40, wind_mph=3))
         rows, carried = self.rows()
-        self.assertEqual((len(rows), [c["transport"] for c in carried], kept.added), (1, ["rtl_433"], {"wind_mph": 3}))
+        self.assertEqual((len(rows), [c["source_plugin"] for c in carried], kept.added), (1, ["rtl_433"], {"wind_mph": 3}))
 
     def test_not_the_same_reading(self):
         cases = {"too late": (radio(0, temp_f=50.0), hub(21, temp_f=50.0)),
                  "temperatures differ": (radio(0, temp_f=50.0), hub(5, temp_f=51.0)),
                  "humidities differ": (radio(0, humidity_pct=40), hub(5, humidity_pct=42)),
-                 "one transport twice": (radio(0, temp_f=50.0), radio(5, temp_f=50.0, wind_mph=2))}
+                 "one source plugin twice": (radio(0, temp_f=50.0), radio(5, temp_f=50.0, wind_mph=2))}
         for why, (first, second) in cases.items():
             with self.subTest(why):
                 self.rec = recorder.Recorder()
@@ -110,7 +111,7 @@ class OneReading(Recording):
     def test_a_third_transport_joins_but_never_the_same_one_twice(self):
         self.keep(radio(0, temp_f=50.0))
         self.keep(hub(4, temp_f=50.0))
-        console = Reading(source="console", sensor_id=SENSOR, type="Atlas", received_utc=iso(6), raw="console 6",
+        console = Reading(source_plugin="console", sensor_id=SENSOR, type="Atlas", received_utc=iso(6), raw="console 6",
                           fields={"temp_f": 50.0, "uv_index": 2}, receiver="console")
         self.assertEqual(self.keep(console).added, {"uv_index": 2})
         self.assertIsNone(self.keep(hub(9, temp_f=50.0)).joined)
@@ -161,7 +162,7 @@ class Reception(Recording):
 
 
 class Subscribers(unittest.TestCase):
-    """run_daemon with made-up transports and subscribers: who is handed what."""
+    """run_daemon with made-up source plugins and subscribers: who is handed what."""
 
     def run_with(self, readings):
         got = {"windy": [], "acurite": []}
@@ -188,23 +189,23 @@ class Subscribers(unittest.TestCase):
                 time.sleep(0.5)
             finally:
                 signal.signal(signal.SIGTERM, before)
-        return {k: [([b["transport"] for b in r.saddlebags], dict(r.fields)) for r in v] for k, v in got.items()}
+        return {k: [([b["source_plugin"] for b in r.saddlebags], dict(r.fields)) for r in v] for k, v in got.items()}
 
     def test_radio_first_then_the_hub(self):
         got = self.run_with([radio(0, temp_f=50.0, humidity_pct=40), hub(5, temp_f=50.0, humidity_pct=40, pressure_inhg=30.0)])
         self.assertEqual(got["windy"], [(["rtl_433"], {"temp_f": 50.0, "humidity_pct": 40}),
-                                        (["rtl_433", "acurite-access"], {"temp_f": 50.0, "humidity_pct": 40, "pressure_inhg": 30.0})])
-        self.assertEqual([bags for bags, _ in got["acurite"]], [["rtl_433", "acurite-access"]])
+                                        (["rtl_433", "acurite_access"], {"temp_f": 50.0, "humidity_pct": 40, "pressure_inhg": 30.0})])
+        self.assertEqual([bags for bags, _ in got["acurite"]], [["rtl_433", "acurite_access"]])
 
     def test_a_copy_with_nothing_new_is_handed_once(self):
         got = self.run_with([radio(0, temp_f=50.0, humidity_pct=40), hub(5, temp_f=50.0, humidity_pct=40)])
         self.assertEqual([bags for bags, _ in got["windy"]], [["rtl_433"]])
-        self.assertEqual([bags for bags, _ in got["acurite"]], [["rtl_433", "acurite-access"]])
+        self.assertEqual([bags for bags, _ in got["acurite"]], [["rtl_433", "acurite_access"]])
 
     def test_hub_first_then_the_radio_never_sends_the_post_twice(self):
         got = self.run_with([hub(0, temp_f=50.0, pressure_inhg=30.0), radio(6, temp_f=50.0, wind_mph=3)])
-        self.assertEqual([bags for bags, _ in got["acurite"]], [["acurite-access"]])
-        self.assertEqual([bags for bags, _ in got["windy"]], [["acurite-access"], ["acurite-access", "rtl_433"]])
+        self.assertEqual([bags for bags, _ in got["acurite"]], [["acurite_access"]])
+        self.assertEqual([bags for bags, _ in got["windy"]], [["acurite_access"], ["acurite_access", "rtl_433"]])
 
     def test_the_radio_alone_never_reaches_acurite(self):
         got = self.run_with([radio(0, temp_f=50.0), radio(30, temp_f=50.0)])

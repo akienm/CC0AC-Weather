@@ -1072,7 +1072,7 @@ const ET0 = '<span title="Evapotranspiration: the water a well-watered lawn give
 function climateCard(cl) {
   // The station's own sensor; internet weather only when there is none.
   const all = (cl && cl.sensors) || [];
-  const s = all.find(x => !/^(open-meteo|nws-)/.test(x.id)) || all[0];
+  const s = all.find(x => !/^(open[-_]meteo|nws[-_])/.test(x.id)) || all[0];
   if (!s) return '';
   const n = cl.normal || {}, r = s.records || {};
   const where = n.source ? (n.station ? `${n.source}, ${esc(n.station)} (${Units.text('distance', n.miles, 1)})` : n.source) : '';

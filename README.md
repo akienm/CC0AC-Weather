@@ -1299,7 +1299,7 @@ Assistant's webhook trigger or a script of your own:
 
 ```json
 {"sensor_id": "00001234", "name": "Yard", "type": "Atlas", "outdoor": true,
- "source": "acurite-access", "time": "2026-10-24T18:00:00Z",
+ "source": "acurite_access", "time": "2026-10-24T18:00:00Z",
  "fields": {"temp_f": 61.2, "humidity_pct": 44, "wind_mph": 3.4},
  "units": {"temp_f": "°F", "humidity_pct": "%", "wind_mph": "mph"},
  "held_back": {}, "software": "CC0AC-Weather-1.3.12"}
@@ -1391,54 +1391,54 @@ A failed upload is logged with the network's reason.
 
 **A file of its own (1.8.13).** Any upload (these, Weather Underground, MQTT,
 webhook, InfluxDB) can instead be set in a file beside `config.ini` named
-`<name>.subscriber.ini`, with its password or key in `<name>.subscriber.creds`,
+`<name>.output_plugin.ini`, with its password or key in `<name>.output_plugin.creds`,
 which only you need read:
 
-    ; windy.subscriber.ini
-    [subscriber]
+    ; windy.output_plugin.ini
+    [output_plugin]
     plugin = windy
     station_id = abc123
     every_minutes = 5
 
-    ; windy.subscriber.creds
+    ; windy.output_plugin.creds
     password = your-windy-password
 
 What the file says is used over that section of `config.ini`, and a file of its
 own switches the upload on (`enabled = false` in it switches it off). `plugin`
-names one of the uploads in `cc0ac/subscribers/`, never a path. The station
+names one of the uploads in `cc0ac/output_plugins/`, never a path. The station
 never serves a `.creds` file, and the Status page shows where each upload's
 settings come from, never what they are. A station without these files goes on
 as before.
 
-**Transports too (1.8.15).** The pipes readings arrive through (the Access hub,
+**Source plugins too (1.8.15).** The pipes readings arrive through (the Access hub,
 the USB radio, a console's upload, internet weather) can be set the same way:
-`<name>.transport.ini` with a `[transport]` section and `plugin =` one of
-`cc0ac/transports/` (`acurite_access`, `rtl_433`, `console_upload`, `online`, `usgs_quakes`,
-`open_meteo_air`, `weather_service`), and any key it needs in `<name>.transport.creds`. What the file says is used
-over that transport's own section of `config.ini` (`[hub]`, `[capture]`,
+`<name>.source_plugin.ini` with a `[source_plugin]` section and `plugin =` one of
+`cc0ac/source_plugins/` (`acurite_access`, `rtl_433`, `console`, `online`, `usgs_quakes`,
+`open_meteo_air`, `weather_service`), and any key it needs in `<name>.source_plugin.creds`. What the file says is used
+over that source plugin's own section of `config.ini` (`[hub]`, `[capture]`,
 `[console]`, `[online]`, `[quakes]`, `[air]`, `[forecast]`):
 
-    ; radio.transport.ini
-    [transport]
+    ; rtl_433.source_plugin.ini
+    [source_plugin]
     plugin = rtl_433
     frequency = 915M
 
-The Status page's Transports card shows each one, whether it is on, and where
+The Status page's Source plugins card shows each one, whether it is on, and where
 its settings come from.
 
 **And sensors (1.8.16).** A sensor can have a file of its own too,
-`<name>.sensor.ini`, with a `[sensor]` section and `id =` the sensor's ID. What
+`<name>.source.ini`, with a `[source]` section and `id =` the sensor's ID. What
 it says is used over that sensor's section of `config.ini` (title, icon, link,
 calibration, disposition, outdoor), and two lines are new:
 
-    ; atlas.sensor.ini
-    [sensor]
+    ; atlas.source.ini
+    [source]
     id = 00001234
     title = Atlas
     also = rtl_433:1234             ; the radio hears it as 1234
     subscribers = windy, cwop       ; only these uploads get its readings
 
-- `also`: the same sensor under another ID on another transport (a transport's
+- `also`: the same sensor under another ID on another source plugin (a source plugin's
   plugin name, a colon, its ID there). A reading that arrives that way is this
   sensor's, recorded, shown and sent as one sensor, so the radio can stand in
   for the hub and the other way round. When both hear the same broadcast, both
@@ -1463,7 +1463,7 @@ editor as "Transports, uploads, sensors"). It has one tab per kind:
   for, outdoors or not, `also`, and which uploads get its readings.
 
 **Save** writes only the fields you changed, into that thing's own file beside
-`config.ini` (`windy.subscriber.ini`, `atlas.sensor.ini`, …), and a password or key into
+`config.ini` (`windy.output_plugin.ini`, `atlas.source.ini`, …), and a password or key into
 its `.creds` file, readable only by the station's user. The station first reads the
 file back the way it will on start; if it would leave the file out, nothing is
 written and the card says why. Then the station restarts. Anyone who can reach the
@@ -1929,8 +1929,8 @@ addresses, sensor names and location taken out.
 The shape: **sources** turn whatever a station sends (the hub's uploads, a radio,
 a console) into one kind of *Reading*; the program records each Reading, keeps
 `current.json` and the database up to date, and serves the pages; **outputs** send
-Readings on (networks, MQTT). Adding a brand is a new file in `cc0ac/transports/`, adding a
-destination is a new file in `cc0ac/subscribers/`; each folder's `__init__.py` says how.
+Readings on (networks, MQTT). Adding a brand is a new file in `cc0ac/source_plugins/`, adding a
+destination is a new file in `cc0ac/output_plugins/`; each folder's `__init__.py` says how.
 Plain Python 3 standard library, no framework, so it runs on whatever Python the
 computer already has.
 
@@ -1958,20 +1958,20 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/web.py` | The web server: pages, data files, `/config.cgi`, `/status`, `/history.json` |
 | `cc0ac/fsutil.py` | Small file helpers (atomic writes) |
 | `upkeep.py` | Launcher for `cc0ac/upkeep.py`, which the boot loader runs: disk checks and backups |
-| `cc0ac/transports/__init__.py` | The Reading every transport produces, its fields and units, its saddlebag, and how to add one |
-| `cc0ac/transport.py` | Transports: loaded by name, `<name>.transport.ini` and `.creds`, the Status page's list (1.8.15) |
-| `cc0ac/sensor.py` | Sensors: `<name>.sensor.ini`, one sensor under many transports' IDs (`also`), who is handed its readings (1.8.16) |
-| `cc0ac/things.py`, `things.html` | The editors for transports, uploads and sensors at `/things`: pagelets from each plugin's settings, saves into each thing's own files (1.8.17) |
-| `cc0ac/subscriber.py` | Subscribers: loaded by name, `<name>.subscriber.ini` and `.creds`, "are you sending?" (1.8.13) |
+| `cc0ac/source_plugins/__init__.py` | The Reading every source plugin produces, its fields and units, its saddlebag, and how to add one |
+| `cc0ac/source_plugin.py` | Source plugins: loaded by name, `<name>.source_plugin.ini` and `.creds`, the Status page's list (1.8.15) |
+| `cc0ac/sensor.py` | Sensors: `<name>.source.ini`, one sensor under many source plugins' IDs (`also`), who is handed its readings (1.8.16) |
+| `cc0ac/things.py`, `things.html` | The editors for source plugins, output plugins and sources at `/things`: pagelets from each plugin's settings, saves into each thing's own files (1.8.17) |
+| `cc0ac/subscriber.py` | Subscribers: loaded by name, `<name>.output_plugin.ini` and `.creds`, "are you sending?" (1.8.13) |
 | `cc0ac/plugins.py` | What both share: a plugin by its name only, and reading its files and credentials |
 | `cc0ac/service.py` | Talking to a service, both ways: how often, waiting when asked (429), remembered across restarts |
-| `cc0ac/transports/acurite_access.py` | The Access hub source: listener, its answer to the hub, raw log |
-| `cc0ac/subscribers/acurite.py` | Passes the hub's posts on to AcuRite (a subscriber, 1.8.14) |
-| `cc0ac/transports/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
-| `cc0ac/transports/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
-| `cc0ac/transports/usgs_quakes.py` | Earthquakes: asks USGS and emits each round as a reading of the sensor `quakes` (1.8.18) |
-| `cc0ac/transports/open_meteo_air.py` | Air quality and pollen: asks Open-Meteo, Google and pollen.com, emits readings of `air` and `pollen` (1.8.19) |
-| `cc0ac/transports/weather_service.py` | The forecast, the airport's weather now and the alerts: asks the Weather Service (or Open-Meteo), emits readings of `forecast`, `airport` and `weather_alerts` (1.8.20) |
+| `cc0ac/source_plugins/acurite_access.py` | The Access hub source: listener, its answer to the hub, raw log |
+| `cc0ac/output_plugins/acurite.py` | Passes the hub's posts on to AcuRite (a subscriber, 1.8.14) |
+| `cc0ac/source_plugins/rtl_433.py` | The radio source: runs rtl_433 and turns its messages into Readings |
+| `cc0ac/source_plugins/console.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
+| `cc0ac/source_plugins/usgs_quakes.py` | Earthquakes: asks USGS and emits each round as a reading of the sensor `quakes` (1.8.18) |
+| `cc0ac/source_plugins/open_meteo_air.py` | Air quality and pollen: asks Open-Meteo, Google and pollen.com, emits readings of `air` and `pollen` (1.8.19) |
+| `cc0ac/source_plugins/weather_service.py` | The forecast, the airport's weather now and the alerts: asks the Weather Service (or Open-Meteo), emits readings of `forecast`, `airport` and `weather_alerts` (1.8.20) |
 | `cc0ac/documents.py` | Where the database keeps a sensor whose reading is a document (quakes, air, pollen, the forecast), not measurements |
 | `cc0ac/diagnostics.py` | `--diagnostics` and the status page's download: one file to attach to a problem report |
 | `cc0ac/iolog.py` | The send logs: what was sent to each service and what came back |
@@ -1984,16 +1984,16 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/sanity.py` | `[sanity]`: holds back readings no weather could produce |
 | `SUPPORTED.md` | Which brands work how, and how sure we are (made by `setup/supported.py`) |
 | `tests/` | `python3 -m unittest discover tests`; `rtl_433_samples.jsonl` is one recorded line per radio model |
-| `cc0ac/subscribers/__init__.py` | How to add an output: somewhere readings are sent |
-| `cc0ac/subscribers/weather_underground.py` | Uploads readings heard by radio to Weather Underground |
-| `cc0ac/subscribers/mqtt.py` | Publishes readings to an MQTT broker, with Home Assistant discovery |
-| `cc0ac/subscribers/_station.py` | What the weather-network outputs share: the station, its latest values, how often |
-| `cc0ac/subscribers/windy.py` | Uploads the station to Windy |
-| `cc0ac/subscribers/pwsweather.py` | Uploads the station to PWSweather |
-| `cc0ac/subscribers/weathercloud.py` | Uploads the station to Weathercloud |
-| `cc0ac/subscribers/cwop.py` | Sends the station to CWOP as an APRS weather packet |
-| `cc0ac/subscribers/webhook.py` | POSTs each reading as JSON to a web address of your own |
-| `cc0ac/subscribers/influxdb.py` | Writes each reading to InfluxDB 1.x, 2 or 3 |
+| `cc0ac/output_plugins/__init__.py` | How to add an output: somewhere readings are sent |
+| `cc0ac/output_plugins/weather_underground.py` | Uploads readings heard by radio to Weather Underground |
+| `cc0ac/output_plugins/mqtt.py` | Publishes readings to an MQTT broker, with Home Assistant discovery |
+| `cc0ac/output_plugins/_station.py` | What the weather-network outputs share: the station, its latest values, how often |
+| `cc0ac/output_plugins/windy.py` | Uploads the station to Windy |
+| `cc0ac/output_plugins/pwsweather.py` | Uploads the station to PWSweather |
+| `cc0ac/output_plugins/weathercloud.py` | Uploads the station to Weathercloud |
+| `cc0ac/output_plugins/cwop.py` | Sends the station to CWOP as an APRS weather packet |
+| `cc0ac/output_plugins/webhook.py` | POSTs each reading as JSON to a web address of your own |
+| `cc0ac/output_plugins/influxdb.py` | Writes each reading to InfluxDB 1.x, 2 or 3 |
 | `config.ini.example` | Configuration template, every option documented |
 | `weather.html` | Dashboard; reads `current.js`, `forecast.js` and `climate.js` |
 | `charts.html` | Charts over any period; reads `/history.json` |
@@ -2030,6 +2030,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.23** · Dec 31, 2026
+- **Names, first round: source plugins and output plugins** ([NAMES.md](NAMES.md)): the pipes
+  readings arrive through (the hub, the radio, a console, the lookups) are *source plugins*,
+  in `cc0ac/source_plugins/`, set in `<name>.source_plugin.ini`; the uploads are *output
+  plugins*, in `cc0ac/output_plugins/`, set in `<name>.output_plugin.ini`; a sensor's own file
+  is `<name>.source.ini`. A name has no hyphens: `acurite_access`, `weather_service`,
+  `usgs_quakes`, `weather_underground`, and the internet's sensors `nws_<station>` and
+  `open_meteo`. A station's own files move on its first start, once: the `.ini` and `.creds`
+  files, the source plugins' memory, the send logs, and the names stored in the database;
+  nothing already there is overwritten. The webhook's and InfluxDB's `source` now reads
+  `acurite_access`, so a Grafana panel split by it starts a new series.
 
 **1.8.22** · Dec 31, 2026
 - **The editor makes panes and cards, and orders the dashboard** ([SPEC 3.10](SPEC.md#310-the-editor-187-on)):

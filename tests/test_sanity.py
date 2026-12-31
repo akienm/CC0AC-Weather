@@ -20,8 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import sanity                    # noqa: E402
-from cc0ac.transports import acurite_access
-from cc0ac.subscribers import acurite   # noqa: E402
+from cc0ac.source_plugins import acurite_access
+from cc0ac.output_plugins import acurite   # noqa: E402
 
 from cc0ac import capture
 
@@ -180,7 +180,7 @@ class Stored(unittest.TestCase):
 
     def test_the_card_says_what_was_held_until_it_is_believed_again(self):
         def rec(i, fields, suspect=None):
-            r = capture.Reading(source="acurite-access", sensor_id="sx", type="Atlas", received_utc=iso(T0 + i * 60),
+            r = capture.Reading(source_plugin="acurite_access", sensor_id="sx", type="Atlas", received_utc=iso(T0 + i * 60),
                                 raw=f"card{i}", fields=fields, suspect=suspect or {})
             return json.loads(json.dumps(self.rec.record_reading(r, self.home, {}, db_path=self.db)))
         rec(0, {"temp_f": 50, "wind_mph": 5})
@@ -195,7 +195,7 @@ class Stored(unittest.TestCase):
     def store(self, rows):
         con = store.open_db(self.db)
         for i, (sid, kind, at, fields, suspect) in enumerate(rows):
-            store.store_reading(con, capture.Reading(source="t", sensor_id=sid, type=kind, received_utc=iso(at),
+            store.store_reading(con, capture.Reading(source_plugin="t", sensor_id=sid, type=kind, received_utc=iso(at),
                                                        raw=f"s{i}", fields=fields, suspect=suspect))
         con.commit()
         con.close()

@@ -212,14 +212,14 @@ class ClimatePane(unittest.TestCase):
         self.assertEqual(len([r for r in rows if r.startswith("🧊")]), 3, rows)
 
     def test_the_station_own_sensor_over_internet_weather(self):
-        net = self.sensor(id="open-meteo", name="Internet", high=99)
+        net = self.sensor(id="open_meteo", name="Internet", high=99)
         out = self.draw([net, self.sensor()])
         self.assertIn("· Atlas", out["html"])
         self.assertNotIn("Internet", out["html"])
-        out = self.draw([self.sensor(id="nws-KSVC", name="NWS"), self.sensor()])
+        out = self.draw([self.sensor(id="nws_KSVC", name="NWS"), self.sensor()])
         self.assertIn("· Atlas", out["html"])
         # Only internet weather: it is shown.
-        out = self.draw([self.sensor(id="nws-KSVC", name="NWS <KSVC>")])
+        out = self.draw([self.sensor(id="nws_KSVC", name="NWS <KSVC>")])
         self.assertIn("· NWS &lt;KSVC&gt;", out["html"])
         self.assertEqual(self.draw([])["html"].strip(), "")
 

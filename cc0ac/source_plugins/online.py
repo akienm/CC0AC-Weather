@@ -8,12 +8,12 @@ them like any sensor's:
   nws         the US National Weather Service's nearest observing station
               (api.weather.gov; free, no key, US only). A real measurement,
               usually at an airport a few miles away, reported about hourly.
-  open-meteo  Open-Meteo's current conditions for the exact spot (open-meteo.com;
+  open_meteo  Open-Meteo's current conditions for the exact spot (open-meteo.com;
               free, no key, anywhere). A weather model's estimate, updated every
               15 minutes, not a measurement.
   auto        the Weather Service where it covers the location, else Open-Meteo.
 
-One sensor appears on the dashboard: "nws-<station>" or "open-meteo", named
+One sensor appears on the dashboard: "nws_<station>" or "open_meteo", named
 after where the numbers come from (a name under [sensors] replaces it). Each
 fetch is kept whole as the reading's raw text.
 
@@ -35,13 +35,13 @@ from typing import Any
 
 from cc0ac import service
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, derive, saddlebag
+from cc0ac.source_plugins import Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
 NAME = "online"
 SECTION = "online"
-SETTINGS = (Setting("source", "Where from (nws, open-meteo or auto)"), Setting("every", "How often"))
+SETTINGS = (Setting("source", "Where from (nws, open_meteo or auto)"), Setting("every", "How often"))
 NWS_API = "https://api.weather.gov"
 OPEN_METEO_API = "https://api.open-meteo.com/v1/forecast"
 DEFAULT_CONTACT = "github.com/akienm/CC0AC-Weather"
@@ -94,19 +94,20 @@ def nws_point(lat: float, lon: float, contact: str) -> dict:
 
 
 def choose(cfg: configparser.ConfigParser, section: str, lat: float, lon: float) -> str:
-    """[section] source → "nws" or "open-meteo". auto asks the Weather Service once;
+    """[section] source → "nws" or "open_meteo" (open-meteo, the old spelling, is read too). auto asks the Weather Service once;
     only its "not here" (a 404) means Open-Meteo, so a network hiccup is retried."""
     source = cfg.get(section, "source", fallback="auto").strip().lower() or "auto"
-    if source in ("nws", "open-meteo"):
+    source = source.replace("-", "_")
+    if source in ("nws", "open_meteo"):
         return source
     if source != "auto":
-        log.warning("[%s] source = %s is not nws, open-meteo or auto; using auto", section, source)
+        log.warning("[%s] source = %s is not nws, open_meteo or auto; using auto", section, source)
     while True:
         try:
             nws_point(lat, lon, _contact(cfg))
             return "nws"
         except NotCovered:
-            return "open-meteo"
+            return "open_meteo"
         except Exception as exc:
             log.warning("[%s] source = auto: the Weather Service didn't answer (%s); asking again in %d s",
                         section, exc, RETRY_S)
@@ -192,7 +193,7 @@ def nws_reading(station: dict, body: str) -> Reading:
     sid = s["stationIdentifier"]
     when = datetime.fromisoformat(props["timestamp"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     now = _now_utc()
-    return Reading(source=NAME, sensor_id=f"nws-{sid.lower()}", type="outdoor", received_utc=now,
+    return Reading(source_plugin=NAME, sensor_id=f"nws_{sid.lower()}", type="outdoor", received_utc=now,
                    raw=body, fields=derive(nws_fields(props)), receiver="api.weather.gov", sensor_utc=when,
                    name=f"{s.get('name') or sid} (Weather Service)",
                    saddlebags=[saddlebag(NAME, "api.weather.gov", now, when)])
@@ -226,7 +227,7 @@ def open_meteo_reading(body: str) -> Reading:
         fields["pressure_inhg"] = round(cur["pressure_msl"] * 0.0295300, 2)
     when = _local_to_utc(cur["time"], doc.get("utc_offset_seconds", 0)).strftime("%Y-%m-%dT%H:%M:%SZ")
     now = _now_utc()
-    return Reading(source=NAME, sensor_id="open-meteo", type="outdoor", received_utc=now, raw=body,
+    return Reading(source_plugin=NAME, sensor_id="open_meteo", type="outdoor", received_utc=now, raw=body,
                    fields=derive(fields), receiver="api.open-meteo.com", sensor_utc=when,
                    name="Outside (Open-Meteo estimate)", saddlebags=[saddlebag(NAME, "api.open-meteo.com", now, when)])
 

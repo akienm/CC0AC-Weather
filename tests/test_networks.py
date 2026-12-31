@@ -13,8 +13,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cc0ac.subscribers import _station, cwop, mqtt, pwsweather, weathercloud, windy   # noqa: E402
-from cc0ac.transports import Reading   # noqa: E402
+from cc0ac.output_plugins import _station, cwop, mqtt, pwsweather, weathercloud, windy   # noqa: E402
+from cc0ac.source_plugins import Reading   # noqa: E402
 
 WHEN = datetime(2026, 10, 22, 0, 0, tzinfo=timezone.utc)
 FIELDS = {"temp_f": 70.0, "humidity_pct": 59, "wind_mph": 8.0, "wind_gust_mph": 11.0,
@@ -28,8 +28,8 @@ def cfg(**sections) -> configparser.ConfigParser:
     return c
 
 
-def reading(sid="00001234", source="acurite-access", type="Atlas", **fields) -> Reading:
-    return Reading(source=source, sensor_id=sid, type=type,
+def reading(sid="00001234", source="acurite_access", type="Atlas", **fields) -> Reading:
+    return Reading(source_plugin=source, sensor_id=sid, type=type,
                    received_utc="2026-10-22T00:00:00Z", raw="", fields=fields or dict(FIELDS))
 
 

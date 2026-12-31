@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cc0ac.transports import online   # noqa: E402
+from cc0ac.source_plugins import online   # noqa: E402
 
 
 def cfg(**online_keys) -> configparser.ConfigParser:
@@ -48,7 +48,7 @@ class Units(unittest.TestCase):
 class Choosing(unittest.TestCase):
     def test_a_named_source_is_used_without_asking(self):
         with mock.patch.object(online, "nws_point") as ask:
-            self.assertEqual(online.choose(cfg(source="open-meteo"), "online", 0, 0), "open-meteo")
+            self.assertEqual(online.choose(cfg(source="open-meteo"), "online", 0, 0), "open_meteo")   # the old spelling is read too
             ask.assert_not_called()
 
     def test_auto_uses_the_weather_service_where_it_covers(self):
@@ -57,7 +57,7 @@ class Choosing(unittest.TestCase):
 
     def test_auto_uses_open_meteo_only_on_not_covered(self):
         with mock.patch.object(online, "nws_point", side_effect=online.NotCovered("404")):
-            self.assertEqual(online.choose(cfg(), "online", 51.5, 0), "open-meteo")
+            self.assertEqual(online.choose(cfg(), "online", 51.5, 0), "open_meteo")
 
     def test_auto_retries_a_hiccup_instead_of_giving_up_on_the_weather_service(self):
         answers = [OSError("timed out"), {}]

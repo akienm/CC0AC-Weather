@@ -1,7 +1,7 @@
 """
-Plugin files (SPEC 5.4–5.5): what subscribers and transports share.
+Plugin files (SPEC 5.4–5.5): what subscribers and source plugins share.
 
-A plugin is a module in a shipped folder (subscribers/, transports/), loaded by
+A plugin is a module in a shipped folder (output_plugins/, source_plugins/), loaded by
 its name. A file beside config.ini can set one up, `<name>.<kind>.ini`:
 
     [<kind>]
@@ -48,7 +48,7 @@ def load(folder: Path, package: str, kind: str, name: str) -> Any:
     """A plugin by its name. A name that isn't one of the shipped plugins is refused before
     anything is imported: a file names a plugin, never a path or a module (SPEC 5.5)."""
     if not isinstance(name, str) or not PLUGIN_NAME.fullmatch(name) or name not in shipped(folder):
-        raise LookupError(f"no {kind} plugin called {name!r}")
+        raise LookupError(f"no {kind.replace('_', ' ')} called {name!r}")
     return importlib.import_module(f"{package}.{name}")
 
 
@@ -113,7 +113,7 @@ def overlay(cfg: configparser.ConfigParser, folder: Path, kind: str, load_plugin
         entry["creds"] = bool(creds)
         section = section_of(plugin, plugin_name)
         if section != plugin_name:
-            entry["section"] = section      # a transport's: rtl_433 reads [capture]
+            entry["section"] = section      # a source plugin's: rtl_433 reads [capture]
         if not cfg.has_section(section):
             cfg.add_section(section)
         values.setdefault("enabled", "true")

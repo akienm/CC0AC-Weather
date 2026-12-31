@@ -7,14 +7,14 @@ import re
 import unittest
 from pathlib import Path
 
-from cc0ac import catalog, display, names, subscriber, subscribers, transports
+from cc0ac import catalog, display, names, subscriber, output_plugins, source_plugins
 
 ROOT = Path(__file__).resolve().parent.parent
 NAMES_MD = ROOT / "NAMES.md"
 
 
 def section(heading: str, text: str | None = None) -> set[str]:
-    """The names in the first column of the table under a heading (`## 4 Transports`)."""
+    """The names in the first column of the table under a heading (`## 4 Source plugins`)."""
     text = NAMES_MD.read_text() if text is None else text
     m = re.search(rf"^#+ {re.escape(heading)}\n(.*?)(?=^#+ |\Z)", text, re.M | re.S)
     if not m:
@@ -49,15 +49,15 @@ class TheDictionary(unittest.TestCase):
         self.same("2 Roots", set(names.ROOTS))
 
     def test_transports(self):
-        self.same("4 Source plugins", set(plugins(transports)))
+        self.same("4 Source plugins", set(plugins(source_plugins)))
 
     def test_sensors_built_in(self):
-        code = {s for mod in plugins(transports).values() for s in getattr(mod, "SENSORS", ())}
-        self.assertTrue(code, "no transport names the sensors it carries (SENSORS)")
+        code = {s for mod in plugins(source_plugins).values() for s in getattr(mod, "SENSORS", ())}
+        self.assertTrue(code, "no source plugin names the sensors it carries (SENSORS)")
         self.same("5 Sources built in", code)
 
     def test_subscribers(self):
-        self.same("6 Subscribers", set(plugins(subscribers)) | {subscriber.DATABASE["name"]})
+        self.same("6 Subscribers", set(plugins(output_plugins)) | {subscriber.DATABASE["name"]})
 
     def test_channels(self):
         self.same("7 Channels", {channel for channel, _ in names.CHANNELS.values()})

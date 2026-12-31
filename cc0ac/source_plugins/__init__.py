@@ -19,11 +19,11 @@ emit(reading) records the reading and returns the sensor's entry in
 current.json (a dict with name, type and fields), which a source may log.
 
 Saddlebags (SPEC 5.2). A source is a sensor_transport: the sensor emits, the
-transport carries. Each reading carries one saddlebag for each transport that
-carried it, packed by that transport with saddlebag(): what every bag has
-(BAG_KEYS) and what this transport alone knows (its SADDLEBAG). A bag's shape is
-its transport's published interface, so a subscriber may read one without
-reaching into the transport: AcuRite forwarding reads the hub's post from the
+source plugin carries. Each reading carries one saddlebag for each source plugin that
+carried it, packed by that source plugin with saddlebag(): what every bag has
+(BAG_KEYS) and what this source plugin alone knows (its SADDLEBAG). A bag's shape is
+its source plugin's published interface, so a subscriber may read one without
+reaching into the source plugin: AcuRite forwarding reads the hub's post from the
 hub's bag. Reception is counted from the bags (recorder.py).
 """
 
@@ -74,23 +74,23 @@ FIELDS = {
 
 Emit = Callable[["Reading"], Any]   # what a source calls with each Reading it hears
 
-# What every saddlebag holds: which transport carried the reading, through which
+# What every saddlebag holds: which source plugin carried the reading, through which
 # receiver (a hub's id, a dongle, a web service), when it reached us, and when the
 # sensor or the far end said it was taken.
-BAG_KEYS = ("transport", "receiver", "received_utc", "sensor_utc")
+BAG_KEYS = ("source_plugin", "receiver", "received_utc", "sensor_utc")
 
 
-def saddlebag(transport: str, receiver: str | None, received_utc: str, sensor_utc: str | None = None,
+def saddlebag(source_plugin: str, receiver: str | None, received_utc: str, sensor_utc: str | None = None,
               **carried: Any) -> dict:
-    """One transport's saddlebag: BAG_KEYS, then what this transport alone knows
+    """One source plugin's saddlebag: BAG_KEYS, then what this source plugin alone knows
     (its module's SADDLEBAG names those keys; a value it didn't get is None)."""
-    return {"transport": transport, "receiver": receiver, "received_utc": received_utc,
+    return {"source_plugin": source_plugin, "receiver": receiver, "received_utc": received_utc,
             "sensor_utc": sensor_utc, **carried}
 
 
 @dataclass
 class Reading:
-    source: str                # which source heard it, e.g. "acurite-access"
+    source_plugin: str         # which source plugin carried it in, e.g. "acurite_access"
     sensor_id: str
     type: str | None           # the sensor kind: Atlas, tower, ...
     received_utc: str          # when it reached us, e.g. 2026-10-08T18:17:23Z
@@ -102,7 +102,7 @@ class Reading:
     channel: str | None = None     # the sensor's channel switch (A, B, C), where the source hears it
     snr_db: float | None = None    # signal over noise as the radio heard this message, dB
     suspect: dict = field(default_factory=dict)  # fields held back by sanity.py: name → {value, why}
-    # One per transport that carried it (saddlebag()). The fields above are the first
+    # One per source plugin that carried it (saddlebag()). The fields above are the first
     # carrier's, as before; a reading made without bags (an import, a test) gets
     # one with BAG_KEYS only, from them.
     saddlebags: list = field(default_factory=list)
@@ -115,14 +115,14 @@ class Reading:
     def __post_init__(self) -> None:
         if not self.saddlebags:
             heard = {"snr_db": self.snr_db} if self.snr_db is not None else {}
-            self.saddlebags = [saddlebag(self.source, self.receiver, self.received_utc, self.sensor_utc, **heard)]
+            self.saddlebags = [saddlebag(self.source_plugin, self.receiver, self.received_utc, self.sensor_utc, **heard)]
 
 
 def memory_path(name: str):
-    """Where a transport keeps what it remembers across restarts (how far its asking has
+    """Where a source plugin keeps what it remembers across restarts (how far its asking has
     got), beside the services' pace (service.py); None until the station keeps one."""
     from cc0ac import service
-    return service.STATE_DIR.parent / "transports" / f"{name}.json" if service.STATE_DIR is not None else None
+    return service.STATE_DIR.parent / "source_plugins" / f"{name}.json" if service.STATE_DIR is not None else None
 
 
 def derive(fields: dict[str, Any]) -> dict[str, Any]:

@@ -17,7 +17,7 @@ from typing import Any
 from cc0ac import forecast_check, iolog, service, snow
 from cc0ac.config import database_path, sensor_map, station_settings
 from cc0ac.fsutil import write_atomic
-from cc0ac.transports import online
+from cc0ac.source_plugins import online
 
 log = logging.getLogger("acurite")
 
@@ -26,7 +26,7 @@ log = logging.getLogger("acurite")
 # api.weather.gov: free, no key, US only. It asks every caller to name itself
 # in the User-Agent with a way to reach whoever runs it ([forecast] contact).
 # The forecast, the airport and the alerts are sensors (SPEC 5.2, step 7): the
-# lookup is their transport (transports/weather_service.py), and this file holds
+# lookup is their source plugin (source_plugins/weather_service.py), and this file holds
 # what both halves share (addresses, how to read the answers) and the database's
 # half, record(), which writes forecast.json / forecast.js beside current.json.
 # Each part keeps its last good copy when a fetch fails, so the page shows an old
@@ -138,7 +138,7 @@ def _kept(db_path: Path | None, work: Callable[[sqlite3.Connection], Any]) -> An
 
 def record(reading: Any, write_path: Path, db_path: Path | None, cfg: configparser.ConfigParser | None = None) -> None:
     """The database subscriber, handed a reading of `forecast`, `airport` or `weather_alerts`
-    (transports/weather_service.py, SPEC 5.2): the grid and the sky into weather.db, and
+    (source_plugins/weather_service.py, SPEC 5.2): the grid and the sky into weather.db, and
     forecast.json written. A part that failed (its error in the saddlebag) keeps its last
     good copy and is named on the page."""
     doc = reading.doc or {}
@@ -192,9 +192,9 @@ def record(reading: Any, write_path: Path, db_path: Path | None, cfg: configpars
 
 
 def run_forecast(cfg: configparser.ConfigParser, write_path: Path) -> None:
-    """The transport and the database's half wired together without a station (the tests,
-    a one-off run): transports/weather_service.py carries, record() keeps."""
-    from cc0ac.transports import weather_service
+    """The source plugin and the database's half wired together without a station (the tests,
+    a one-off run): source_plugins/weather_service.py carries, record() keeps."""
+    from cc0ac.source_plugins import weather_service
     _OUT.pop(str(write_path), None)
     db_path = database_path(cfg) if cfg.has_option("device", "write_path") else None
     weather_service.carry(cfg, lambda r: record(r, write_path, db_path, cfg))

@@ -1,5 +1,5 @@
 """
-Earthquakes near the station, asked of USGS: a transport (SPEC 5.2).
+Earthquakes near the station, asked of USGS: a source plugin (SPEC 5.2).
 
 The sensor is the USGS earthquake catalogue: what it lists for the circle around
 the station is a source, and this lookup is the pipe it comes in by. Each round
@@ -12,7 +12,7 @@ A round that fails still emits a reading, with nothing in it and the error in it
 saddlebag, so the page can say why its quakes are old.
 
 How far the asking has got (the ten-year backfill, the last poll) is this
-transport's own memory, kept across restarts (memory_path()).
+source plugin's own memory, kept across restarts (memory_path()).
 """
 
 from __future__ import annotations
@@ -29,11 +29,11 @@ from typing import Any
 
 from cc0ac import iolog, quakes, service
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, memory_path, saddlebag
+from cc0ac.source_plugins import Emit, Reading, memory_path, saddlebag
 
 log = logging.getLogger("acurite")
 
-NAME = "usgs-quakes"
+NAME = "usgs_quakes"
 SECTION = "quakes"
 SETTINGS = (Setting("miles", "Within (miles)"), Setting("min_magnitude", "From magnitude"),
             Setting("every", "How often"))
@@ -87,13 +87,13 @@ def round_reading(lat: float, lon: float, miles: float, min_mag: float, contact:
         bag = saddlebag(NAME, HOST, received, None, asked=asked, answered=len(rows), error=None)
     except Exception as exc:
         bag = saddlebag(NAME, HOST, received, None, asked=None, answered=None, error=str(exc))
-    reading = Reading(source=NAME, sensor_id=SENSOR, type=SENSOR, received_utc=received, raw="",
+    reading = Reading(source_plugin=NAME, sensor_id=SENSOR, type=SENSOR, received_utc=received, raw="",
                       receiver=HOST, name="Earthquakes", saddlebags=[bag], doc=doc)
     return reading, memory
 
 
 def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
-    """The loop: a round, emit, sleep. Never returns: the station takes a transport that
+    """The loop: a round, emit, sleep. Never returns: the station takes a source plugin that
     ends for one that finished its work."""
     try:
         lat, lon = cfg.getfloat("station", "latitude"), cfg.getfloat("station", "longitude")

@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from cc0ac import diagnostics                       # noqa: E402
-from cc0ac.transports import FIELDS, OUTDOOR_TYPES, console_upload, rtl_433   # noqa: E402
+from cc0ac.source_plugins import FIELDS, OUTDOOR_TYPES, console, rtl_433   # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SAMPLES = [json.loads(line) for line in (HERE / "rtl_433_samples.jsonl").read_text().splitlines()]
@@ -125,7 +125,7 @@ class ConsoleUploads(unittest.TestCase):
         self.got = []
         cfg = configparser.ConfigParser()
         cfg.read_dict({"console": {"enabled": "true", "raw_dir": self.tmp.name}})
-        self.server = console_upload._Server(("127.0.0.1", 0), console_upload._make_handler(
+        self.server = console._Server(("127.0.0.1", 0), console._make_handler(
             cfg, lambda r: self.got.append(r) or {"type": r.type, "name": r.sensor_id, "fields": r.fields}))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
@@ -187,7 +187,7 @@ class ConsoleUploads(unittest.TestCase):
         self.assertNotIn("tempf", said.split("not read")[1])
 
     def test_other_station_not_recorded(self):
-        self.server.RequestHandlerClass = console_upload._make_handler(
+        self.server.RequestHandlerClass = console._make_handler(
             _cfg(station="KNOTME", raw_dir=self.tmp.name), lambda r: self.got.append(r))
         self.send(WU_GET)
         self.assertEqual(self.got, [])

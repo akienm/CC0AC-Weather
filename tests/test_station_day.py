@@ -190,7 +190,7 @@ class Strikes(unittest.TestCase):
             out = Path(d)
             for i, count in enumerate((256, 257)):
                 at = (datetime.now().astimezone() + timedelta(seconds=i)).astimezone(ZoneInfo("UTC"))
-                r = capture.Reading(source="acurite-access", sensor_id="s", type="Atlas",
+                r = capture.Reading(source_plugin="acurite_access", sensor_id="s", type="Atlas",
                                     received_utc=at.strftime("%Y-%m-%dT%H:%M:%SZ"), raw=f"q{i}",
                                     fields={"strike_count": count})
                 entry = self.rec.record_reading(r, out, {})
@@ -201,7 +201,7 @@ class Strikes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for i, count in enumerate((40, 40, 41, 41)):
                 at = f"2026-10-24T20:0{i}:00Z"
-                r = capture.Reading(source="acurite-access", sensor_id="s2", type="Atlas", received_utc=at,
+                r = capture.Reading(source_plugin="acurite_access", sensor_id="s2", type="Atlas", received_utc=at,
                                     raw=f"r{i}", fields={"strike_count": count, "last_strike_mi": 6})
                 stamps.append(self.rec.record_reading(r, Path(d), {})["fields"].get("last_strike_heard"))
         self.assertEqual(stamps, [None, None, "2026-10-24T20:02:00Z", "2026-10-24T20:02:00Z"])

@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
 from cc0ac import air, forecast, service as pace   # noqa: E402  (pace.py folded into service.py, 1.8.15)
-from cc0ac.transports import online   # noqa: E402
+from cc0ac.source_plugins import online   # noqa: E402
 
 
 def config(text: str) -> configparser.ConfigParser:
@@ -70,8 +70,8 @@ class Pollen(unittest.TestCase):
     def next_fetch(self, google_answers: bool, every=None) -> float:
         day = {"source": "x", "scale": 5, "days": [{"day": "2026-12-10", "index": 1, "types": []}]}
         google = mock.Mock(return_value=day) if google_answers else mock.Mock(side_effect=OSError("down"))
-        sources = [("google-pollen", google), ("pollen-com", mock.Mock(return_value=day))]
-        from cc0ac.transports import open_meteo_air
+        sources = [("google_pollen", google), ("pollen_com", mock.Mock(return_value=day))]
+        from cc0ac.source_plugins import open_meteo_air
         with mock.patch.object(air.iolog, "report"), self.assertNoLogs("acurite", "ERROR"):
             _reading, answered = open_meteo_air.pollen_round(sources, "KEY", [])
             return open_meteo_air.pollen_wait(answered, every)
@@ -162,11 +162,11 @@ class OnlineSuccess(unittest.TestCase):
 
 
 class Wired(unittest.TestCase):
-    """The air transport hands [air] every and pollen_every to its loop."""
+    """The air source plugin hands [air] every and pollen_every to its loop."""
 
     def asked(self, ini: str) -> dict:
         from cc0ac import config as station_config
-        from cc0ac.transports import open_meteo_air
+        from cc0ac.source_plugins import open_meteo_air
         got = {}
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

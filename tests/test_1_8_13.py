@@ -2,8 +2,8 @@
 1.8.13: subscribers (SPEC 5.3–5.6, 5.11 step 2).
 
 The database is the first subscriber and the uploads are plugins handed what it
-emits. Each can have a file of its own, <name>.subscriber.ini, and its credentials
-in <name>.subscriber.creds; a file names its plugin, never a path; things ask each
+emits. Each can have a file of its own, <name>.output_plugin.ini, and its credentials
+in <name>.output_plugin.creds; a file names its plugin, never a path; things ask each
 other "are you sending?" and never reach inside; a .creds file is never served,
 and what it holds is in no page and no diagnostics file.
 """
@@ -46,10 +46,10 @@ class Folder(unittest.TestCase):
         (self.home / name).write_text(text)
 
     def windy_files(self, ini_extra="", creds=f"password = {SECRET}\n"):
-        self.write("windy.subscriber.ini", "[subscriber]\nplugin = windy\nmode = push\n"
+        self.write("windy.output_plugin.ini", "[output_plugin]\nplugin = windy\nmode = push\n"
                    "station_id = from-file\nevery_minutes = 7\n" + ini_extra)
         if creds is not None:
-            self.write("windy.subscriber.creds", creds)
+            self.write("windy.output_plugin.creds", creds)
 
     def settings(self):
         cfg = private.parser(self.home / "config.ini")
@@ -66,7 +66,7 @@ class AFileOfItsOwn(Folder):
         self.assertEqual(cfg.get("windy", "password"), SECRET)       # the % is kept as written
         self.assertEqual(cfg.getint("windy", "every_minutes"), 7)
         self.assertTrue(cfg.getboolean("windy", "enabled"))          # a file of its own switches it on
-        self.assertEqual(found, [{"name": "windy", "file": "windy.subscriber.ini", "creds": True,
+        self.assertEqual(found, [{"name": "windy", "file": "windy.output_plugin.ini", "creds": True,
                                   "plugin": "windy", "mode": "push"}])
 
     def test_a_file_may_still_switch_it_off(self):
@@ -89,7 +89,7 @@ class AFileOfItsOwn(Folder):
         self.assertEqual(cfg.get("windy", "password"), SECRET)
 
     def test_the_creds_reach_the_upload(self):
-        from cc0ac.subscribers import windy
+        from cc0ac.output_plugins import windy
         self.windy_files()
         cfg = self.settings()
         subscriber.overlay(cfg, self.home)
@@ -99,22 +99,22 @@ class AFileOfItsOwn(Folder):
 class APluginByNameOnly(Folder):
     def test_only_a_shipped_plugin_loads(self):
         self.assertEqual(subscriber.load("windy").NAME, "windy")
-        for name in ("../../etc/passwd", "os", "_station", "Windy", "windy.py", "", None, "cc0ac.subscribers.windy"):
+        for name in ("../../etc/passwd", "os", "_station", "Windy", "windy.py", "", None, "cc0ac.output_plugins.windy"):
             with self.subTest(name=name), self.assertRaises(LookupError):
                 subscriber.load(name)
 
     def test_a_file_naming_a_path_is_left_out_and_said(self):
-        self.write("evil.subscriber.ini", "[subscriber]\nplugin = ../../tmp/evil\n")
+        self.write("evil.output_plugin.ini", "[output_plugin]\nplugin = ../../tmp/evil\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR") as said:
             found = subscriber.overlay(cfg, self.home)
-        self.assertIn("no subscriber plugin", found[0]["problem"])
-        self.assertIn("evil.subscriber.ini left out", said.output[0])
+        self.assertIn("no output plugin", found[0]["problem"])
+        self.assertIn("evil.output_plugin.ini left out", said.output[0])
         self.assertEqual(cfg.sections(), ["windy"])
 
     def test_an_upload_is_push_only(self):
         self.windy_files()
-        (self.home / "windy.subscriber.ini").write_text("[subscriber]\nplugin = windy\nmode = pull\n")
+        (self.home / "windy.output_plugin.ini").write_text("[output_plugin]\nplugin = windy\nmode = pull\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR"):
             found = subscriber.overlay(cfg, self.home)
@@ -123,22 +123,22 @@ class APluginByNameOnly(Folder):
         self.assertEqual(cfg.get("windy", "password"), "old")
 
     def test_a_mode_that_is_neither(self):
-        self.write("w.subscriber.ini", "[subscriber]\nplugin = windy\nmode = sideways\n")
+        self.write("w.output_plugin.ini", "[output_plugin]\nplugin = windy\nmode = sideways\n")
         with self.assertLogs("acurite", "ERROR"):
             found = subscriber.overlay(self.settings(), self.home)
         self.assertIn("push or pull", found[0]["problem"])
 
     def test_one_file_per_plugin(self):
         self.windy_files()
-        self.write("zz.subscriber.ini", "[subscriber]\nplugin = windy\nstation_id = second\n")
+        self.write("zz.output_plugin.ini", "[output_plugin]\nplugin = windy\nstation_id = second\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR"):
             found = subscriber.overlay(cfg, self.home)
         self.assertEqual(cfg.get("windy", "station_id"), "from-file")
-        self.assertIn("windy.subscriber.ini already uses the windy plugin", found[1]["problem"])
+        self.assertIn("windy.output_plugin.ini already uses the windy plugin", found[1]["problem"])
 
     def test_a_broken_file_leaves_the_others_working(self):
-        self.write("a.subscriber.ini", "this is not an ini file\n")
+        self.write("a.output_plugin.ini", "this is not an ini file\n")
         self.windy_files()
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR"):
@@ -152,7 +152,7 @@ class APluginByNameOnly(Folder):
         with self.assertLogs("acurite", "WARNING") as said:
             found = subscriber.overlay(cfg, self.home)
         self.assertEqual(cfg.get("windy", "password"), SECRET)
-        self.assertIn("password belongs in windy.subscriber.creds", found[0]["warning"])
+        self.assertIn("password belongs in windy.output_plugin.creds", found[0]["warning"])
         self.assertIn("belongs in", said.output[0])
 
 
@@ -172,9 +172,9 @@ class EveryPluginPublishes(unittest.TestCase):
                         self.assertTrue(private.is_private(name, s.key), s.key)
 
     def test_the_settings_it_publishes_are_the_ones_it_reads(self):
-        shared = (ROOT / "cc0ac" / "subscribers" / "_station.py").read_text()   # sensor, every_minutes
+        shared = (ROOT / "cc0ac" / "output_plugins" / "_station.py").read_text()   # sensor, every_minutes
         for name in subscriber.plugin_names():
-            source = (ROOT / "cc0ac" / "subscribers" / f"{name}.py").read_text()
+            source = (ROOT / "cc0ac" / "output_plugins" / f"{name}.py").read_text()
             body = source.split("SETTINGS = ", 1)[0] + source.split("SETTINGS = ", 1)[1].split("\n", 1)[1]
             for s in subscriber.load(name).SETTINGS:
                 with self.subTest(plugin=name, key=s.key):
@@ -221,20 +221,20 @@ class TheDatabaseFirst(Folder):
         self.assertEqual([s["plugin"] for s in listed[1:]], subscriber.plugin_names())
         windy = next(s for s in listed if s["plugin"] == "windy")
         self.assertEqual((windy["sending"], windy["from"], windy["creds"], windy["mode"]),
-                         (True, "windy.subscriber.ini", True, "push"))
+                         (True, "windy.output_plugin.ini", True, "push"))
         mqtt = next(s for s in listed if s["plugin"] == "mqtt")
         self.assertEqual((mqtt["sending"], mqtt["from"]), (False, "settings"))
         self.assertNotIn(SECRET, json.dumps(listed))
         self.assertNotIn("from-file", json.dumps(listed))
 
     def test_a_file_left_out_is_listed_with_why(self):
-        self.write("evil.subscriber.ini", "[subscriber]\nplugin = os\n")
+        self.write("evil.output_plugin.ini", "[output_plugin]\nplugin = os\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR"):
             subscriber.overlay(cfg, self.home)
         bad = subscriber.listing(cfg)[-1]
         self.assertEqual((bad["name"], bad["sending"]), ("evil", False))
-        self.assertIn("no subscriber plugin", bad["problem"])
+        self.assertIn("no output plugin", bad["problem"])
 
     def test_the_station_loads_its_uploads_by_name(self):
         asked = []
@@ -282,8 +282,8 @@ class NeverServedNeverShown(Folder):
             return e.code, b""
 
     def test_a_creds_file_is_never_served(self):
-        for path in ("/windy.subscriber.creds", "/windy.subscriber.ini", "/windy.subscriber.creds?x=1",
-                     "/./windy.subscriber.creds", "/WINDY.SUBSCRIBER.CREDS"):
+        for path in ("/windy.output_plugin.creds", "/windy.output_plugin.ini", "/windy.output_plugin.creds?x=1",
+                     "/./windy.output_plugin.creds", "/WINDY.SUBSCRIBER.CREDS"):
             with self.subTest(path=path):
                 code, body = self.get(path)
                 self.assertNotEqual(code, 200)
@@ -295,7 +295,7 @@ class NeverServedNeverShown(Folder):
         subs = json.loads(body)["subscribers"]
         self.assertEqual(subs[0]["name"], "database")
         windy = next(s for s in subs if s["plugin"] == "windy")
-        self.assertEqual((windy["from"], windy["creds"]), ("windy.subscriber.ini", True))
+        self.assertEqual((windy["from"], windy["creds"]), ("windy.output_plugin.ini", True))
         for secret in (SECRET, "sauce-0d2b77"):
             self.assertNotIn(secret.encode(), body)
 

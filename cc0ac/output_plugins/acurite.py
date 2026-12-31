@@ -32,7 +32,7 @@ from typing import Any, Callable
 
 from cc0ac import service
 from cc0ac.iolog import report
-from cc0ac.transports import Reading, acurite_access
+from cc0ac.source_plugins import Reading, acurite_access
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
@@ -75,7 +75,7 @@ def _says_it_sends_to_wu(cfg: configparser.ConfigParser) -> str:
 def _hub_bag(reading: Reading) -> dict | None:
     """The hub's saddlebag, if the hub carried this reading as a live post."""
     for bag in reading.saddlebags or ():
-        if bag.get("transport") == acurite_access.NAME and bag.get("user_agent") and bag.get("path"):
+        if bag.get("source_plugin") == acurite_access.NAME and bag.get("user_agent") and bag.get("path"):
             return bag
     return None
 

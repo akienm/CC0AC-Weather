@@ -23,7 +23,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import capture, config, recorder, sensor_config, store, wizard   # noqa: E402
-from cc0ac.transports import Reading                                          # noqa: E402
+from cc0ac.source_plugins import Reading                                          # noqa: E402
 
 SECTIONS = ("[00000001]\ntitle = Yard\n\n"
             "[00000002]\ntitle = Spare\ndisposition = hide\n\n"
@@ -68,7 +68,7 @@ class WhereReadingsGo(unittest.TestCase):
         sent = []
         source = types.SimpleNamespace(NAME="fake", enabled=lambda cfg: True,
                                        run=lambda cfg, emit: [emit(Reading(
-                                           source="acurite-access", sensor_id=f"0000000{n}", type="tower",
+                                           source_plugin="acurite_access", sensor_id=f"0000000{n}", type="tower",
                                            received_utc="2026-11-09T12:00:0%dZ" % n, raw=f"q{n}",
                                            fields={"temp_f": 60.0 + n})) for n in (1, 2, 3, 4)])
         output = types.SimpleNamespace(NAME="fake", enabled=lambda cfg: True,

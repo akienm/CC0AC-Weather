@@ -25,8 +25,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cc0ac import config, sanity, sensor_config, service, subscriber   # noqa: E402
-from cc0ac.transports import Reading, acurite_access, rtl_433   # noqa: E402,F401
-from cc0ac.subscribers import acurite, weather_underground   # noqa: E402
+from cc0ac.source_plugins import Reading, acurite_access, rtl_433   # noqa: E402,F401
+from cc0ac.output_plugins import acurite, weather_underground   # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PATH = "/weatherstation/updateweatherstation"
@@ -95,7 +95,7 @@ class TheHubIsAnsweredAtOnce(unittest.TestCase):
 
     def test_the_relay_code_is_gone_from_the_hub(self):
         self.assertFalse(hasattr(acurite_access, "_relay"))
-        src = (ROOT / "cc0ac/transports/acurite_access.py").read_text()
+        src = (ROOT / "cc0ac/source_plugins/acurite_access.py").read_text()
         handler = src[src.index("def _make_hub_handler"):src.index("def _hub_tls_context")]
         self.assertNotIn("urlopen", src)
         self.assertNotIn("relay", handler.replace("not a relay", ""))
@@ -142,7 +142,7 @@ class AcuRiteGetsThePostAsItCame(unittest.TestCase):
         self.assertIn("windgustmph=200", url)
 
     def test_not_a_reading_another_pipe_carried(self):
-        r = Reading(source="rtl_433", sensor_id="1234", type="5N1x31", received_utc=now_utc(), raw="{}", receiver="radio")
+        r = Reading(source_plugin="rtl_433", sensor_id="1234", type="5N1x31", received_utc=now_utc(), raw="{}", receiver="radio")
         self.assertIsNone(acurite.forwarded(cfg_of(), r))
 
     def test_not_one_read_back_from_the_raw_logs(self):
@@ -235,7 +235,7 @@ class AskingNotReaching(unittest.TestCase):
         self.assertEqual(acurite.questions(cfg_of(**wu_on(acurite={"enabled": "false"})), lambda n: True), [])
 
     def test_wu_never_names_acurite(self):
-        src = (ROOT / "cc0ac/subscribers/weather_underground.py").read_text().replace('getLogger("acurite")', "")
+        src = (ROOT / "cc0ac/output_plugins/weather_underground.py").read_text().replace('getLogger("acurite")', "")
         self.assertNotIn("acurite", src.lower())
 
 
@@ -258,7 +258,7 @@ class OneUploadOfEachReading(unittest.TestCase):
         return bool(call.calls)
 
     def radio(self) -> Reading:
-        return Reading(source="rtl_433", sensor_id="1234", type="Atlas", received_utc=now_utc(), raw="{}",
+        return Reading(source_plugin="rtl_433", sensor_id="1234", type="Atlas", received_utc=now_utc(), raw="{}",
                        fields={"temp_f": 50.0}, receiver="radio")
 
     def hub(self) -> Reading:

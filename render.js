@@ -866,7 +866,7 @@
     if (isNum(values["climate.sensors.count"]) && !has(values["climate.picked.count"])) {
       var pick = null;
       for (var c = 0; c < values["climate.sensors.count"] && pick === null; c++)
-        if (!/^(open-meteo|nws-)/.test(String(values["climate.sensors." + c + ".id"]))) pick = c;
+        if (!/^(open[-_]meteo|nws[-_])/.test(String(values["climate.sensors." + c + ".id"]))) pick = c;
       if (pick === null && values["climate.sensors.count"] > 0) pick = 0;
       if (pick !== null) values = Object.assign({}, values, { "climate.picked.count": 1, "climate.picked.0": "climate.sensors." + pick });
     }

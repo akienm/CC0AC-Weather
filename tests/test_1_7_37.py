@@ -68,7 +68,7 @@ class Fetching(unittest.TestCase):
     memory: dict = {}
 
     def step(self, now, miles=100):
-        # The transport asks (with its own memory), the database subscriber keeps.
+        # The source plugin asks (with its own memory), the database subscriber keeps.
         rows, _, self.memory = quakes.ask(LAT, LON, miles, 2.5, "test", self.memory, now, self.get)
         return quakes.take(self.con, quakes.signature(LAT, LON, miles, 2.5), rows)
 

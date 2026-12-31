@@ -27,11 +27,11 @@ from typing import Any
 from cc0ac import selfsigned
 from cc0ac.config import hub_ids
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, saddlebag
+from cc0ac.source_plugins import Emit, Reading, saddlebag
 
 log = logging.getLogger("acurite")
 
-NAME = "acurite-access"
+NAME = "acurite_access"
 SECTION = "hub"
 SETTINGS = (Setting("port", "Port the hub sends to"), Setting("tls", "HTTPS (the hub's own way)"),
             Setting("hub_id", "Only this hub (its Device ID)"), Setting("cert_dir", "Certificate folder"),
@@ -91,7 +91,7 @@ def reading(query: str, received_utc: str, method: str = "GET", path: str | None
                     path=path if path is not None else f"{HUB_UPDATE_PATH}?{query}", body=body,
                     content_type=content_type, user_agent=user_agent)
     return Reading(
-        source=NAME, sensor_id=params.get("sensor", ""), type=params.get("mt"),
+        source_plugin=NAME, sensor_id=params.get("sensor", ""), type=params.get("mt"),
         received_utc=received_utc, raw=query, receiver=params.get("id"), sensor_utc=sensor_utc,
         fields={HUB_FIELDS[k]: _hub_value(v) for k, v in params.items() if k in HUB_FIELDS and v != ""},
         saddlebags=[bag])

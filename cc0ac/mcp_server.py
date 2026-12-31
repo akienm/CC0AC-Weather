@@ -6,7 +6,7 @@ wetter than usual?" and it looks.
 
     claude mcp add --transport http weather http://<pi>:12345/mcp
 
-It is the "Streamable HTTP" transport in its simplest form: each request is one
+It is the "Streamable HTTP" source plugin in its simplest form: each request is one
 POST of a JSON-RPC message, answered with one JSON reply. No sessions, no
 server-sent events, nothing kept between requests.
 
@@ -30,7 +30,7 @@ INSTRUCTIONS = (
     "A home weather station. Temperatures are °F, wind mph, pressure inHg (sea level), rain inches; "
     "times are ISO 8601 UTC unless a field says local. Readings come every few minutes. Sensor names "
     "are the owner's (e.g. 'Back yard', 'Garage'); outdoor sensors have 'outdoor': true. Sensors whose "
-    "id starts with 'open-meteo' or 'nws-' are internet weather for the location, not the station.")
+    "id starts with 'open_meteo' or 'nws_' are internet weather for the location, not the station.")
 
 
 def _schema(props: dict | None = None, required: list | None = None) -> dict:

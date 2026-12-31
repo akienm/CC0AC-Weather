@@ -1,10 +1,10 @@
 """
-1.8.15: transports (SPEC 5.2, 5.4–5.5, 5.11 step 4, 5.12).
+1.8.15: source plugins (SPEC 5.2, 5.4–5.5, 5.11 step 4, 5.12).
 
-The pipes a sensor's readings come out of are transport plugins in transports/
+The pipes a sensor's readings come out of are source plugins in source_plugins/
 (the folder was sources/), loaded by name. Each can have a file of its own,
-<name>.transport.ini, read over its section of the settings, and credentials in
-<name>.transport.creds, never served and in no diagnostics file. Downloads go
+<name>.source_plugin.ini, read over its section of the settings, and credentials in
+<name>.source_plugin.creds, never served and in no diagnostics file. Downloads go
 through the service piece, which waits out a service that asks us to (429,
 Retry-After); pace.py's how-often settings fold into it.
 """
@@ -27,7 +27,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cc0ac import capture, config, diagnostics, plugins, private, service, status, subscriber, transport, web  # noqa: E402
+from cc0ac import capture, config, diagnostics, plugins, private, service, status, subscriber, source_plugin, web  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = "tok-%-5e19a2"
@@ -36,12 +36,12 @@ TOKEN = "tok-%-5e19a2"
 class TheFolder(unittest.TestCase):
     def test_sources_is_now_transports(self):
         self.assertFalse((ROOT / "cc0ac" / "sources").exists())
-        self.assertEqual(sorted(transport.plugin_names()), ["acurite_access", "console_upload", "online", "open_meteo_air", "rtl_433", "usgs_quakes", "weather_service"])
+        self.assertEqual(sorted(source_plugin.plugin_names()), ["acurite_access", "console", "online", "open_meteo_air", "rtl_433", "usgs_quakes", "weather_service"])
 
     def test_the_station_loads_its_transports_by_name(self):
         loaded = capture.load_sources()
         self.assertEqual([m.__name__ for m in loaded],
-                         [f"cc0ac.transports.{n}" for n in transport.plugin_names()])
+                         [f"cc0ac.source_plugins.{n}" for n in source_plugin.plugin_names()])
 
     def test_pace_folds_into_service(self):
         self.assertFalse((ROOT / "cc0ac" / "pace.py").exists())
@@ -60,8 +60,8 @@ class TheFolder(unittest.TestCase):
 class EveryTransportPublishes(unittest.TestCase):
     def test_its_section_and_settings(self):
         sections = set()
-        for name in transport.plugin_names():
-            plugin = transport.load(name)
+        for name in source_plugin.plugin_names():
+            plugin = source_plugin.load(name)
             with self.subTest(plugin=name):
                 self.assertTrue(plugin.SECTION)
                 sections.add(plugin.SECTION)
@@ -69,14 +69,14 @@ class EveryTransportPublishes(unittest.TestCase):
                 self.assertTrue(all(isinstance(s, plugins.Setting) for s in plugin.SETTINGS))
                 keys = [s.key for s in plugin.SETTINGS]
                 self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(len(sections), len(transport.plugin_names()))     # one section each
+        self.assertEqual(len(sections), len(source_plugin.plugin_names()))     # one section each
 
     def test_the_settings_it_publishes_are_ones_it_reads(self):
         elsewhere = (ROOT / "cc0ac" / "config.py").read_text()   # hub_ids, dongles read some for it
-        for name in transport.plugin_names():
-            source = (ROOT / "cc0ac" / "transports" / f"{name}.py").read_text()
+        for name in source_plugin.plugin_names():
+            source = (ROOT / "cc0ac" / "source_plugins" / f"{name}.py").read_text()
             body = source.split("SETTINGS = ", 1)[0] + source.split("SETTINGS = ", 1)[1].split("\n\n", 1)[1]
-            for s in transport.load(name).SETTINGS:
+            for s in source_plugin.load(name).SETTINGS:
                 with self.subTest(plugin=name, key=s.key):
                     self.assertTrue(f'"{s.key}"' in body + elsewhere, f"{name} publishes {s.key} and never reads it")
 
@@ -85,10 +85,10 @@ class Folder(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.home = Path(self.dir.name)
-        self.saved = [(list(m.FILES), set(m.FROM_CREDS)) for m in (transport, subscriber)]
+        self.saved = [(list(m.FILES), set(m.FROM_CREDS)) for m in (source_plugin, subscriber)]
 
     def tearDown(self):
-        for m, (files, creds) in zip((transport, subscriber), self.saved):
+        for m, (files, creds) in zip((source_plugin, subscriber), self.saved):
             m.FILES[:] = files
             m.FROM_CREDS.clear()
             m.FROM_CREDS.update(creds)
@@ -98,9 +98,9 @@ class Folder(unittest.TestCase):
         (self.home / name).write_text(text)
 
     def radio_files(self, extra="", creds=f"token = {TOKEN}\n"):
-        self.write("radio.transport.ini", "[transport]\nplugin = rtl_433\nfrequency = 915M\n" + extra)
+        self.write("radio.source_plugin.ini", "[source_plugin]\nplugin = rtl_433\nfrequency = 915M\n" + extra)
         if creds is not None:
-            self.write("radio.transport.creds", creds)
+            self.write("radio.source_plugin.creds", creds)
 
     def settings(self):
         cfg = private.parser(self.home / "config.ini")      # the station's own kind of parser
@@ -112,27 +112,27 @@ class AFileOfItsOwn(Folder):
     def test_the_file_and_its_creds_are_read_over_the_plugins_section(self):
         self.radio_files()
         cfg = self.settings()
-        found = transport.overlay(cfg, self.home)
+        found = source_plugin.overlay(cfg, self.home)
         self.assertEqual(cfg.get("capture", "frequency"), "915M")
         self.assertEqual(cfg.get("capture", "protocols"), "40")          # what the file doesn't say stays
         self.assertEqual(cfg.get("capture", "token"), TOKEN)
         self.assertTrue(cfg.getboolean("capture", "enabled"))
-        self.assertEqual(found, [{"name": "radio", "file": "radio.transport.ini", "creds": True,
+        self.assertEqual(found, [{"name": "radio", "file": "radio.source_plugin.ini", "creds": True,
                                   "plugin": "rtl_433", "section": "capture"}])
-        self.assertEqual(transport.FROM_CREDS, {("capture", "token")})
+        self.assertEqual(source_plugin.FROM_CREDS, {("capture", "token")})
         self.assertFalse(cfg.has_section("rtl_433"))
 
     def test_the_transport_sees_it(self):
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         self.radio_files()
         cfg = self.settings()
         self.assertFalse(rtl_433.enabled(cfg))
-        transport.overlay(cfg, self.home)
+        source_plugin.overlay(cfg, self.home)
         self.assertTrue(rtl_433.enabled(cfg))
 
     def test_without_files_nothing_changes(self):
         cfg = self.settings()
-        self.assertEqual(transport.overlay(cfg, self.home), [])
+        self.assertEqual(source_plugin.overlay(cfg, self.home), [])
         self.assertEqual(dict(cfg["capture"]), {"enabled": "false", "frequency": "433.92M", "protocols": "40"})
 
     def test_the_station_reads_them_with_its_settings(self):
@@ -143,7 +143,7 @@ class AFileOfItsOwn(Folder):
 
     def test_a_subscriber_file_and_a_transport_file_side_by_side(self):
         self.radio_files()
-        self.write("windy.subscriber.ini", "[subscriber]\nplugin = windy\nstation_id = w1\n")
+        self.write("windy.output_plugin.ini", "[output_plugin]\nplugin = windy\nstation_id = w1\n")
         shutil.copy(ROOT / "config.ini.example", self.home / "config.ini")
         cfg = config.load_config(self.home / "config.ini")
         self.assertEqual((cfg.get("capture", "frequency"), cfg.get("windy", "station_id")), ("915M", "w1"))
@@ -151,50 +151,50 @@ class AFileOfItsOwn(Folder):
 
 class APluginByNameOnly(Folder):
     def test_only_a_shipped_transport_loads(self):
-        self.assertEqual(transport.load("rtl_433").NAME, "rtl_433")
+        self.assertEqual(source_plugin.load("rtl_433").NAME, "rtl_433")
         for name in ("../../etc/passwd", "os", "__init__", "RTL_433", "rtl_433.py", "", None,
-                     "cc0ac.transports.rtl_433", "windy"):
+                     "cc0ac.source_plugins.rtl_433", "windy"):
             with self.subTest(name=name), self.assertRaises(LookupError):
-                transport.load(name)
+                source_plugin.load(name)
 
     def test_a_file_naming_a_path_is_left_out_whole_and_said(self):
-        self.write("evil.transport.ini", "[transport]\nplugin = ../evil\nfrequency = 1M\n")
-        self.write("evil.transport.creds", f"token = {TOKEN}\n")
+        self.write("evil.source_plugin.ini", "[source_plugin]\nplugin = ../evil\nfrequency = 1M\n")
+        self.write("evil.source_plugin.creds", f"token = {TOKEN}\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR") as said:
-            found = transport.overlay(cfg, self.home)
-        self.assertIn("no transport plugin", found[0]["problem"])
-        self.assertIn("evil.transport.ini left out", said.output[0])
+            found = source_plugin.overlay(cfg, self.home)
+        self.assertIn("no source plugin", found[0]["problem"])
+        self.assertIn("evil.source_plugin.ini left out", said.output[0])
         self.assertEqual(cfg.get("capture", "frequency"), "433.92M")
-        self.assertEqual(transport.FROM_CREDS, set())
+        self.assertEqual(source_plugin.FROM_CREDS, set())
 
     def test_no_section_and_two_files_for_one_plugin(self):
         self.radio_files()
-        self.write("zz.transport.ini", "[transport]\nplugin = rtl_433\nfrequency = 868M\n")
-        self.write("bare.transport.ini", "[online]\nplugin = online\n")
+        self.write("zz.source_plugin.ini", "[source_plugin]\nplugin = rtl_433\nfrequency = 868M\n")
+        self.write("bare.source_plugin.ini", "[online]\nplugin = online\n")
         cfg = self.settings()
         with self.assertLogs("acurite", "ERROR"):
-            found = {f["name"]: f for f in transport.overlay(cfg, self.home)}
-        self.assertIn("radio.transport.ini already uses the rtl_433 plugin", found["zz"]["problem"])
-        self.assertIn("no [transport] section", found["bare"]["problem"])
+            found = {f["name"]: f for f in source_plugin.overlay(cfg, self.home)}
+        self.assertIn("radio.source_plugin.ini already uses the rtl_433 plugin", found["zz"]["problem"])
+        self.assertIn("no [source_plugin] section", found["bare"]["problem"])
         self.assertEqual(cfg.get("capture", "frequency"), "915M")
 
 
 class TheListing(Folder):
     def test_every_transport_where_its_settings_come_from(self):
         self.radio_files()
-        self.write("bad.transport.ini", "[transport]\nplugin = nope\n")
+        self.write("bad.source_plugin.ini", "[source_plugin]\nplugin = nope\n")
         cfg = self.settings()
         cfg["hub"] = {"enabled": "true"}
         with self.assertLogs("acurite", "ERROR"):
-            transport.overlay(cfg, self.home)
-        rows = {r["name"]: r for r in transport.listing(cfg)}
+            source_plugin.overlay(cfg, self.home)
+        rows = {r["name"]: r for r in source_plugin.listing(cfg)}
         self.assertEqual(rows["radio"], {"name": "radio", "plugin": "rtl_433", "section": "capture", "on": True,
-                                         "from": "radio.transport.ini", "creds": True, "warning": ""})
+                                         "from": "radio.source_plugin.ini", "creds": True, "warning": ""})
         self.assertEqual((rows["acurite_access"]["section"], rows["acurite_access"]["on"],
                           rows["acurite_access"]["from"]), ("hub", True, "settings"))
         self.assertFalse(rows["online"]["on"])
-        self.assertIn("no transport plugin", rows["bad"]["problem"])
+        self.assertIn("no source plugin", rows["bad"]["problem"])
         self.assertNotIn(TOKEN, json.dumps(list(rows.values())))
 
 
@@ -232,7 +232,7 @@ class NeverServedNeverShown(Folder):
             return e.code, b""
 
     def test_a_creds_file_is_never_served(self):
-        for path in ("/radio.transport.creds", "/radio.transport.ini", "/./radio.transport.creds",
+        for path in ("/radio.source_plugin.creds", "/radio.source_plugin.ini", "/./radio.source_plugin.creds",
                      "/RADIO.TRANSPORT.CREDS"):
             with self.subTest(path=path):
                 code, body = self.get(path)
@@ -242,11 +242,11 @@ class NeverServedNeverShown(Folder):
     def test_the_status_page_lists_transports_without_values(self):
         code, body = self.get("/status.json")
         self.assertEqual(code, 200)
-        radio = next(t for t in json.loads(body)["transports"] if t["plugin"] == "rtl_433")
-        self.assertEqual((radio["from"], radio["creds"], radio["section"]), ("radio.transport.ini", True, "capture"))
+        radio = next(t for t in json.loads(body)["source_plugins"] if t["plugin"] == "rtl_433")
+        self.assertEqual((radio["from"], radio["creds"], radio["section"]), ("radio.source_plugin.ini", True, "capture"))
         for secret in (TOKEN, "zest-7f30c1"):
             self.assertNotIn(secret.encode(), body)
-        self.assertIn('id="transports"', (ROOT / "status.html").read_text())
+        self.assertIn('id="source_plugins"', (ROOT / "status.html").read_text())
 
     def test_the_settings_page_does_not_show_them(self):
         code, body = self.get("/config.cgi")
@@ -362,7 +362,7 @@ class DownloadsWaitWhenAsked(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_the_downloads_go_through_it(self):
-        for name in ("forecast", "air", "transports/usgs_quakes", "catalog", "climate", "snow", "transports/online"):
+        for name in ("forecast", "air", "source_plugins/usgs_quakes", "catalog", "climate", "snow", "source_plugins/online"):
             with self.subTest(module=name):
                 source = (ROOT / "cc0ac" / f"{name}.py").read_text()
                 self.assertIn("service.fetch(", source)

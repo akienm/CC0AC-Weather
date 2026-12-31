@@ -6,7 +6,7 @@ reading from every sensor is POSTed as it is recorded, or each sensor's latest
 once every `every_minutes`. The body:
 
     {"sensor_id": "00001234", "name": "Yard", "type": "Atlas", "outdoor": true,
-     "source": "acurite-access", "time": "2026-10-24T18:00:00Z",
+     "source": "acurite_access", "time": "2026-10-24T18:00:00Z",
      "fields": {"temp_f": 61.2, "humidity_pct": 44, ...},
      "units": {"temp_f": "°F", "humidity_pct": "%", ...},
      "held_back": {"wind_mph": {"value": 200, "why": "..."}},
@@ -27,8 +27,8 @@ import time
 
 from cc0ac import sensor_config
 from cc0ac.iolog import report
-from cc0ac.subscribers._station import SOFTWARE, needs, post
-from cc0ac.transports import FIELDS, OUTDOOR_TYPES, Reading
+from cc0ac.output_plugins._station import SOFTWARE, needs, post
+from cc0ac.source_plugins import FIELDS, OUTDOOR_TYPES, Reading
 from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
@@ -59,7 +59,7 @@ def headers(cfg: configparser.ConfigParser) -> dict:
 def body(cfg: configparser.ConfigParser, reading: Reading) -> dict:
     name = sensor_config.title(cfg, reading.sensor_id)
     return {"sensor_id": reading.sensor_id, "name": name or reading.name or "", "type": reading.type,
-            "outdoor": reading.type in OUTDOOR_TYPES, "source": reading.source,
+            "outdoor": reading.type in OUTDOOR_TYPES, "source": reading.source_plugin,
             "time": reading.sensor_utc or reading.received_utc,
             "fields": reading.fields, "units": {k: UNITS[k] for k in reading.fields if k in UNITS},
             "held_back": reading.suspect, "software": SOFTWARE,

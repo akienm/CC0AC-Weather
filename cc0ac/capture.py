@@ -4,12 +4,12 @@ acurite-capture.py — AcuRite weather sensor capture daemon.
 
 Two sources, either or both:
   * the AcuRite Access hub: an HTTPS listener the hub reports to, which records
-    each reading and answers it ([hub], transports/acurite_access.py; [acurite] passes it on);
+    each reading and answers it ([hub], source_plugins/acurite_access.py; [acurite] passes it on);
   * rtl_433 with a USB radio dongle, decoding the sensors off the air
-    ([capture], transports/rtl_433.py).
-Each transport in transports/ turns what it hears into Readings (transports/__init__.py);
+    ([capture], source_plugins/rtl_433.py).
+Each source plugin in source_plugins/ turns what it hears into Readings (source_plugins/__init__.py);
 readings land in <write_path>/current.json, current.js, history.csv and the
-database, and go on to each subscriber switched on in subscribers/ (such as Weather
+database, and go on to each subscriber switched on in output_plugins/ (such as Weather
 Underground for a station heard by radio).
 With [forecast] on, the National Weather Service forecast, nearest airport
 observation and active alerts land in <write_path>/forecast.json and forecast.js.
@@ -80,12 +80,12 @@ from cc0ac.config import (
     receiver_names,
     strike_limit,
 )
-from cc0ac import catalog, documents, hub_point, names, sensor, service, subscriber, transport
+from cc0ac import catalog, documents, hub_point, names, sensor, service, subscriber, source_plugin
 from cc0ac.recorder import (
     SAME_READING_S,
     Recorder,
 )
-from cc0ac.transports import OUTDOOR_TYPES, Reading, acurite_access, derive
+from cc0ac.source_plugins import OUTDOOR_TYPES, Reading, acurite_access, derive
 from cc0ac.store import (
     OUTDOOR,
     believed_before,
@@ -158,7 +158,7 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
     target: str = args.sensor
     if target is None:
         found = con.execute(f"SELECT sensor_id FROM readings WHERE type IN {OUTDOOR} AND query NOT LIKE 'import:%' "
-                            "AND sensor_id NOT LIKE 'open-meteo%' AND sensor_id NOT LIKE 'nws-%' "
+                            "AND sensor_id NOT LIKE 'open!_meteo%' ESCAPE '!' AND sensor_id NOT LIKE 'nws!_%' ESCAPE '!' "
                             "ORDER BY received_utc LIMIT 1").fetchone()
         target = found[0] if found else "imported"
     target_type = con.execute("SELECT max(type) FROM readings WHERE sensor_id = ?", [target]).fetchone()[0] or "outdoor"
@@ -186,7 +186,7 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
                 empty += 1
                 continue
             when = epoch_to_iso(row["epoch"])
-            reading = Reading(source=f"import-{kind}", sensor_id=sid, type=kind_of, received_utc=when,
+            reading = Reading(source_plugin=f"import-{kind}", sensor_id=sid, type=kind_of, received_utc=when,
                               raw=f"import:{kind}:{sid}:{when}", fields=derive(fields), receiver="import")
             into.add(sid)
             if store_reading(con, reading):
@@ -203,8 +203,8 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
 
 
 def load_sources() -> list:
-    """The transport plugins (transport.py), each loaded by its name."""
-    return [transport.load(name) for name in transport.plugin_names()]
+    """The source plugins (source_plugin.py), each loaded by its name."""
+    return [source_plugin.load(name) for name in source_plugin.plugin_names()]
 
 
 def load_outputs() -> list:
@@ -269,8 +269,8 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
     recorder.refresh_snapshot(write_path, sensors, page)
 
     queues = []
-    # A subscriber that works from one transport's saddlebag (AcuRite, the hub's post) is
-    # handed a reading when a bag of that transport arrives, and only then (SPEC 5.13).
+    # A subscriber that works from one source plugin's saddlebag (AcuRite, the hub's post) is
+    # handed a reading when a bag of that source plugin arrives, and only then (SPEC 5.13).
     carried_by: dict[str, set] = {}
     for output in load_outputs():
         if output.enabled(cfg):
@@ -288,12 +288,12 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
 
     # [<sensor id>] disposition: what each sensor's readings are used for (sensor_config.py).
     dispositions = sensor_config.dispositions(cfg)
-    # One sensor, many transports (sensor.py): `also` names its other IDs, `subscribers` who gets it.
+    # One sensor, many source plugins (sensor.py): `also` names its other IDs, `subscribers` who gets it.
     also = sensor.aliases(cfg)
     handed_to = sensor.subscribers(cfg)
 
     def emit(reading: Reading) -> dict:
-        own_id = also.get((reading.source, reading.sensor_id.lower()))
+        own_id = also.get((reading.source_plugin, reading.sensor_id.lower()))
         if own_id:
             reading.sensor_id = own_id
         sid = reading.sensor_id.lower()
@@ -313,7 +313,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         use = dispositions.get(sid, "all")
         if use not in sensor_config.RECORDED:      # ignore
             return {"type": reading.type or "unknown", "name": sensors.get(sid) or reading.name or sid, "fields": {}}
-        if (reading.source in sensor_config.OWN_SOURCES and sid and sid not in sensors
+        if (reading.source_plugin in sensor_config.OWN_SOURCES and sid and sid not in sensors
                 and sensor_config.is_sensor(sid) and re.fullmatch(r"[0-9a-z-]{1,24}", sid)):
             sensors[reading.sensor_id.lower()] = reading.sensor_id.lower()
             add_heard_sensor(config_path, reading.sensor_id.lower(), reading.type or "unknown")
@@ -323,12 +323,12 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         reading.fields, reading.suspect = watch.check(
             reading.sensor_id, reading.fields, at, outdoor, recorder.reference_temp(reading.sensor_id, at) if outdoor else None)
         kept = recorder.record(reading, write_path, sensors, page, db_path)
-        arrived = {b.get("transport") for b in reading.saddlebags}
+        arrived = {b.get("source_plugin") for b in reading.saddlebags}
         for name, todo in queues if use in sensor_config.SENT else ():
             if not sensor.handed(handed_to, sid, name):
                 continue
             wants = carried_by.get(name)
-            if wants:          # handed when its transport's bag arrives, on its own or joining
+            if wants:          # handed when its source plugin's bag arrives, on its own or joining
                 if not arrived & wants:
                     continue
             elif kept.joined is not None and not kept.added:
@@ -526,7 +526,7 @@ def main() -> None:
         except (ValueError, sqlite3.Error) as e:
             sys.exit(str(e))
     elif args.discover:
-        from cc0ac.transports import rtl_433
+        from cc0ac.source_plugins import rtl_433
         rtl_433.discover(cfg, args.discover_time)
     else:
         run_daemon(cfg, args.config.expanduser().resolve())

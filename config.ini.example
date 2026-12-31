@@ -423,7 +423,7 @@ enabled = false
 ; (open-meteo.com; free, no key, worldwide); it has no alerts or airport sky.
 enabled = false
 ; auto = the Weather Service where it covers the location, else Open-Meteo.
-; Or name one: nws, open-meteo.
+; Or name one: nws, open_meteo.
 source = auto
 
 ; The Weather Service asks every caller to name itself with a way to reach
@@ -515,11 +515,11 @@ cooling_base_f = 65
 ; [station] latitude and longitude.
 ;   nws        the National Weather Service's nearest observing station, usually
 ;              an airport a few miles away (US only); a real measurement, hourly
-;   open-meteo Open-Meteo's current conditions for your exact spot (worldwide);
+;   open_meteo Open-Meteo's current conditions for your exact spot (worldwide);
 ;              a weather model's estimate, every 15 minutes
 ;   auto       the Weather Service where it covers the location, else Open-Meteo
 ; It shows as one more outdoor sensor; name it under [sensors] if you like
-; (its ID is open-meteo, or nws- and the station, e.g. nws-kbjc).
+; (its ID is open_meteo, or nws_ and the station, e.g. nws_kbjc).
 enabled = false
 source = auto
 ; How often to ask: by default 20m from the Weather Service (at least 10m),

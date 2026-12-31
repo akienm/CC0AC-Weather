@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from cc0ac import alerts, recorder, wizard   # noqa: E402
 from cc0ac.config import hub_ids, receiver_kind, receiver_names   # noqa: E402
-from cc0ac.transports import acurite_access, rtl_433   # noqa: E402
+from cc0ac.source_plugins import acurite_access, rtl_433   # noqa: E402
 
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc).timestamp()
 
@@ -55,9 +55,9 @@ class Names(unittest.TestCase):
 
     def test_a_reading_is_put_to_its_receiver(self):
         names = receiver_names(config(hub={"hub_id": "AAAA,BBBB"}))
-        self.assertEqual(recorder._receiver_of("acurite-access", "bbbb", names), "hub 2")
-        self.assertEqual(recorder._receiver_of("acurite-access", "CCCC", names), "hub")   # unlisted
-        self.assertEqual(recorder._receiver_of("acurite-access", "AAAA", None), "hub")    # as before
+        self.assertEqual(recorder._receiver_of("acurite_access", "bbbb", names), "hub 2")
+        self.assertEqual(recorder._receiver_of("acurite_access", "CCCC", names), "hub")   # unlisted
+        self.assertEqual(recorder._receiver_of("acurite_access", "AAAA", None), "hub")    # as before
         self.assertEqual(recorder._receiver_of("", "rtl_433 dongle 0", names), "radio")   # a stored row
 
     def test_reception_is_counted_per_hub(self):

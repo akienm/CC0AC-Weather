@@ -1,5 +1,5 @@
 """
-Air quality and pollen, asked of the web: a transport (SPEC 5.2).
+Air quality and pollen, asked of the web: a source plugin (SPEC 5.2).
 
 Two sensors come in by this pipe. `air` is Open-Meteo's air-quality model for the
 station's spot (its AQI, pollutants and UV now, and its past hours for the charts).
@@ -9,7 +9,7 @@ a reading of its sensor carrying this lookup's saddlebag: what was asked, which
 service answered, and the error if none did. air.py's record() keeps them and
 writes air.json; this file stores nothing.
 
-How far the air history has got is this transport's own memory, kept across
+How far the air history has got is this source plugin's own memory, kept across
 restarts (memory_path()), so it asks only for the hours it hasn't had.
 """
 
@@ -26,11 +26,11 @@ from typing import Any
 
 from cc0ac import air, iolog, service
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, memory_path, saddlebag
+from cc0ac.source_plugins import Emit, Reading, memory_path, saddlebag
 
 log = logging.getLogger("acurite")
 
-NAME = "open-meteo-air"
+NAME = "open_meteo_air"
 SECTION = "air"
 SENSORS = ("air", "pollen")   # the sensors it carries in (NAMES.md)
 SETTINGS = (Setting("every", "How often"), Setting("pollen_zip", "Pollen: US ZIP code (pollen.com)"),
@@ -73,7 +73,7 @@ def _now_utc() -> str:
 
 def _reading(sensor: str, receiver: str | None, doc: dict, asked: list[str], error: str | None) -> Reading:
     at = _now_utc()
-    return Reading(source=NAME, sensor_id=sensor, type=sensor, received_utc=at, raw="", receiver=receiver,
+    return Reading(source_plugin=NAME, sensor_id=sensor, type=sensor, received_utc=at, raw="", receiver=receiver,
                    name="Air quality" if sensor == "air" else "Pollen",
                    saddlebags=[saddlebag(NAME, receiver, at, None, asked=asked, error=error)], doc=doc)
 
@@ -90,19 +90,19 @@ def air_round(lat: float, lon: float, contact: str, memory: dict, history: bool,
             if doc["hours"]:
                 memory = {**memory, "last_hour": max(r["hour_utc"] for r in doc["hours"])}
             log.info("Air history: %d hours (%d days asked for)", len(doc["hours"]), past)
-            iolog.report("open-meteo-air-history", True, f"{len(doc['hours'])} hours")
+            iolog.report("open_meteo_air_history", True, f"{len(doc['hours'])} hours")
         except Exception as exc:     # never stops air.json
             log.warning("Air history fetch failed: %s", exc)
-            iolog.report("open-meteo-air-history", False, f"air history: {exc}")
+            iolog.report("open_meteo_air_history", False, f"air history: {exc}")
     error = None
     try:
         doc["now"] = air.fetch(lat, lon, contact)
         asked.append("now")
-        iolog.report("open-meteo-air", True, "air quality fetched")
+        iolog.report("open_meteo_air", True, "air quality fetched")
     except Exception as exc:
         # Loud in the log, named on the page; the last good copy stays.
         log.warning("Air quality fetch failed: %s", exc)
-        iolog.report("open-meteo-air", False, f"air: {exc}")
+        iolog.report("open_meteo_air", False, f"air: {exc}")
         error = str(exc)
     return _reading("air", HOST, doc, asked, error), memory
 
@@ -112,11 +112,11 @@ def pollen_history(zip_code: str) -> tuple[list[dict], str | None]:
     try:
         days = air.fetch_pollen_com_history(zip_code)
         log.info("Pollen history: %d days from pollen.com", len(days))
-        iolog.report("pollen-com-history", True, f"{len(days)} days")
+        iolog.report("pollen_com_history", True, f"{len(days)} days")
         return days, None
     except Exception as exc:
         log.warning("Pollen history from pollen.com failed: %s", exc)
-        iolog.report("pollen-com-history", False, f"pollen history: {exc}")
+        iolog.report("pollen_com_history", False, f"pollen history: {exc}")
         return [], str(exc)
 
 
@@ -175,7 +175,7 @@ def carry(lat: float, lon: float, contact: str, emit: Emit, google_key: str = ""
 
 
 def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
-    """Never returns: the station takes a transport that ends for one that finished its work."""
+    """Never returns: the station takes a source plugin that ends for one that finished its work."""
     try:
         lat, lon = cfg.getfloat("station", "latitude"), cfg.getfloat("station", "longitude")
     except (configparser.Error, ValueError):

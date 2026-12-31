@@ -13,15 +13,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from cc0ac import noaa, sanity
+from cc0ac import noaa, renames, sanity
 from cc0ac.config import Query, SensorNames, display_order
-from cc0ac.transports import FIELDS, OUTDOOR_TYPES, RAIN_TYPES, Reading
+from cc0ac.source_plugins import FIELDS, OUTDOOR_TYPES, RAIN_TYPES, Reading
 
 log = logging.getLogger("acurite")
 
 
 #
-# Every source (see transports/) hands its readings to record_reading(), which
+# Every source (see source_plugins/) hands its readings to record_reading(), which
 # folds each one into current.json / current.js, appends it to history.csv and
 # stores it in the database. Nothing here knows which source a reading came from.
 
@@ -60,17 +60,19 @@ def open_db(path: Path) -> sqlite3.Connection:
     )""")
     if "suspect" not in {r[1] for r in con.execute("PRAGMA table_info(readings)")}:
         con.execute("ALTER TABLE readings ADD COLUMN suspect TEXT")   # a database from before 1.3.10
-    # One reading, many saddlebags (SPEC 5.13): the bags of the transports that carried a
+    # One reading, many saddlebags (SPEC 5.13): the bags of the source plugins that carried a
     # reading after the first, beside its row (the first is the row's own hub_id and query).
     con.execute("""CREATE TABLE IF NOT EXISTS carried (
         reading_id INTEGER NOT NULL,     -- the readings row it joined (its rowid)
-        transport TEXT NOT NULL,
+        source_plugin TEXT NOT NULL,   -- which source plugin carried it (transport before 1.8.23)
         receiver TEXT,
         received_utc TEXT NOT NULL,
         sensor_utc TEXT,
-        raw TEXT NOT NULL UNIQUE,        -- what this transport heard, exactly
+        raw TEXT NOT NULL UNIQUE,        -- what this source plugin heard, exactly
         bag TEXT                         -- the whole saddlebag, as JSON
     )""")
+    renames.database(con)       # the names of the last round (1.8.23): carried.transport, nws- ...
+    renames.keys(path.parent / "names.json")
     con.execute("CREATE INDEX IF NOT EXISTS carried_by_time ON carried (received_utc)")
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_sensor ON readings (sensor_id, received_utc)")
     con.execute("CREATE INDEX IF NOT EXISTS readings_by_time ON readings (received_utc)")
@@ -104,16 +106,16 @@ def store_reading(con: sqlite3.Connection, reading: Reading) -> int | None:
 
 
 def store_carried(con: sqlite3.Connection, reading_id: int, added: dict, suspect: dict, joined: Reading) -> None:
-    """A reading another transport also carried (SPEC 5.13): the fields it added go into
+    """A reading another source plugin also carried (SPEC 5.13): the fields it added go into
     the row, and its saddlebag and raw post into carried."""
     cols = {k: v for k, v in added.items() if k in DB_COLUMNS}
     sets = {**cols, "suspect": json.dumps(suspect) if suspect else None}
     con.execute(f"UPDATE readings SET {', '.join(f'{k} = ?' for k in sets)} WHERE rowid = ?",
                 [*sets.values(), reading_id])
     for bag in joined.saddlebags:
-        con.execute("INSERT OR IGNORE INTO carried (reading_id, transport, receiver, received_utc, sensor_utc, raw, bag)"
+        con.execute("INSERT OR IGNORE INTO carried (reading_id, source_plugin, receiver, received_utc, sensor_utc, raw, bag)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [reading_id, bag.get("transport") or joined.source, bag.get("receiver"),
+                    [reading_id, bag.get("source_plugin") or joined.source_plugin, bag.get("receiver"),
                      bag.get("received_utc") or joined.received_utc, bag.get("sensor_utc"), joined.raw,
                      json.dumps(bag, default=str)])
     con.commit()
@@ -827,7 +829,7 @@ def noaa_summary(cfg: configparser.ConfigParser, db_path: Path, sensors: SensorN
     try:
         # A day either side: the rows are UTC, the period is local.
         found = con.execute(f"""SELECT sensor_id, max(type), count(*) FROM readings WHERE type IN {OUTDOOR}
-            AND sensor_id NOT LIKE 'open-meteo%' AND sensor_id NOT LIKE 'nws-%'
+            AND sensor_id NOT LIKE 'open!_meteo%' ESCAPE '!' AND sensor_id NOT LIKE 'nws!_%' ESCAPE '!'
             AND received_utc >= date(?, '-1 day') AND received_utc < date(?, '+1 day')
             GROUP BY sensor_id ORDER BY count(*) DESC""", [first, last]).fetchall()
         choices = [{"id": sid, "name": sensors.get(sid, f"{kind} {sid}")} for sid, kind, _ in found]

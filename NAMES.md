@@ -4,7 +4,7 @@
 it isn't here, add it in the same change that brings it in, with what it means. If a name
 here already means the thing, use it; if it means something else, pick another.
 
-`tests/test_names.py` holds this file to the code: it fails when the code uses an source plugin,
+`tests/test_names.py` holds this file to the code: it fails when the code uses a source plugin,
 source, subscriber, channel, document, root, display element or display kind that isn't
 listed here, and when this file lists one the code doesn't have. The words in section 1
 and the file forms in section 3 aren't checked by code. The SPEC says how each thing
@@ -56,7 +56,7 @@ What the words mean when we use them about this system.
 | card | a box with a title and rows, inside a pane. | a pane |
 | row | one line in a card: a label, a value, a format. | |
 | creds | a thing's credentials, alone in its own `<name>.<kind>.creds` file, never served and never shown back. | settings |
-| pagelet | the small settings form one thing (an source plugin, a subscriber) gets in the editor, drawn from the fields its plugin publishes. | a filelet |
+| pagelet | the small settings form one thing (a source plugin, a subscriber) gets in the editor, drawn from the fields its plugin publishes. | a filelet |
 | display_name | what a surface shows in place of a name; changes any time. | the name |
 | key | the name a sensor is given the first time the station sees it (`atlas`, `livingroom`), kept in names.json and never given to anything else. | its radio id |
 
@@ -85,7 +85,7 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | `display.ini` | the station's own display settings: `[display.<unit>]`, a property at a time |
 | `<name>.source_plugin.ini`, `<name>.source_plugin.creds` | one source plugin's settings, and its credentials |
 | `<name>.source.ini` | one source's settings |
-| `<name>.subscriber.ini`, `<name>.subscriber.creds` | one subscriber's settings, and its credentials |
+| `<name>.output_plugin.ini`, `<name>.output_plugin.creds` | one output plugin's settings, and its credentials |
 | `names.json` | the keys given to sensors, and the keys retired |
 | `sources.json` | the old source catalog, written for the status page (section 9) |
 | `current.json`, `<document>.json` | what the station writes for the pages to read |
@@ -93,42 +93,41 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 
 ## 4 Source plugins
 
-Each source plugin's `NAME`, as its file under `cc0ac/transports/` gives it (the folder and
-the names' hyphens are on the list in section 12).
+Each source plugin's `NAME`, as its file under `cc0ac/source_plugins/` gives it.
 
 | Name | Carries in |
 |---|---|
-| `acurite-access` | the AcuRite Access hub's posts: whatever sensors the hub hears |
+| `acurite_access` | the AcuRite Access hub's posts: whatever sensors the hub hears |
 | `rtl_433` | a USB radio dongle decoding the sensors off the air |
 | `console` | a weather console's "custom server" uploads |
 | `online` | readings from the Weather Service or Open-Meteo, for a station without sensors |
-| `weather-service` | the forecast, the airport's weather now, and alerts, from api.weather.gov |
-| `open-meteo-air` | air quality and pollen |
-| `usgs-quakes` | earthquakes near the station, from USGS |
+| `weather_service` | the forecast, the airport's weather now, and alerts, from api.weather.gov |
+| `open_meteo_air` | air quality and pollen |
+| `usgs_quakes` | earthquakes near the station, from USGS |
 
 ## 5 Sources built in
 
-The sources an source plugin names itself (its `SENSORS`). The sources a radio or the hub hears
+The sources a source plugin names itself (its `SENSORS`). The sources a radio or the hub hears
 are named when first heard (`atlas`, `tower2`) and aren't listed here.
 
 | Name | Is | Carried in by |
 |---|---|---|
-| `forecast` | the Weather Service's forecast for this spot | `weather-service` |
-| `airport` | the nearest airport's weather now | `weather-service` |
-| `weather_alerts` | the Weather Service's alerts for this spot | `weather-service` |
-| `air` | air quality | `open-meteo-air` |
-| `pollen` | pollen | `open-meteo-air` |
-| `quakes` | earthquakes near the station | `usgs-quakes` |
+| `forecast` | the Weather Service's forecast for this spot | `weather_service` |
+| `airport` | the nearest airport's weather now | `weather_service` |
+| `weather_alerts` | the Weather Service's alerts for this spot | `weather_service` |
+| `air` | air quality | `open_meteo_air` |
+| `pollen` | pollen | `open_meteo_air` |
+| `quakes` | earthquakes near the station | `usgs_quakes` |
 
 ## 6 Subscribers
 
-Each subscriber's `NAME`, as its file under `cc0ac/subscribers/` gives it, and the database.
+Each output plugin's `NAME`, as its file under `cc0ac/output_plugins/` gives it, and the database, the subscriber that isn't one.
 
 | Name | Is handed readings to |
 |---|---|
 | `database` | keep them: the store every display reads |
 | `acurite` | pass the hub's posts on to AcuRite, for the My AcuRite app |
-| `weather-underground` | upload to Weather Underground |
+| `weather_underground` | upload to Weather Underground |
 | `windy` | upload to Windy |
 | `pwsweather` | upload to PWSweather |
 | `weathercloud` | upload to Weathercloud |
@@ -193,13 +192,13 @@ so it mixes source plugins, sources and processes under one word: on the list in
 
 | Name | Is really |
 |---|---|
-| `hub` | the `acurite-access` source plugin |
+| `hub` | the `acurite_access` source plugin |
 | `radio` | the `rtl_433` source plugin |
 | `console` | the `console` source plugin |
 | `online` | the `online` source plugin |
-| `forecast` | the `weather-service` source plugin |
-| `air` | the `open-meteo-air` source plugin |
-| `quakes` | the `usgs-quakes` source plugin |
+| `forecast` | the `weather_service` source plugin |
+| `air` | the `open_meteo_air` source plugin |
+| `quakes` | the `usgs_quakes` source plugin |
 | `climate` | a process: records and normals |
 | `measured` | the owner's own measurements |
 | `derived` | a process: dew point, feels like, the outlook |
@@ -346,26 +345,13 @@ piece of work is done is fixed in the last round.
 **Source plugins** (were transports: Akien, Dec 31, "make it sensor plugins or source plugins
 for input. just 'input' is too vague for my taste")
 
-- **`transport` → `source_plugin`** everywhere: the root (`source_plugin.<name>.*`), the folder
-  `cc0ac/transports/` → `cc0ac/source_plugins/`, `<name>.transport.ini` →
-  `<name>.source_plugin.ini`, the transport editor → the source plugin editor, SPEC section 5's word.
-- **Subscribers that send outside → output plugins:** `cc0ac/subscribers/` →
-  `cc0ac/output_plugins/`, `<name>.subscriber.ini` / `.creds` → `<name>.output_plugin.ini` /
-  `.creds`. "Subscriber" stays the word for the idea; the database is the one that isn't an
-  output plugin.
-- **`source.<source plugin>`** (`[source.hub]`, `[source.radio]`, `source.weather-service.*`)
+- **`source.<source plugin>`** (`[source.hub]`, `[source.radio]`, `source.weather_service.*`)
   → `source_plugin.<name>.*`: they name pipes, and a source is what emits.
-- **Hyphens → underscores:** `acurite-access` → `acurite_access`, `weather-service` →
-  `weather_service`, `open-meteo-air` → `open_meteo_air`, `usgs-quakes` → `usgs_quakes`,
-  `weather-underground` → `weather_underground`; the `online` source plugin's sources
-  `nws-<station>` → `nws_<station>`, `open-meteo` → `open_meteo`. A name has no hyphens.
 - **One plugin, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`): the plugin's
   name is the name. `hub` and `radio` go. A second copy of one plugin (a second radio) is
   room left, not built.
-- **`Reading(source=...)`** names the source plugin → `Reading(source_plugin=...)`.
-- **Source plugin docstrings** say "as a source" → "an source plugin".
-- **Creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
-  `weather_underground.subscriber.creds`, `weather_service.source_plugin.creds`.
+- **SPEC creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
+  `weather_underground.output_plugin.creds`, `weather_service.source_plugin.creds`.
 
 **The old catalog (section 9) dissolves** into the three it mixes: `sources.json` goes, and
 the status page reads `source_plugin.*`, `source.*` and `process.*`.

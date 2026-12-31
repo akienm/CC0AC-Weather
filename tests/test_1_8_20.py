@@ -1,5 +1,5 @@
 """1.8.20: the forecast, the airport's weather now and the Weather Service's alerts are
-sensors; the Weather Service lookup is their transport (SPEC 5.2, step 7).
+sensors; the Weather Service lookup is their source plugin (SPEC 5.2, step 7).
 
 The lookup asks, each part on its own clock, and emits a reading of `forecast`,
 `airport` or `weather_alerts`; it stores nothing. The database subscriber keeps
@@ -23,8 +23,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cc0ac import capture, config, forecast, transport  # noqa: E402
-from cc0ac.transports import weather_service  # noqa: E402
+from cc0ac import capture, config, forecast, source_plugin  # noqa: E402
+from cc0ac.source_plugins import weather_service  # noqa: E402
 
 POINT = {"properties": {"observationStations": "stations", "forecastHourly": "h", "forecast": "f",
                         "forecastGridData": "grid", "radarStation": "KEPZ"},
@@ -62,9 +62,9 @@ class TheTransport(unittest.TestCase):
         self.lookup = weather_service.Lookup(32.7, -108.2, "test", EVERY)
 
     def test_it_is_a_transport_plugin_named_for_its_log(self):
-        self.assertIn("weather_service", transport.plugin_names())
-        plugin = transport.load("weather_service")
-        self.assertEqual((plugin.NAME, plugin.SECTION), ("weather-service", "forecast"))
+        self.assertIn("weather_service", source_plugin.plugin_names())
+        plugin = source_plugin.load("weather_service")
+        self.assertEqual((plugin.NAME, plugin.SECTION), ("weather_service", "forecast"))
         self.assertEqual(plugin.SADDLEBAG, ("asked", "errors"))
 
     def test_a_round_is_one_reading_a_sensor_each_with_its_saddlebag(self):
@@ -72,7 +72,7 @@ class TheTransport(unittest.TestCase):
             got = {r.sensor_id: r for r in self.lookup.round()}
         self.assertEqual(sorted(got), ["airport", "forecast", "weather_alerts"])
         fc = got["forecast"]
-        self.assertEqual((fc.source, fc.fields, fc.doc["radar"]), ("weather-service", {}, "KEPZ"))
+        self.assertEqual((fc.source_plugin, fc.fields, fc.doc["radar"]), ("weather_service", {}, "KEPZ"))
         self.assertEqual(fc.doc["cards"], {"hourly": [{"h": 1}], "daily": [{"d": 1}]})
         self.assertIn("grid", fc.doc)
         self.assertEqual(fc.saddlebags[0]["asked"], ["point", "forecast", "grid"])
@@ -165,7 +165,7 @@ class TheDatabaseKeeps(unittest.TestCase):
 
 
 class AtWork(unittest.TestCase):
-    """run_daemon with the Weather Service transport made up: the readings reach the
+    """run_daemon with the Weather Service source plugin made up: the readings reach the
     database subscriber, never an upload, and nothing goes into the readings table."""
 
     def test_the_forecast_reaches_the_database_and_no_upload(self):
@@ -173,7 +173,7 @@ class AtWork(unittest.TestCase):
                                                               "cards": {"daily": [{"d": 1}]}}, ["point", "forecast"], {}),
                     weather_service.reading("weather_alerts", "x", {"alerts": []}, ["alerts"], {})]
         sent = []
-        source = types.SimpleNamespace(NAME="weather-service", enabled=lambda cfg: True,
+        source = types.SimpleNamespace(NAME="weather_service", enabled=lambda cfg: True,
                                        run=lambda cfg, emit: [emit(r) for r in readings])
         output = types.SimpleNamespace(NAME="windy", enabled=lambda cfg: True,
                                        send=lambda cfg, r: sent.append(r.sensor_id))

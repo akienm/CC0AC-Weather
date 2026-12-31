@@ -181,7 +181,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                     self._send(json.dumps(release.newest()).encode(), "application/json")
                 return
             if path in ("/things", "/things.html"):
-                # The editors for transports, uploads and sensors (SPEC 5.8): from home only.
+                # The editors for source plugins, uploads and sensors (SPEC 5.8): from home only.
                 if self._config_allowed():
                     self._send((page_dir / "things.html").read_bytes(), PAGE_TYPES[".html"])
                 return
@@ -485,7 +485,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             assert config_path is not None
             try:
                 now = read_config(config_path)
-                state = things.sensors(now) if kind == "sensor" else {"things": things.pagelets(now, kind)}
+                state = things.sensors(now) if kind == "source" else {"things": things.pagelets(now, kind)}
             except ValueError as e:
                 self._answer(400, str(e))
                 return
@@ -504,7 +504,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 if not isinstance(ask, dict):
                     raise ValueError("expected {kind, name, values}")
                 read_config(config_path)                    # the station's files lists, as they stand
-                if ask.get("kind") == "sensor":
+                if ask.get("kind") == "source":
                     saved = things.save_sensor(config_path.parent, ask.get("name"), ask.get("values"))
                 else:
                     saved = things.save_pagelet(config_path.parent, ask.get("kind"), ask.get("name"),

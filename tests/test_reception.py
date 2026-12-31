@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from cc0ac.transports import rtl_433   # noqa: E402
+from cc0ac.source_plugins import rtl_433   # noqa: E402
 
 
 from cc0ac import recorder
@@ -95,7 +95,7 @@ class Reception(unittest.TestCase):
         self.assertEqual(recorder._receiver_of("", "rtl_433 dongle 0"), "radio")
         self.assertEqual(recorder._receiver_of("", "24C86E000000"), "hub")
         self.assertEqual(recorder._receiver_of("", "api.weather.gov"), "online")
-        self.assertEqual(recorder._receiver_of("acurite-access"), "hub")
+        self.assertEqual(recorder._receiver_of("acurite_access"), "hub")
 
 class ReceptionWindow(unittest.TestCase):
     """[station] reception_minutes (Anthony, 11-11): how far back "radio 98%" counts."""

@@ -19,7 +19,7 @@ import dataclasses
 from cc0ac import diagnostics, sanity, upkeep, zambretti
 from cc0ac.config import SensorNames, display_order
 from cc0ac.fsutil import write_atomic
-from cc0ac.transports import OUTDOOR_TYPES, Reading
+from cc0ac.source_plugins import OUTDOOR_TYPES, Reading
 from cc0ac.store import (
     HISTORY_FIELDS,
     day_bounds,
@@ -39,7 +39,7 @@ log = logging.getLogger("acurite")
 PRESSURE_TREND_S = 3 * 3600
 
 HEARD_WINDOW_S = 3600
-# One reading, many saddlebags (SPEC 5.13): a reading by another transport this soon after
+# One reading, many saddlebags (SPEC 5.13): a reading by another source plugin this soon after
 # the one just kept for its sensor, its temperature and humidity agreeing, is that reading.
 # 20 s held 96% of 16,027 hub posts against the radio's last hearing (akientiny, Dec 2026).
 SAME_READING_S = 20.0
@@ -61,7 +61,7 @@ def _agree(a: dict, b: dict) -> bool:
             return False
     return True
 
-RECEIVERS = {"rtl_433": "radio", "acurite-access": "hub", "console": "console", "online": "online"}
+RECEIVERS = {"rtl_433": "radio", "acurite_access": "hub", "console": "console", "online": "online"}
 
 
 def _receiver_of(source: str, receiver: str | None = None, names: dict[str, str] | None = None) -> str:
@@ -129,7 +129,7 @@ class Recorder:
     def __init__(self, ignore_beyond_mi: float | None = None, heard_window_s: float = HEARD_WINDOW_S,
                  receivers: dict[str, str] | None = None, same_reading_s: float = SAME_READING_S) -> None:
         self._current: dict[str, dict] = {}
-        # The reading just kept for each sensor, and its row, for the next transport's copy
+        # The reading just kept for each sensor, and its row, for the next source plugin's copy
         # of it to join (SPEC 5.13); [station] same_reading_seconds, 0 for never.
         self._latest: dict[str, tuple[Reading, int | None]] = {}
         self.same_reading_s = same_reading_s
@@ -353,15 +353,15 @@ class Recorder:
 
     def _joins(self, reading: Reading) -> tuple[Reading, int | None] | None:
         """The reading just kept for this sensor, if this one is it, carried by another
-        transport (SPEC 5.13); None when it is a reading of its own."""
+        source plugin (SPEC 5.13); None when it is a reading of its own."""
         if self.same_reading_s <= 0:
             return None
         kept = self._latest.get(reading.sensor_id)
         if kept is None:
             return None
         before = kept[0]
-        carried = {b.get("transport") for b in before.saddlebags}
-        if any(b.get("transport") in carried for b in reading.saddlebags):
+        carried = {b.get("source_plugin") for b in before.saddlebags}
+        if any(b.get("source_plugin") in carried for b in reading.saddlebags):
             return None
         if abs(iso_to_epoch(reading.received_utc) - iso_to_epoch(before.received_utc)) > self.same_reading_s:
             return None
@@ -376,7 +376,7 @@ class Recorder:
                db_path: Path | None = None) -> Kept:
         """Fold one reading into current.json / current.js, append history.csv,
         and store it in the database at db_path. Returns the sensor's current entry,
-        and, when it was a reading already kept, carried by another transport (SPEC
+        and, when it was a reading already kept, carried by another source plugin (SPEC
         5.13), that reading with this one's saddlebag added and the fields it added.
 
         page: settings the dashboard reads from the data file (it cannot read
@@ -443,10 +443,10 @@ class Recorder:
                         entry["fields"][name] = kept
         if reading.channel:
             entry["channel"] = reading.channel
-        # Reception, from the saddlebags (SPEC 5.2): each transport that carried
+        # Reception, from the saddlebags (SPEC 5.2): each source plugin that carried
         # this reading heard it, through its own receiver.
         for bag in reading.saddlebags:
-            self._note_heard(sensor_id, _receiver_of(bag["transport"], bag["receiver"], self.receivers),
+            self._note_heard(sensor_id, _receiver_of(bag["source_plugin"], bag["receiver"], self.receivers),
                              iso_to_epoch(bag["received_utc"]), bag.get("snr_db"))
         if isinstance(fields.get("pressure_inhg"), (int, float)):
             # Wind under 1 mph has no direction worth counting.
@@ -487,7 +487,7 @@ class Recorder:
                     if roll_up_slots(self._db, iso_to_epoch(now), most_s=7 * 86400):
                         self._slotted_through = slot
             except sqlite3.Error as exc:
-                log.error("Store failed: %s (%s raw=%s)", exc, reading.source, reading.raw)
+                log.error("Store failed: %s (%s raw=%s)", exc, reading.source_plugin, reading.raw)
         return stored
 
     def close(self) -> None:

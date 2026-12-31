@@ -1,11 +1,11 @@
 """
-The editors for things (SPEC 5.8, 5.11 step 6): transports, subscribers and sensors.
+The editors for things (SPEC 5.8, 5.11 step 6): source plugins, subscribers and sensors.
 
 Each kind has its own editor, and none shares anything with the page editor (3.10).
-A transport's or subscriber's settings are a pagelet: the plugin publishes them,
+A source plugin's or subscriber's settings are a pagelet: the plugin publishes them,
 field by field, as SETTINGS (plugins.Setting), and which of them are credentials;
 the editor draws what it is given and knows no plugin's fields itself (5.6). A
-sensor's are its identity and choices: its title, which transports carry it under
+sensor's are its identity and choices: its title, which source plugins carry it under
 which IDs (`also`), its calibration, who is handed its readings.
 
 What the editor saves goes into the thing's own file beside config.ini,
@@ -24,9 +24,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from cc0ac import plugins, private, sensor, sensor_config, subscriber, transport, wizard
+from cc0ac import plugins, private, sensor, sensor_config, subscriber, source_plugin, wizard
 
-KINDS = ("transport", "subscriber")
+KINDS = ("source_plugin", "output_plugin")
 SENSOR_KEYS = ("title", "icon", "link", "calibration", "disposition", "outdoor", "also", "subscribers")
 MAX_VALUE = 500
 
@@ -34,11 +34,11 @@ MAX_VALUE = 500
 def _module(kind: str) -> Any:
     if kind not in KINDS:
         raise ValueError(f"no editor for {kind!r}")
-    return transport if kind == "transport" else subscriber
+    return source_plugin if kind == "source_plugin" else subscriber
 
 
 def _section(kind: str, plugin: Any, name: str) -> str:
-    return transport.section(plugin, name) if kind == "transport" else name
+    return source_plugin.section(plugin, name) if kind == "source_plugin" else name
 
 
 def _file_of(kind: str, name: str) -> str | None:
@@ -69,11 +69,11 @@ def pagelets(cfg: configparser.ConfigParser, kind: str) -> list[dict]:
             value = cfg.get(section, s.key, raw=True, fallback="") if cfg.has_section(section) else ""
             fields.append({"key": s.key, "label": s.label, "secret": s.secret,
                            **({"set": bool(value.strip())} if s.secret else {"value": value})})
-        on = transport.carrying(plugin, cfg) if kind == "transport" else subscriber.sending(plugin, cfg)
+        on = source_plugin.carrying(plugin, cfg) if kind == "source_plugin" else subscriber.sending(plugin, cfg)
         row = {"plugin": name, "name": getattr(plugin, "NAME", name), "section": section, "on": on,
                "file": _file_of(kind, name), "fields": fields,
                "about": _about(plugin)}
-        if kind == "subscriber":
+        if kind == "output_plugin":
             row["modes"] = list(subscriber.modes(plugin))
         if name in problems:
             row["problem"] = f"{problems[name]['file']} left out: {problems[name]['problem']}"
@@ -83,7 +83,7 @@ def pagelets(cfg: configparser.ConfigParser, kind: str) -> list[dict]:
 
 def sensors(cfg: configparser.ConfigParser) -> dict:
     """Every sensor the settings know, with what its editor changes, and the choices it
-    offers: the transports, the subscribers, the dispositions."""
+    offers: the source plugins, the subscribers, the dispositions."""
     files = {f.get("id"): f["file"] for f in sensor.FILES if "problem" not in f}
     rows = []
     for sid in cfg.sections():
@@ -96,7 +96,7 @@ def sensors(cfg: configparser.ConfigParser) -> dict:
         row["chosen"] = cfg.has_option(sid, "subscribers")      # unset: every subscriber that is sending
         rows.append(row)
     return {"sensors": rows,
-            "transports": transport.plugin_names(),
+            "source_plugins": source_plugin.plugin_names(),
             "subscribers": subscriber.plugin_names(),
             "dispositions": list(sensor_config.DISPOSITIONS),
             "problems": [f"{f['file']} left out: {f['problem']}" for f in sensor.FILES if "problem" in f]}
@@ -162,8 +162,8 @@ def _checked(folder: Path, written: dict[str, str], read_back) -> dict:
     """Read the files as they would stand through the station's own reader, in a folder of
     their own; its entry for the first file, or ValueError with why it would be left out."""
     # The reader keeps what it read for the status page: the station's own lists stand.
-    kept = [(m.FILES, list(m.FILES)) for m in (transport, subscriber, sensor)]
-    kept += [(m.FROM_CREDS, set(m.FROM_CREDS)) for m in (transport, subscriber)]
+    kept = [(m.FILES, list(m.FILES)) for m in (source_plugin, subscriber, sensor)]
+    kept += [(m.FROM_CREDS, set(m.FROM_CREDS)) for m in (source_plugin, subscriber)]
     try:
         with tempfile.TemporaryDirectory() as d:
             for name, text in written.items():
@@ -190,7 +190,7 @@ def save_pagelet(folder: Path, kind: str, name: str, values: Any = None, creds: 
         raise ValueError("which plugin?")
     plugin = mod.load(name)                            # a shipped plugin by name, or LookupError
     settings = getattr(plugin, "SETTINGS", ())
-    plain = {s.key for s in settings if not s.secret} | {"enabled"} | ({"mode"} if kind == "subscriber" else set())
+    plain = {s.key for s in settings if not s.secret} | {"enabled"} | ({"mode"} if kind == "output_plugin" else set())
     values = _clean(values, plain, "values")
     creds = _clean(creds, {s.key for s in settings if s.secret}, "creds")
     if not values and not creds:
@@ -233,14 +233,14 @@ def save_sensor(folder: Path, sid: Any, values: Any) -> str:
         from cc0ac import config            # not at the top: config reads the things' files
         title = values.get("title") or sensor_config.title(config.read_config(folder / "config.ini"), sid)
         stem = SLUG.sub("-", title.lower()).strip("-") or sid
-        if (folder / f"{stem}.sensor.ini").exists():
+        if (folder / f"{stem}.source.ini").exists():
             stem = f"{stem}-{sid}"
-        existing = f"{stem}.sensor.ini"
+        existing = f"{stem}.source.ini"
     path = folder / existing
     text = _read(path)
     if not text.strip():
-        text = f"[sensor]\nid = {sid}\n"
-    text = wizard.set_values(text, "sensor", values)
+        text = f"[{sensor.KIND}]\nid = {sid}\n"
+    text = wizard.set_values(text, sensor.KIND, values)
     entry = _checked(folder, {path.name: text}, sensor.overlay)
     if entry.get("id") != sid:
         raise ValueError(f"{path.name} is sensor {entry.get('id')}, not {sid}")

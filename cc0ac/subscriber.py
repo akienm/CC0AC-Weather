@@ -2,19 +2,19 @@
 Subscribers (SPEC 5.3–5.6): what a sensor's readings are handed to.
 
 The database is the first subscriber: built in, always on, handed every reading.
-Every other one is a plugin in subscribers/ (Weather Underground, Windy, MQTT, …),
+Every other one is a plugin in output_plugins/ (Weather Underground, Windy, MQTT, …),
 handed what the database emits: the reading after calibration and the sanity
 check, when its sensor's disposition says it is sent.
 
-A subscriber can have a file of its own beside config.ini, `<name>.subscriber.ini`:
+A subscriber can have a file of its own beside config.ini, `<name>.output_plugin.ini`:
 
-    [subscriber]
-    plugin = windy          ; a plugin in subscribers/, by name, never a path
+    [output_plugin]
+    plugin = windy          ; a plugin in output_plugins/, by name, never a path
     mode = push             ; handed each reading as it comes (the only mode uploads have)
     station_id = abc123
     every_minutes = 5
 
-and its credentials in `<name>.subscriber.creds`, which only the owner reads:
+and its credentials in `<name>.output_plugin.creds`, which only the owner reads:
 
     password = hunter2
 
@@ -23,7 +23,7 @@ station without them goes on reading the settings (and secrets.env) as before.
 The station never serves a .creds file, and nothing it shows or bundles carries
 what one holds.
 
-A plugin publishes (subscribers/__init__.py):
+A plugin publishes (output_plugins/__init__.py):
 
     SETTINGS = (Setting("station_id", "Station ID"), Setting("password", "Password", secret=True))
     def sending(cfg) -> bool                 # "are you sending?": the one question any
@@ -34,11 +34,11 @@ A plugin publishes (subscribers/__init__.py):
                                              # reaches through this one (AcuRite → Weather
                                              # Underground); asked by already_sent_to()
 
-A plugin that works from one transport's saddlebag (AcuRite, the hub's post as it came)
-names it: CARRIED_BY = ("acurite-access",). It is handed a reading when a bag of that
-transport arrives, on its own or joining a reading another transport already carried
+A plugin that works from one source plugin's saddlebag (AcuRite, the hub's post as it came)
+names it: CARRIED_BY = ("acurite_access",). It is handed a reading when a bag of that
+source plugin arrives, on its own or joining a reading another source plugin already carried
 (SPEC 5.13), and at no other time. Every other subscriber is handed a reading when it is
-kept, and again, whole, when another transport's copy adds fields to it (the hub's pressure
+kept, and again, whole, when another source plugin's copy adds fields to it (the hub's pressure
 to the radio's reading); a copy that adds nothing is not handed twice.
 
 Things ask each other; none reaches inside another (SPEC 5.6).
@@ -55,7 +55,7 @@ from cc0ac import plugins
 
 log = logging.getLogger("acurite")
 
-FOLDER = Path(__file__).resolve().parent / "subscribers"
+FOLDER = Path(__file__).resolve().parent / "output_plugins"
 PLUGIN_NAME = plugins.PLUGIN_NAME
 MODES = ("push", "pull")
 DATABASE = {"name": "database", "plugin": "database", "mode": "push", "builtin": True, "sending": True,
@@ -73,13 +73,13 @@ secret_keys = plugins.secret_keys
 
 
 def plugin_names() -> list[str]:
-    """The plugins shipped in subscribers/."""
+    """The plugins shipped in output_plugins/."""
     return list(plugins.shipped(FOLDER))
 
 
 def load(name: str) -> Any:
     """A plugin by its name; a name that isn't a shipped plugin is refused (SPEC 5.5)."""
-    return plugins.load(FOLDER, "cc0ac.subscribers", "subscriber", name)
+    return plugins.load(FOLDER, "cc0ac.output_plugins", "output_plugin", name)
 
 
 def modes(plugin: Any) -> tuple:
@@ -96,10 +96,10 @@ def _check(plugin: Any, plugin_name: str, values: dict, entry: dict) -> None:
 
 
 def overlay(cfg: configparser.ConfigParser, folder: Path) -> list[dict]:
-    """Read every <name>.subscriber.ini (and its .creds) in folder into cfg, over the
+    """Read every <name>.output_plugin.ini (and its .creds) in folder into cfg, over the
     settings. Returns what was found, problems included; a file with a problem is left
     out whole, loudly, and the rest carry on."""
-    return plugins.overlay(cfg, folder, "subscriber", load, lambda plugin, name: name,
+    return plugins.overlay(cfg, folder, "output_plugin", load, lambda plugin, name: name,
                            FROM_CREDS, FILES, _check)
 
 

@@ -124,8 +124,8 @@ class PollenForecasts(unittest.TestCase):
         self.assertEqual((tomorrow["index"], tomorrow["types"]), (0, []))
 
     def test_sources_in_order_and_only_those_set(self):
-        self.assertEqual([n for n, _ in air.pollen_sources(1, 2, "k", "12345")], ["google-pollen", "pollen-com"])
-        self.assertEqual([n for n, _ in air.pollen_sources(1, 2, "", "12345")], ["pollen-com"])
+        self.assertEqual([n for n, _ in air.pollen_sources(1, 2, "k", "12345")], ["google_pollen", "pollen_com"])
+        self.assertEqual([n for n, _ in air.pollen_sources(1, 2, "", "12345")], ["pollen_com"])
         self.assertEqual(air.pollen_sources(1, 2), [])
 
     def test_the_private_settings_are_kept_out_of_config_ini(self):
@@ -224,8 +224,8 @@ class Running(unittest.TestCase):
     def test_both_failing_is_named_on_the_page(self):
         doc, _ = self.run_pollen(OSError("403"), ValueError("not json"))
         self.assertNotIn("pollen_forecast", doc)
-        self.assertIn("google-pollen: 403", doc["errors"]["pollen"])
-        self.assertIn("pollen-com: not json", doc["errors"]["pollen"])
+        self.assertIn("google_pollen: 403", doc["errors"]["pollen"])
+        self.assertIn("pollen_com: not json", doc["errors"]["pollen"])
         self.assertEqual(doc["aqi"], 24)
 
 

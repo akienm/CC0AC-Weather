@@ -42,7 +42,7 @@ if __name__ == "__main__":
 from datetime import datetime, timedelta, timezone   # noqa: E402
 from unittest import mock   # noqa: E402
 
-from cc0ac.transports import online   # noqa: E402
+from cc0ac.source_plugins import online   # noqa: E402
 
 
 def _report(minutes_ago: float, temp_c):

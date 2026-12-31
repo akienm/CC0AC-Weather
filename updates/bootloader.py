@@ -559,8 +559,8 @@ def _source_of(sensor_id: str) -> str:
     """What a new version must hear again for this sensor: the sensor itself, but for the
     internet's weather the service, since the airport it reads may change between versions
     (Silver City went Deming -> Grant County in 1.7.13, and 1.7.13 failed its trial for it)."""
-    for family in ("nws-", "open-meteo"):
-        if sensor_id.startswith(family):
+    for family, before_1_8_23 in (("nws_", "nws-"), ("open_meteo", "open-meteo")):
+        if sensor_id.startswith((family, before_1_8_23)):
             return family
     return sensor_id
 

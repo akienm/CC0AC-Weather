@@ -120,7 +120,7 @@ def signature(lat: float, lon: float, miles: float, min_mag: float) -> str:
 
 def ask(lat: float, lon: float, miles: float, min_mag: float, contact: str, memory: dict, now: float,
         get) -> tuple[list[dict], list[str], dict]:
-    """One round of asking USGS (the transport's half, transports/usgs_quakes.py): a year of
+    """One round of asking USGS (the source plugin's half, source_plugins/usgs_quakes.py): a year of
     the backfill if any is left, then what USGS added or revised since the last round.
     `memory` is how far the asking has got; a new circle starts it over. Returns the
     quakes, the addresses asked, and the memory after the round. Stores nothing."""
@@ -192,7 +192,7 @@ _OUT: dict[str, dict] = {}
 
 def record(reading: Any, write_path: Path, db_path: Path | None, cfg: Any = None) -> None:
     """The database subscriber, handed a reading of the sensor `quakes` (SPEC 5.2): its
-    quakes into the quakes table, then quakes.json. A reading whose transport failed
+    quakes into the quakes table, then quakes.json. A reading whose source plugin failed
     (its saddlebag carries the error) stores nothing and the file says why."""
     doc = reading.doc or {}
     bag = (reading.saddlebags or [{}])[0]

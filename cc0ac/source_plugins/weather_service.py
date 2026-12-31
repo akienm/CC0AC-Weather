@@ -1,6 +1,6 @@
 """
 The forecast, the airport's weather now, and the Weather Service's alerts, asked of
-the web: a transport (SPEC 5.2).
+the web: a source plugin (SPEC 5.2).
 
 Three sensors come in by this pipe. `forecast` is the Weather Service's model
 output for the station's grid square (the hourly and 7-day cards, the grid behind
@@ -26,13 +26,13 @@ from typing import Any, Callable
 
 from cc0ac import forecast, iolog, service, snow
 from cc0ac.plugins import Setting
-from cc0ac.transports import Emit, Reading, online, saddlebag
+from cc0ac.source_plugins import Emit, Reading, online, saddlebag
 
 log = logging.getLogger("acurite")
 
-NAME = "weather-service"
+NAME = "weather_service"
 SECTION = "forecast"
-SETTINGS = (Setting("source", "Where from (auto, nws, open-meteo)"), Setting("contact", "Your contact, for the Weather Service"),
+SETTINGS = (Setting("source", "Where from (auto, nws, open_meteo)"), Setting("contact", "Your contact, for the Weather Service"),
             Setting("forecast_every", "Forecast: how often"), Setting("observation_every", "Airport: how often"),
             Setting("alerts_every", "Alerts: how often"))
 SADDLEBAG = ("asked", "errors")
@@ -54,7 +54,7 @@ def _now_utc() -> str:
 
 def reading(sensor: str, receiver: str, doc: dict, asked: list[str], errors: dict[str, str]) -> Reading:
     at = _now_utc()
-    return Reading(source=NAME, sensor_id=sensor, type=sensor, received_utc=at, raw="", receiver=receiver,
+    return Reading(source_plugin=NAME, sensor_id=sensor, type=sensor, received_utc=at, raw="", receiver=receiver,
                    name=NAMES.get(sensor, sensor),
                    saddlebags=[saddlebag(NAME, receiver, at, None, asked=asked, errors=errors)], doc=doc)
 
@@ -138,10 +138,10 @@ def open_meteo_round(lat: float, lon: float, contact: str) -> Reading:
     errors = {}
     try:
         doc["cards"] = online.open_meteo_forecast(lat, lon, contact)
-        iolog.report("open-meteo", True, "forecast fetched")
+        iolog.report("open_meteo", True, "forecast fetched")
     except Exception as exc:
         log.warning("Open-Meteo forecast fetch failed: %s", exc)
-        iolog.report("open-meteo", False, f"forecast: {exc}")
+        iolog.report("open_meteo", False, f"forecast: {exc}")
         errors["forecast"] = str(exc)
     return reading("forecast", "api.open-meteo.com", doc, ["forecast"], errors)
 
@@ -160,7 +160,7 @@ def carry(cfg: configparser.ConfigParser, emit: Emit) -> None:
              "observation": service.every(cfg, "forecast", "observation_every", forecast.OBSERVATION_EVERY_S,
                                           forecast.OBSERVATION_FLOOR_S),
              "alerts": service.every(cfg, "forecast", "alerts_every", forecast.ALERTS_EVERY_S, forecast.ALERTS_FLOOR_S)}
-    if online.choose(cfg, "forecast", lat, lon) == "open-meteo":
+    if online.choose(cfg, "forecast", lat, lon) == "open_meteo":
         while True:
             r = open_meteo_round(lat, lon, contact)
             emit(r)
@@ -176,6 +176,6 @@ def carry(cfg: configparser.ConfigParser, emit: Emit) -> None:
 
 
 def run(cfg: configparser.ConfigParser, emit: Emit) -> None:
-    """Never returns: the station takes a transport that ends for one that finished its work."""
+    """Never returns: the station takes a source plugin that ends for one that finished its work."""
     carry(cfg, emit)
     threading.Event().wait()

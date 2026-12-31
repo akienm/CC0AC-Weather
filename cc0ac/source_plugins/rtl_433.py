@@ -46,7 +46,7 @@ from typing import Any
 from cc0ac import sensor_config
 from cc0ac.config import dongles
 from cc0ac.plugins import Setting
-from cc0ac.transports import FIELDS, Emit, Reading, derive, saddlebag
+from cc0ac.source_plugins import FIELDS, Emit, Reading, derive, saddlebag
 
 log = logging.getLogger("acurite")
 
@@ -268,7 +268,7 @@ def readings(lines: Iterable[str], receiver: str, rain: RainCounter, sensors: Co
         bag = saddlebag(NAME, receiver, received, _utc(raw.get("time")), model=raw.get("model"),
                         frequency_mhz=_scaled(raw, {"freq": 1}, 3), rssi_db=_scaled(raw, {"rssi": 1}), snr_db=snr,
                         noise_db=_scaled(raw, {"noise": 1}), line=line)
-        yield Reading(source=NAME, sensor_id=sensor_id, type=kind, received_utc=received,
+        yield Reading(source_plugin=NAME, sensor_id=sensor_id, type=kind, received_utc=received,
                       raw=line, fields=derive(fields), receiver=receiver, sensor_utc=bag["sensor_utc"],
                       channel=str(raw["channel"]) if raw.get("channel") not in (None, "") else None,
                       snr_db=snr, saddlebags=[bag])

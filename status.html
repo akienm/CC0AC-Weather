@@ -41,7 +41,7 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<h1><span id="title">CC0AC Weather</span> status <a href="/">← now</a> <a href="/charts.html">📈 Charts</a> <a href="/setup">Setup</a> <a href="/editor">Editor</a> <a href="/things">Transports, uploads, sensors</a></h1>
+<h1><span id="title">CC0AC Weather</span> status <a href="/">← now</a> <a href="/charts.html">📈 Charts</a> <a href="/setup">Setup</a> <a href="/editor">Editor</a> <a href="/things">Source plugins, uploads, sensors</a></h1>
 <div class="ts" id="written">loading…</div>
 <div class="buttons">
   <a href="/diagnostics" download>Download the diagnostics file</a>
@@ -52,7 +52,7 @@
 <div id="cards">
 <div class="card"><div class="name">This station</div><table id="station"></table></div>
 <div class="card"><div class="name">Sensors</div><table id="sensors"></table><div id="sensor_files"></div></div>
-<div class="card"><div class="name">Transports</div><table id="transports"></table></div>
+<div class="card"><div class="name">Source plugins</div><table id="source_plugins"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
 <div class="card"><div class="name">Subscribers</div><table id="subscribers"></table></div>
 <div class="card"><div class="name">Sent to</div><table id="sends"></table></div>
@@ -169,7 +169,7 @@ function show(d) {
     : `<div class="detail">${esc(f.id)}: settings from ${esc(f.file)}</div>`).join("");
 
   // The pipes readings come out of (SPEC 5.2): each plugin, on or off, and where its settings come from.
-  $("transports").innerHTML = rows(["Transport", "On", "Settings from"], (d.transports || []).map(t =>
+  $("source_plugins").innerHTML = rows(["Source plugin", "On", "Settings from"], (d.source_plugins || []).map(t =>
     `<tr><td>${esc(t.name)}${t.plugin && t.plugin !== t.name ? `<div class="detail">${esc(t.plugin)}</div>` : ""}</td>` +
     `<td>${t.problem ? `<span class="bad">left out</span><div class="detail bad">${esc(t.problem)}</div>`
                      : t.on ? "yes" : '<span class="muted">no</span>'}</td>` +
