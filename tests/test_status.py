@@ -28,7 +28,7 @@ from cc0ac import alerts        # noqa: E402
 from cc0ac import diagnostics   # noqa: E402
 from cc0ac import iolog         # noqa: E402
 from cc0ac import service       # noqa: E402
-from cc0ac.outputs import windy   # noqa: E402
+from cc0ac.subscribers import windy   # noqa: E402
 from cc0ac.sources import Reading   # noqa: E402
 
 

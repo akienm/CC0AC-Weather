@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from cc0ac import service
-from cc0ac.outputs import _station, weather_underground, weathercloud, windy
+from cc0ac.subscribers import _station, weather_underground, weathercloud, windy
 from cc0ac.sources import Reading
 
 # Windy's answer, as it came on Dec 30 2026, but three minutes from now so the wait is still ahead.

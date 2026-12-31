@@ -22,12 +22,21 @@ import urllib.parse
 
 from cc0ac import sensor_config
 from cc0ac.iolog import report
-from cc0ac.outputs._station import _utc, needs, post
+from cc0ac.subscribers._station import _utc, needs, post
 from cc0ac.sources import Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "influxdb"
+SETTINGS = (Setting("url", "Address"),
+            Setting("org", "Organization"),
+            Setting("bucket", "Bucket (InfluxDB 2, 3)"),
+            Setting("token", "Token", secret=True),
+            Setting("database", "Database (1.x)"),
+            Setting("username", "User name (1.x)"),
+            Setting("password", "Password (1.x)", secret=True),
+            Setting("measurement", "Measurement"),)
 
 
 def enabled(cfg: configparser.ConfigParser) -> bool:

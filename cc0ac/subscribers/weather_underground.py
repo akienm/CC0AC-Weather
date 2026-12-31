@@ -15,10 +15,13 @@ import logging
 from cc0ac import service
 from cc0ac.iolog import report
 from cc0ac.sources import OUTDOOR_TYPES, Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "weather-underground"
+SETTINGS = (Setting("station_id", "Station ID"),
+            Setting("station_key", "Station key", secret=True),)
 WU_URL = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
 pace = service.Pace("weather_underground")
 

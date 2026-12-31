@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import iolog   # noqa: E402
-from cc0ac.outputs import influxdb, webhook   # noqa: E402
+from cc0ac.subscribers import influxdb, webhook   # noqa: E402
 from cc0ac.sources import Reading   # noqa: E402
 
 

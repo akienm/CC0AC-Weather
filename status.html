@@ -53,6 +53,7 @@
 <div class="card"><div class="name">This station</div><table id="station"></table></div>
 <div class="card"><div class="name">Sensors</div><table id="sensors"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
+<div class="card"><div class="name">Subscribers</div><table id="subscribers"></table></div>
 <div class="card"><div class="name">Sent to</div><table id="sends"></table></div>
 <div class="card"><div class="name">Charts</div><table id="charts"></table></div>
 </div>
@@ -160,6 +161,15 @@ function show(d) {
   $("sources").innerHTML = rows(["Receiver", "Last heard", "What it heard, by day (UTC)"], (d.sources || []).map(s =>
     `<tr><td>${esc(s.name)}</td><td>${ago(s.last, QUIET_S)}</td>` +
     `<td>${s.logs.map(f => logLink(f, day(f))).join(" ") || '<span class="muted">no log kept</span>'}</td></tr>`));
+
+  // What each reading is handed to (SPEC 5.3): the database first, then each plugin.
+  $("subscribers").innerHTML = rows(["Subscriber", "Sending", "Settings from", "Asks you"], (d.subscribers || []).map(s =>
+    `<tr><td>${esc(s.name)}${s.plugin && s.plugin !== s.name ? `<div class="detail">${esc(s.plugin)}</div>` : ""}</td>` +
+    `<td>${s.problem ? `<span class="bad">left out</span><div class="detail bad">${esc(s.problem)}</div>`
+                     : s.sending ? `yes <span class="detail">${esc(s.mode || "")}</span>` : '<span class="muted">no</span>'}</td>` +
+    `<td>${esc(s.from || "")}${s.creds ? ' <span class="detail">+ .creds</span>' : ""}` +
+    `${s.warning ? `<div class="detail bad">${esc(s.warning)}</div>` : ""}</td>` +
+    `<td>${(s.questions || []).map(q => `<div class="bad">${esc(q)}</div>`).join("") || "—"}</td></tr>`));
 
   const sends = d.sends || [];
   $("sends").innerHTML = sends.length ? rows(["Service", "Last sent", "Answer", "That day", "Log, by day (UTC)"], sends.map(s => {

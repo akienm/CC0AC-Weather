@@ -15,12 +15,17 @@ import logging
 from typing import Any
 
 from cc0ac.iolog import report
-from cc0ac.outputs._station import Station, get, needs, wu_format
+from cc0ac.subscribers._station import Station, get, needs, wu_format
 from cc0ac.sources import Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "pwsweather"
+SETTINGS = (Setting("station_id", "Station ID"),
+            Setting("api_key", "API key", secret=True),
+            Setting("sensor", "Sensor (its radio ID)"),
+            Setting("every_minutes", "Every (minutes)"),)
 URL = "https://pwsupdate.pwsweather.com/api/v1/submitwx"
 station = Station("pwsweather", every_minutes=5)
 

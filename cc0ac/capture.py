@@ -81,7 +81,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, hub_point, names, pace, quakes, service
+from cc0ac import air, catalog, hub_point, names, pace, quakes, service, subscriber
 from cc0ac.recorder import (
     Recorder,
 )
@@ -203,7 +203,7 @@ def import_history(cfg: configparser.ConfigParser, args: argparse.Namespace) -> 
 
 
 def _plugins(folder: str) -> list:
-    """Every module in a plug-in folder (sources/, outputs/) beside this script."""
+    """Every module in a plug-in folder (sources/, subscribers/) beside this script."""
     here = Path(__file__).resolve().parent / folder
     return [importlib.import_module(f"cc0ac.{folder}.{p.stem}")
             for p in sorted(here.glob("*.py")) if not p.name.startswith("_")]
@@ -214,7 +214,8 @@ def load_sources() -> list:
 
 
 def load_outputs() -> list:
-    return _plugins("outputs")
+    """The subscriber plugins (subscriber.py), each loaded by its name."""
+    return [subscriber.load(name) for name in subscriber.plugin_names()]
 
 
 def _run_output(cfg: configparser.ConfigParser, output: Any, todo: queue.Queue) -> None:

@@ -27,12 +27,16 @@ import time
 
 from cc0ac import sensor_config
 from cc0ac.iolog import report
-from cc0ac.outputs._station import SOFTWARE, needs, post
+from cc0ac.subscribers._station import SOFTWARE, needs, post
 from cc0ac.sources import FIELDS, OUTDOOR_TYPES, Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "webhook"
+SETTINGS = (Setting("url", "Address"),
+            Setting("header", "Header (for a token)", secret=True),
+            Setting("every_minutes", "Every (minutes, 0 = each reading)"),)
 # The unit after the comma in each field's description: "temperature, °F" → "°F".
 UNITS = {k: d.rpartition(", ")[2] for k, d in FIELDS.items() if ", " in d}
 

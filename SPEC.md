@@ -795,6 +795,14 @@ exactly as it did:
    subscriber lists per sensor.
 6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
 
+*Built 1.8.13* (step 2, `cc0ac/subscriber.py`): `outputs/` is `subscribers/`, each plugin loaded
+by a name that must be a shipped module. Each publishes `SETTINGS` (a secret marked) and may
+publish `MODES` (uploads: push only), `sending()` and `questions(cfg, ask)`. `<name>.subscriber.ini`
+and `.creds` beside config.ini are read over the settings; a file with a problem is left out
+whole and listed with why. The database heads the Status page's Subscribers card. What a .creds
+gave is scrubbed from a diagnostics file whatever its key is called. Not yet: the pagelet (5.8),
+and a pull subscriber other than the pages. The creds split is optional; secrets.env stays.
+
 ### 5.12 Talking to a service: one piece for both directions
 
 A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber
@@ -822,7 +830,7 @@ fields are read or written.
 **Measured, the case that showed it was missing** (Dec 30): over the 7 days to Dec 30,
 Windy refused 24 uploads with 429, *"too many, come back at"* a time about 3 minutes off.
 23 of the 24 came within about a minute of the station restarting. The upload pace
-(every 5 minutes, `outputs/_station.py`) lived only in memory, so a restarted station
+(every 5 minutes, `outputs/_station.py`, now `subscribers/`) lived only in memory, so a restarted station
 uploaded on its first reading, under 5 minutes after the one before. One (Dec 27 03:25)
 was not after a restart. Only Weathercloud recognises a 429 at all, and only to word the
 error.

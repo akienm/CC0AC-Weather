@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cc0ac.outputs import _station, cwop, mqtt, pwsweather, weathercloud, windy   # noqa: E402
+from cc0ac.subscribers import _station, cwop, mqtt, pwsweather, weathercloud, windy   # noqa: E402
 from cc0ac.sources import Reading   # noqa: E402
 
 WHEN = datetime(2026, 10, 22, 0, 0, tzinfo=timezone.utc)

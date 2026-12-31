@@ -14,12 +14,17 @@ import logging
 from typing import Any
 
 from cc0ac.iolog import report
-from cc0ac.outputs._station import Station, get, needs, wu_format
+from cc0ac.subscribers._station import Station, get, needs, wu_format
 from cc0ac.sources import Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "windy"
+SETTINGS = (Setting("station_id", "Station ID"),
+            Setting("password", "Password", secret=True),
+            Setting("sensor", "Sensor (its radio ID)"),
+            Setting("every_minutes", "Every (minutes)"),)
 URL = "https://stations.windy.com/api/v2/observation/update"
 station = Station("windy", every_minutes=5)
 

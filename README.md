@@ -1384,6 +1384,27 @@ outdoor sensor heard. Readings from the hub and from a radio both count;
 internet weather never does. CWOP needs `[station] latitude` and `longitude`.
 A failed upload is logged with the network's reason.
 
+**A file of its own (1.8.13).** Any upload (these, Weather Underground, MQTT,
+webhook, InfluxDB) can instead be set in a file beside `config.ini` named
+`<name>.subscriber.ini`, with its password or key in `<name>.subscriber.creds`,
+which only you need read:
+
+    ; windy.subscriber.ini
+    [subscriber]
+    plugin = windy
+    station_id = abc123
+    every_minutes = 5
+
+    ; windy.subscriber.creds
+    password = your-windy-password
+
+What the file says is used over that section of `config.ini`, and a file of its
+own switches the upload on (`enabled = false` in it switches it off). `plugin`
+names one of the uploads in `cc0ac/subscribers/`, never a path. The station
+never serves a `.creds` file, and the Status page shows where each upload's
+settings come from, never what they are. A station without these files goes on
+as before.
+
 **Status:** the formats were checked 2026-10-21 against each network's live
 endpoint (each answers a wrong key with its own refusal) and, for CWOP, by an
 APRS parser; an accepted upload with a real account is not yet measured.
@@ -1846,7 +1867,7 @@ The shape: **sources** turn whatever a station sends (the hub's uploads, a radio
 a console) into one kind of *Reading*; the program records each Reading, keeps
 `current.json` and the database up to date, and serves the pages; **outputs** send
 Readings on (networks, MQTT). Adding a brand is a new file in `cc0ac/sources/`, adding a
-destination is a new file in `cc0ac/outputs/`; each folder's `__init__.py` says how.
+destination is a new file in `cc0ac/subscribers/`; each folder's `__init__.py` says how.
 Plain Python 3 standard library, no framework, so it runs on whatever Python the
 computer already has.
 
@@ -1889,16 +1910,16 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/sanity.py` | `[sanity]`: holds back readings no weather could produce |
 | `SUPPORTED.md` | Which brands work how, and how sure we are (made by `setup/supported.py`) |
 | `tests/` | `python3 -m unittest discover tests`; `rtl_433_samples.jsonl` is one recorded line per radio model |
-| `cc0ac/outputs/__init__.py` | How to add an output: somewhere readings are sent |
-| `cc0ac/outputs/weather_underground.py` | Uploads readings heard by radio to Weather Underground |
-| `cc0ac/outputs/mqtt.py` | Publishes readings to an MQTT broker, with Home Assistant discovery |
-| `cc0ac/outputs/_station.py` | What the weather-network outputs share: the station, its latest values, how often |
-| `cc0ac/outputs/windy.py` | Uploads the station to Windy |
-| `cc0ac/outputs/pwsweather.py` | Uploads the station to PWSweather |
-| `cc0ac/outputs/weathercloud.py` | Uploads the station to Weathercloud |
-| `cc0ac/outputs/cwop.py` | Sends the station to CWOP as an APRS weather packet |
-| `cc0ac/outputs/webhook.py` | POSTs each reading as JSON to a web address of your own |
-| `cc0ac/outputs/influxdb.py` | Writes each reading to InfluxDB 1.x, 2 or 3 |
+| `cc0ac/subscribers/__init__.py` | How to add an output: somewhere readings are sent |
+| `cc0ac/subscribers/weather_underground.py` | Uploads readings heard by radio to Weather Underground |
+| `cc0ac/subscribers/mqtt.py` | Publishes readings to an MQTT broker, with Home Assistant discovery |
+| `cc0ac/subscribers/_station.py` | What the weather-network outputs share: the station, its latest values, how often |
+| `cc0ac/subscribers/windy.py` | Uploads the station to Windy |
+| `cc0ac/subscribers/pwsweather.py` | Uploads the station to PWSweather |
+| `cc0ac/subscribers/weathercloud.py` | Uploads the station to Weathercloud |
+| `cc0ac/subscribers/cwop.py` | Sends the station to CWOP as an APRS weather packet |
+| `cc0ac/subscribers/webhook.py` | POSTs each reading as JSON to a web address of your own |
+| `cc0ac/subscribers/influxdb.py` | Writes each reading to InfluxDB 1.x, 2 or 3 |
 | `config.ini.example` | Configuration template, every option documented |
 | `weather.html` | Dashboard; reads `current.js`, `forecast.js` and `climate.js` |
 | `charts.html` | Charts over any period; reads `/history.json` |
@@ -1935,6 +1956,18 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.13** · Dec 31, 2026
+- **Subscribers** ([SPEC 5.3](SPEC.md#5-sensors-transports-and-subscribers)), the second step
+  of the new model. The uploads are now subscriber plugins, in `cc0ac/subscribers/` (until now
+  `cc0ac/outputs/`), loaded by name; the database is the first subscriber, and each upload is
+  handed what it records. An upload can have a file of its own, `<name>.subscriber.ini`, with
+  its password or key in `<name>.subscriber.creds` ([how](#weather-networks)); a file that names
+  anything but a shipped plugin is left out, and the Status page says why. Each plugin publishes
+  its settings (which of them are secret) and its answer to "are you sending?", which another
+  subscriber may ask; that is how AcuRite will ask Weather Underground, next. The Status page
+  has a Subscribers card: each one, whether it is sending, where its settings come from, and
+  anything it wants to ask you.
 
 **1.8.12** · Dec 30, 2026
 - **Uploads wait as long as the network asks, and remember across a restart**

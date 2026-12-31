@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict
 
-from cc0ac import private, sensor_config, wizard
+from cc0ac import private, sensor_config, subscriber, wizard
 from cc0ac.layout import LAYOUT, high_low, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
@@ -50,6 +50,7 @@ def load_config(path: Path) -> configparser.ConfigParser:
         cfg.read_string(read_text(path), source=str(path))
     for problem in private.problems(cfg):
         log.error("Config: %s", problem)
+    subscriber.overlay(cfg, path.parent)      # <name>.subscriber.ini and .creds, over the settings
     return cfg
 
 
@@ -57,6 +58,7 @@ def read_config(path: Path) -> configparser.ConfigParser:
     """The settings as the station reads them, without moving or adding anything."""
     cfg = private.parser(Path(path))
     cfg.read_string(read_text(Path(path)), source=str(path))
+    subscriber.overlay(cfg, Path(path).parent)
     return cfg
 
 

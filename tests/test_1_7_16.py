@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 from cc0ac import place, wizard   # noqa: E402
 from cc0ac.config import button_list   # noqa: E402
-from cc0ac.outputs import _station   # noqa: E402
+from cc0ac.subscribers import _station   # noqa: E402
 from cc0ac.sources import Reading   # noqa: E402
 
 SILVER_CITY = (32.7701, -108.2803)

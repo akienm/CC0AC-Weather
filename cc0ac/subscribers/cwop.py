@@ -21,12 +21,19 @@ import socket
 from datetime import datetime
 
 from cc0ac.iolog import report
-from cc0ac.outputs._station import SOFTWARE, VERSION, Station, needs, number
+from cc0ac.subscribers._station import SOFTWARE, VERSION, Station, needs, number
 from cc0ac.sources import Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "cwop"
+SETTINGS = (Setting("station_id", "Station ID"),
+            Setting("passcode", "Passcode", secret=True),
+            Setting("sensor", "Sensor (its radio ID)"),
+            Setting("every_minutes", "Every (minutes)"),
+            Setting("server", "Server"),
+            Setting("port", "Port"),)
 SERVER, PORT = "cwop.aprs.net", 14580
 station = Station("cwop", every_minutes=10)
 

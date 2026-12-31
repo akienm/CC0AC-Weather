@@ -15,12 +15,17 @@ import logging
 from typing import Any
 
 from cc0ac.iolog import report
-from cc0ac.outputs._station import VERSION, Station, get, needs, number
+from cc0ac.subscribers._station import VERSION, Station, get, needs, number
 from cc0ac.sources import Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "weathercloud"
+SETTINGS = (Setting("weathercloud_id", "Weathercloud ID"),
+            Setting("key", "Key", secret=True),
+            Setting("sensor", "Sensor (its radio ID)"),
+            Setting("every_minutes", "Every (minutes)"),)
 URL = "https://api.weathercloud.net/v01/set"
 station = Station("weathercloud", every_minutes=10)
 

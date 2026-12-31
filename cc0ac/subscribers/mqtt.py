@@ -28,10 +28,20 @@ from typing import Any
 from cc0ac import sensor_config
 from cc0ac.iolog import report
 from cc0ac.sources import FIELDS, Reading
+from cc0ac.subscriber import Setting
 
 log = logging.getLogger("acurite")
 
 NAME = "mqtt"
+SETTINGS = (Setting("host", "Broker host"),
+            Setting("port", "Port"),
+            Setting("username", "User name"),
+            Setting("password", "Password", secret=True),
+            Setting("topic", "Topic"),
+            Setting("client_id", "Client ID"),
+            Setting("discovery", "Home Assistant discovery"),
+            Setting("discovery_prefix", "Discovery prefix"),
+            Setting("stale_after_minutes", "Unavailable after (minutes)"),)
 KEEPALIVE = 120   # seconds; the connection is opened afresh after half that idle
 
 # Field → how Home Assistant shows it: name, unit, device_class, state_class,
