@@ -1,6 +1,6 @@
 # CC0AC Weather: spec
 
-**Version 0.8, December 30, 2026.** The designs we've agreed on but not built yet, in
+**Version 0.9, December 31, 2026.** The designs we've agreed on but not built yet, in
 the order we'll build them. The [README](README.md) says what the station does today;
 this file says what it's meant to do next, and why. A part moves out of here and into
 the README's changelog once it's built and tested.
@@ -224,14 +224,22 @@ links them: `atlas.temperature` is one thing, seen from each side.
   `{{atlas.temperature}}` means `display.dashboard.atlas.temperature` if that's set, and
   otherwise `database.atlas.temperature` (3.4.2, 3.4.5).
 - "For now" (Akien, Dec 28): five roots until building shows a sixth is needed. Building
-  showed it (Dec 31): `transport` is the sixth. The names `source.<transport>` used before
-  then (`[source.hub]`, `source.weather-service.last.ok`) stay readable as the transport's
-  (3.4.1).
+  showed it (Dec 31): `transport` is the sixth. Today's names still put transports under
+  `source` (`[source.hub]`, `source.weather-service.last.ok`); they move to `transport`
+  in the one round of renames (3.4.1, 3.4.6), not before.
 
 #### 3.4.1 A name is for ever
 
 **Once a thing is named, the name cannot change. Period** (Akien, Dec 28). It is what its
-history, its settings and every filelet that mentions it are keyed by. A thing may also
+history, its settings and every filelet that mentions it are keyed by.
+
+**With one exception: one round of renames when this piece of work is done** (Akien,
+Dec 31: *"We're still in the development phase for this piece of work. When this piece of
+work is complete we can do one round of names updates. But those will be the only names
+updates ever I think. And their job is to make anything that wound up goofy, to be less
+goofy."*). Until then names are not changed one at a time: a goofy one goes on the list
+in 3.4.6, and the round fixes them all at once. After it, the rule above holds with no
+exception. A thing may also
 have a **`display_name`**, which surfaces show in place of the name; that one can
 change any time. A thing with no `display_name` shows its name.
 
@@ -329,6 +337,19 @@ They are kept on the units, and set in display.ini:
 - The pages read them from `display.js` (`CC0AC_DISPLAY.units`), like everything else
   about how they are drawn. `current.json`, the chart data and `database.*` carry none of
   them. Tests: `tests/test_1_8_6.py`.
+
+#### 3.4.6 The one round of renames: the list
+
+What has wound up goofy, kept here until this piece of work is done and fixed in the one
+round (3.4.1). Each line: today's name, what it should say, why.
+
+- `source.<transport>` (`[source.hub]`, `[source.radio]`, `source.weather-service.*`,
+  `sources.json`) → `transport.<transport>`: they name pipes, and a source is what emits
+  (3.4.0).
+- The `transports/` modules still build readings with `Reading(source=...)` naming the
+  transport → `transport=`, for the same reason.
+- 3.4.3's heading, "Sources write channels": its "sources" are transports, and its
+  "fetched" sources are a transport doing a lookup (3.4.0, 5.2).
 
 ### 3.5 Rendering
 
@@ -595,6 +616,16 @@ transports just get it there."*). Nothing subscribes to a transport.
 - **Online feeds are sensors too** (Akien, Dec 30: *"even forecasts are sensors in this
   model. they're just sensing the outputs of other models."*). The NWS forecast for this
   spot is a sensor, and the URL transport carries it, just as the radio carries atlas.
+  Akien, Dec 31: *"The URL lookup code is a transport. But the national weather service
+  data that we're looking up is a sensor. So the forecast, the weather right now, the
+  earthquake data... Those are all sensors. Sensors that carry saddlebags for their
+  transports."* So the forecast, current conditions, earthquakes, air quality and pollen
+  are each a sensor; each of their readings carries the saddlebag of the lookup that
+  brought it (what was asked, when, and what the service answered).
+  *Measured Dec 31:* only current conditions work this way today (the `online` transport
+  emits readings with saddlebags). The forecast, earthquakes, air quality and pollen are
+  still threads of their own that fetch and write a file (`forecast.json`, `quakes.json`,
+  …) with no sensor and no saddlebag: step 7 (5.11).
 - **A sensor's identity is its name,** fixed for ever (3.4.1). One sensor can be carried by
   more than one transport: the hub and the radio both hear atlas, and atlas is still one
   sensor (Akien, Dec 30: *"the same sensors show up in both, and that's ok."*). One
@@ -767,7 +798,8 @@ the display page editor."*).
 ### 5.9 Open
 
 - ~~**The namespace.**~~ Settled Dec 31: `source` is what emits and `transport` is a
-  sixth root for what carries it (3.4.0). The old `source.<transport>` names stay readable.
+  sixth root for what carries it (3.4.0). Today's `source.<transport>` names move in the
+  one round of renames (3.4.6).
 - **The same reading from two pipes.** The hub and the radio each catch some of
   atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
   short window are one reading, carrying every saddlebag. Still to decide: the window,
@@ -802,6 +834,11 @@ exactly as it did:
 5. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
    subscriber lists per sensor.
 6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
+7. **Online data are sensors.** The forecast, earthquakes, air quality and pollen stop
+   being threads of their own: each lookup is a transport, and what it brings back is a
+   sensor's reading carrying that lookup's saddlebag, handed to its subscribers like any
+   other. What the pages read stays where it is.
+8. **The one round of renames** (3.4.1, 3.4.6), when the steps above are done.
 
 *Built 1.8.13* (step 2, `cc0ac/subscriber.py`): `outputs/` is `subscribers/`, each plugin loaded
 by a name that must be a shipped module. Each publishes `SETTINGS` (a secret marked) and may
