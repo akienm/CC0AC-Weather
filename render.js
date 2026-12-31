@@ -78,7 +78,7 @@
 
   function converted(kind, v, values, change) {
     var table = FOLLOWS[kind] ? FOLLOWS[kind][1] : KINDS[kind], chosen = FOLLOWS[kind] ? FOLLOWS[kind][0] : kind;
-    var unit = (values && values["station.units." + chosen]) || DEFAULT_UNITS[chosen];
+    var unit = (values && values["wrangler.units." + chosen]) || DEFAULT_UNITS[chosen];
     var k = table[unit] || table[DEFAULT_UNITS[chosen]];
     return { n: v * k[0] + (change ? 0 : k[1]), label: k[2], places: k[3] };
   }
@@ -410,8 +410,8 @@
   // Each picture's address carries the ten minutes it was drawn in, so the page fetches it
   // again as the service redraws it. {{=maps.count|map_gallery}}
   HTML_FORMATS.map_gallery = function (count, arg, values, name, now) {
-    var radar = values["maps.radar"] || values["forecast.radar"], lat = values["station.latitude"],
-      lon = values["station.longitude"], nws = !!values["forecast.radar"], shown = [];
+    var radar = values["maps.radar"] || values["forecast.radar"], lat = values["wrangler.latitude"],
+      lon = values["wrangler.longitude"], nws = !!values["forecast.radar"], shown = [];
     function fill(url) {
       if (!url) return url;
       if (/\{radar\}/.test(url) && !radar) return null;
@@ -543,7 +543,7 @@
         '<div class="text">' + esc(a.message) + "</div></div>";
     }).join("");
   };
-  // "updated 2 min ago · 12/28/2026, 1:17:38 PM" {{=station.written|updated_line}}
+  // "updated 2 min ago · 12/28/2026, 1:17:38 PM" {{=wrangler.written|updated_line}}
   HTML_FORMATS.updated_line = function (iso, arg, values, name, now) {
     return HTML_FORMATS.age(iso, "updated ", values, name, now) + " · " + T().full(iso);
   };
@@ -557,7 +557,7 @@
 
   HTML_FORMATS.age = function (iso, prefix, values, name, now) {
     if (!has(iso)) return "";
-    var stale = isNum(values["display.station.stale_minutes"]) ? values["display.station.stale_minutes"] : 10;
+    var stale = isNum(values["display.page.stale_minutes"]) ? values["display.page.stale_minutes"] : 10;
     var mins = (now - new Date(iso).getTime()) / 60000;
     return '<span class="' + (mins > stale ? "stale" : "ts") + '" data-age="' + esc(iso) + '" data-prefix="' +
       esc(prefix || "") + '"\n    data-stale="' + stale + '">' + esc(prefix || "") + ago(mins) + "</span>";
@@ -699,7 +699,7 @@
 
   function dayOf(ms) { return T().day(ms); }
   function clock(d) { return T().clock(d); }
-  // ── Sun and moon (sky.js works out sky.*; the station's place is station.*) ──
+  // ── Sun and moon (sky.js works out sky.*; the station's place is wrangler.*) ──
   // A time of day from a stored time: {{sky.sun.rise|clock}}.
   FORMATS.clock = function (iso) { var d = new Date(iso); return isNaN(d) ? String(iso) : clock(d); };
   // Sunrise to sunset: {{sky.sun.rise|day_length}} reads sky.sun.set beside it.
@@ -717,7 +717,7 @@
   FORMATS.moon_coming = function (full, arg, values) {
     return "full moon in " + FORMATS.moon_days(full) + " · new moon in " + FORMATS.moon_days(values["sky.moon.to_new"]);
   };
-  // {{station.latitude|degrees_of:NS}}: "32.789° N".
+  // {{wrangler.latitude|degrees_of:NS}}: "32.789° N".
   FORMATS.degrees_of = function (v, arg) {
     return isNum(v) ? Math.abs(v).toFixed(3) + "° " + (v >= 0 ? arg.charAt(0) : arg.charAt(1)) : String(v);
   };
@@ -749,12 +749,12 @@
       esc(prefix || "") + ago((now - new Date(iso).getTime()) / 60000) + "</span>";
   };
   // The year of daylight and the sun's angles (sky.js), from the station's place:
-  // {{=station.latitude|daylight_year}}.
+  // {{=wrangler.latitude|daylight_year}}.
   HTML_FORMATS.daylight_year = function (lat, arg, values, name, now) {
     var sky = root.CC0AC_SKY;
-    if (!sky || !isNum(lat) || !isNum(values["station.longitude"])) return "";
-    return sky.yearOfDaylight({ latitude: lat, longitude: values["station.longitude"],
-                                elevation_ft: values["station.elevation_ft"] }, new Date(now));
+    if (!sky || !isNum(lat) || !isNum(values["wrangler.longitude"])) return "";
+    return sky.yearOfDaylight({ latitude: lat, longitude: values["wrangler.longitude"],
+                                elevation_ft: values["wrangler.elevation_ft"] }, new Date(now));
   };
 
   function guessRow(label, value) {
@@ -831,6 +831,17 @@
     } catch (e) { return units; }
   }
 
+  // Old name prefix → today's (1.8.25, NAMES.md section 12): the wrangler's facts were
+  // station.*, and 1.8.0-1.8.24's catalog put every part under source.<old name>.
+  var RENAMED = [["station.", "wrangler."], ["display.station.", "display.page."],
+    ["source.hub.", "source_plugin.acurite_access."], ["source.radio.", "source_plugin.rtl_433."],
+    ["source.console.", "source_plugin.console."], ["source.online.", "source_plugin.online."],
+    ["source.forecast.", "source_plugin.weather_service."], ["source.air.", "source_plugin.open_meteo_air."],
+    ["source.quakes.", "source_plugin.usgs_quakes."], ["source.climate.", "process.climate."],
+    ["source.derived.", "process.derived."], ["source.sky.", "process.sky."],
+    ["source.station.", "process.wrangler."], ["source.status.", "process.status."],
+    ["source.maps.", "process.maps."]];
+
   function render(input) {
     var files = input.files || {}, units = previewed(input.units || {}), values = {}, given = input.values || {}, outside = [];
     // Inside, a database name is kept by its tail (database.atlas.temperature as
@@ -839,6 +850,16 @@
       if (k.indexOf("database.") === 0 && k.indexOf("database.display.") !== 0) values[k.slice(9)] = given[k];
       else if (k.indexOf("display.") === 0) values[k] = given[k];
       else outside.push(k);
+    });
+    // The last round's renames (NAMES.md): an owner's filelet written with an old name reads
+    // the value under its new one, and old values given (an older station) read under the new.
+    Object.keys(values).forEach(function (k) {
+      RENAMED.forEach(function (pair) {
+        [[pair[0], pair[1]], [pair[1], pair[0]]].forEach(function (to) {
+          if (k.indexOf(to[0]) === 0 && !Object.prototype.hasOwnProperty.call(values, to[1] + k.slice(to[0].length)))
+            values[to[1] + k.slice(to[0].length)] = values[k];
+        });
+      });
     });
     var surface = input.surface ? String(input.surface).split(".") : [];
     var now = isNum(input.now) ? input.now : Date.now();
@@ -852,15 +873,15 @@
     }
     if (outside.length) errors.push("not from the database, so not shown: " + outside.slice(0, 5).join(", ") +
                                     (outside.length > 5 ? " and " + (outside.length - 5) + " more" : ""));
-    // The station's time zone, as the offsets it keeps (names.py): station.zone.N.from/.offset.
+    // The station's time zone, as the offsets it keeps (names.py): wrangler.zone.N.from/.offset.
     var offsets = [];
-    for (var z = 0; z < (values["station.zone.count"] || 0); z++)
-      offsets.push([values["station.zone." + z + ".from"], values["station.zone." + z + ".offset"]]);
-    if (T()) { T().zone(offsets); T().hours24(values["station.units.clock"] === "24"); }
+    for (var z = 0; z < (values["wrangler.zone.count"] || 0); z++)
+      offsets.push([values["wrangler.zone." + z + ".from"], values["wrangler.zone." + z + ".offset"]]);
+    if (T()) { T().zone(offsets); T().hours24(values["wrangler.units.clock"] === "24"); }
     // The sun and the moon at the station, worked out here (sky.js) unless the values carry them.
-    if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["station.latitude"]) && isNum(values["station.longitude"]))
-      values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["station.latitude"],
-                                                          longitude: values["station.longitude"] }, now), values);
+    if (root.CC0AC_SKY && !has(values["sky.sun_up"]) && isNum(values["wrangler.latitude"]) && isNum(values["wrangler.longitude"]))
+      values = Object.assign({}, root.CC0AC_SKY.values({ latitude: values["wrangler.latitude"],
+                                                          longitude: values["wrangler.longitude"] }, now), values);
 
     // Records & normals: the station's own sensor, internet weather only when there is none.
     if (isNum(values["climate.sensors.count"]) && !has(values["climate.picked.count"])) {
@@ -1254,7 +1275,8 @@
 
 
   // ── The wiring (SPEC 3.10, editor step 4): sources → database → displays, and no other way.
-  // A source says what it writes (database.source.<name>.writes.*: "air.*", "<sensor>.*",
+  // Each part says what it writes (database.<root>.<name>.writes.*, the root source_plugin,
+  // source or process: "air.*", "<sensor>.*",
   // "<sensor>.dew_point"); a display reads what the renderer said it read (by_unit). So the
   // arrows are the station's own word on both sides, and there are two kinds and only two:
   // a source to a database group, and a database group to a display. A display never meets a
@@ -1274,11 +1296,17 @@
       var sn = values["database.sensors.all." + i];
       if (sn !== undefined && sn !== null) sensors.push(String(sn));
     }
-    var srcNames = {};
-    Object.keys(values).forEach(function (k) { var m = /^database\.source\.([^.]+)\./.exec(k); if (m) srcNames[m[1]] = true; });
+    // The parts that write (catalog.py, wiring.json): each source plugin, source and process
+    // describes itself under its own root (source_plugin.usgs_quakes.writes.0 = quakes.*).
+    var partIds = {};
+    Object.keys(values).forEach(function (k) {
+      var m = /^database\.(source_plugin|source|process)\.([^.]+)\.writes\.count$/.exec(k);
+      if (m) partIds[m[1] + "." + m[2]] = true;
+    });
     var edges = [], writers = {}, readers = {};
-    var sources = Object.keys(srcNames).sort().map(function (n) {
-      var g = function (f) { return values["database.source." + n + "." + f]; };
+    var sources = Object.keys(partIds).sort().map(function (id) {
+      var n = id.slice(id.indexOf(".") + 1);
+      var g = function (f) { return values["database." + id + "." + f]; };
       var writes = [];
       for (var w = 0; w < (Number(g("writes.count")) || 0); w++) if (g("writes." + w) !== undefined) writes.push(String(g("writes." + w)));
       var on = !(g("enabled") === false || g("enabled") === "false");
@@ -1286,11 +1314,12 @@
         var dot = pattern.indexOf("."), head = dot < 0 ? pattern : pattern.slice(0, dot), what = dot < 0 ? "*" : pattern.slice(dot + 1);
         (head === "<sensor>" ? sensors : [head]).forEach(function (grp) {
           if (!groupSet[grp]) return;   // nothing there yet: no arrow to a box that isn't
-          edges.push({ from: "source." + n, to: "database." + grp, what: what, on: on });
+          edges.push({ from: id, to: "database." + grp, what: what, on: on });
           (writers[grp] = writers[grp] || []).push(n);
         });
       });
-      return { id: "source." + n, name: n, about: g("about") || "", type: g("type") || "", host: g("host") || "", on: on, writes: writes };
+      return { id: id, root: id.slice(0, id.indexOf(".")), name: n, about: g("about") || "", type: g("type") || "",
+               host: g("host") || "", on: on, writes: writes };
     });
     var displays = (input.displays || []).map(function (d) {
       var id = "display." + d.surface + "." + d.root, by = {};
@@ -1308,8 +1337,8 @@
     var groups = Object.keys(groupSet).sort().map(function (grp) {
       return { id: "database." + grp, name: grp, count: counts[grp], sensor: sensors.indexOf(grp) >= 0,
                writers: writers[grp] || [], readers: readers[grp] || [],
-               // The catalog: each source writes its own description here, so it has no one writer.
-               itself: grp === "source" };
+               // The wiring: each part writes its own description under its root, so no one writer.
+               itself: grp === "source" || grp === "source_plugin" || grp === "process" };
     });
     return { sources: sources, groups: groups, displays: displays, edges: edges };
   }

@@ -72,10 +72,10 @@ class Gather(unittest.TestCase):
         self.assertEqual(self.v["front_porch.display_name"], "Front Porch!")
         self.assertEqual(self.v["atlas.icon"], "sky")
 
-    def test_station_facts_are_under_station(self):
-        self.assertEqual(self.v["station.name"], "Test station")
-        self.assertEqual(self.v["station.latitude"], 32.8)
-        self.assertEqual(self.v["station.units.temperature"], "f")
+    def test_the_wranglers_facts_are_under_wrangler(self):
+        self.assertEqual(self.v["wrangler.name"], "Test station")
+        self.assertEqual(self.v["wrangler.latitude"], 32.8)
+        self.assertEqual(self.v["wrangler.units.temperature"], "f")
 
     def test_documents_are_under_their_names_and_lists_are_numbered(self):
         self.assertEqual(self.v["air.aqi"], 29)
@@ -173,7 +173,7 @@ class ClimatePane(unittest.TestCase):
         station(folder, [ATLAS], climate=doc)
         values = names.gather(folder)
         for k, v in (units or {}).items():
-            values["station.units." + k] = v
+            values["wrangler.units." + k] = v
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": "pane_climate",
                               "surface": "dashboard", "values": names.as_database(values)})
@@ -352,7 +352,7 @@ class QuakesPane(unittest.TestCase):
         station(folder, [ATLAS], quakes=quakes)
         values = names.gather(folder)
         if units:
-            values["station.units.distance"] = units
+            values["wrangler.units.distance"] = units
         mp = display.load()
         return render.render({"files": mp["files"], "units": mp["units"], "root": root,
                               "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
@@ -497,7 +497,7 @@ class TopOfThePage(unittest.TestCase):
         self.assertTrue(html.startswith('<details class="alert group"><summary>⚠️ Weather alerts (Flood Watch, Red Flag Warning) · from '), html)
 
     def test_the_updated_line(self):
-        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"display.station.stale_minutes": 10})
+        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"display.page.stale_minutes": 10})
         self.assertTrue(html.startswith('<span class="ts" data-age="2026-12-28T20:17:38Z" data-prefix="updated "\n    '
                                         'data-stale="10">updated 2 min ago</span> · '), html)
 
@@ -827,7 +827,7 @@ class DailyPane(unittest.TestCase):
         values = names.gather(folder)
         values["sky.moon.emoji"] = "🌖"
         if units:
-            values["station.units.temperature"] = units
+            values["wrangler.units.temperature"] = units
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
                              "surface": "dashboard", "values": names.as_database(values), "now": cls.NOW})
@@ -872,7 +872,7 @@ class DailyPane(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         station(folder, [ATLAS], forecast=self.forecast())
         values = names.gather(folder)
-        values["station.units.wind"] = "kmh"
+        values["wrangler.units.wind"] = "kmh"
         mp = display.load()
         out = render.render({"files": mp["files"], "units": mp["units"], "root": "pane_daily",
                              "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
@@ -913,13 +913,13 @@ class SkyPane(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         station(folder, [ATLAS], forecast={"observation": observation} if observation else {})
         values = names.gather(folder)
-        values.pop("station.latitude", None)
+        values.pop("wrangler.latitude", None)
         if lat is not None:
-            values.update({"station.latitude": lat, "station.longitude": lon})
+            values.update({"wrangler.latitude": lat, "wrangler.longitude": lon})
         if elevation is not None:
-            values["station.elevation_ft"] = elevation
+            values["wrangler.elevation_ft"] = elevation
         if units:
-            values["station.units.distance"] = units
+            values["wrangler.units.distance"] = units
         if icon:
             values["sky.icon"] = icon
         values.update(extra or {})

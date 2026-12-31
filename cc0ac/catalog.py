@@ -1,6 +1,7 @@
 """
-Sources write channels (SPEC.md 3.4.3, 1.8): every place a value comes from, named, with
-its type and the names it writes.
+The wiring (SPEC.md 3.4.3, NAMES.md section 9): every part of the wrangler that writes
+values, under its own root, with its type and the names it writes. A source plugin carries
+readings in, a source emits, a process works things out.
 
     fetched     on a schedule: a URL, how often, a parser, the names it writes
     triggered   when something arrives: the radio, the hub's posts, a console's uploads
@@ -17,9 +18,11 @@ with settings alone, in config.ini:
 Its answer is kept as river.json beside the station's data and served under the name
 `river` (river.value.timeSeries.0...), for a filelet in the owner's display folder to show.
 
-At start the station writes sources.json: what each source is, whether it is on, and
-the names it writes. The namespace serves that under `source.<name>`, with how its last
-fetch went (iolog). A URL is never served whole (it may carry a key): only its host.
+At start the station writes wiring.json: what each part is, whether it is on, and the
+names it writes. The namespace serves that under `<root>.<name>` (source_plugin.usgs_quakes,
+process.climate, source.river), with how its last fetch went (iolog). A URL is never served
+whole (it may carry a key): only its host. Until 1.8.25 the file was sources.json, every part
+under `source.` and the old names (hub, forecast, station): OLD_NAME maps them.
 """
 
 from __future__ import annotations
@@ -41,45 +44,51 @@ log = logging.getLogger("acurite")
 
 FETCHED, TRIGGERED, PROGRAMMED = "fetched", "triggered", "programmed"
 
-# Each built-in source: its type, the config.ini section that switches it on (and how),
-# the parser (code, chosen by name), the iolog name its fetches are reported under, the
-# host it asks, and the names it writes. `<sensor>` stands for every sensor's key.
+# Each built-in part: its root (what it is), its type, the iolog name its fetches are
+# reported under, the host it asks, its pace setting, and the names it writes. `<sensor>`
+# stands for every sensor's key. Its name is the part's own name (NAMES.md sections 4-9).
+SOURCE_PLUGIN, SOURCE, PROCESS = "source_plugin", "source", "process"
+
 BUILT_IN: dict[str, dict[str, Any]] = {
-    "hub": {"type": TRIGGERED, "parser": "acurite_access", "writes": ["<sensor>.*"],
-            "about": "the AcuRite Access hub's posts"},
-    "radio": {"type": TRIGGERED, "parser": "rtl_433", "writes": ["<sensor>.*"],
-              "about": "a radio dongle decoding the sensors off the air"},
-    "console": {"type": TRIGGERED, "parser": "console", "writes": ["<sensor>.*"],
+    "acurite_access": {"root": SOURCE_PLUGIN, "type": TRIGGERED, "writes": ["<sensor>.*"],
+                       "about": "the AcuRite Access hub's posts"},
+    "rtl_433": {"root": SOURCE_PLUGIN, "type": TRIGGERED, "writes": ["<sensor>.*"],
+                "about": "a radio dongle decoding the sensors off the air"},
+    "console": {"root": SOURCE_PLUGIN, "type": TRIGGERED, "writes": ["<sensor>.*"],
                 "about": "a weather console's uploads"},
-    "online": {"type": FETCHED, "parser": "online", "log": "open_meteo", "writes": ["<sensor>.*"],
+    "online": {"root": SOURCE_PLUGIN, "type": FETCHED, "log": "open_meteo", "writes": ["<sensor>.*"],
                "about": "readings from the Weather Service or Open-Meteo, for a station without sensors"},
-    "forecast": {"type": FETCHED, "parser": "nws", "log": "weather_service", "host": "api.weather.gov",
-                 "every": ("forecast", "forecast_every"), "writes": ["forecast.*", "alerts.*"],
-                 "about": "the forecast and advisories"},
-    "air": {"type": FETCHED, "parser": "open_meteo_air", "log": "open_meteo_air",
-            "host": "air-quality-api.open-meteo.com", "every": ("air", "every"), "writes": ["air.*"],
-            "about": "air quality and pollen"},
-    "quakes": {"type": FETCHED, "parser": "usgs", "log": "usgs_quakes", "host": "earthquake.usgs.gov",
-               "every": ("quakes", "every"), "writes": ["quakes.*"],
-               "about": "earthquakes near the station"},
-    "climate": {"type": PROGRAMMED, "parser": "climate", "writes": ["climate.*"],
-                "about": "records and normals, from the station's own history (and NOAA's normals)"},
-    "measured": {"type": TRIGGERED, "parser": "measured", "writes": ["measured.*"],
+    "weather_service": {"root": SOURCE_PLUGIN, "type": FETCHED, "log": "weather_service", "host": "api.weather.gov",
+                        "every": ("forecast", "forecast_every"), "writes": ["forecast.*", "alerts.*"],
+                        "about": "the forecast and advisories"},
+    "open_meteo_air": {"root": SOURCE_PLUGIN, "type": FETCHED, "log": "open_meteo_air",
+                       "host": "air-quality-api.open-meteo.com", "every": ("air", "every"), "writes": ["air.*"],
+                       "about": "air quality and pollen"},
+    "usgs_quakes": {"root": SOURCE_PLUGIN, "type": FETCHED, "log": "usgs_quakes", "host": "earthquake.usgs.gov",
+                    "every": ("quakes", "every"), "writes": ["quakes.*"],
+                    "about": "earthquakes near the station"},
+    "measured": {"root": SOURCE, "type": TRIGGERED, "writes": ["measured.*"],
                  "about": "what you measured yourself (snow, rain), from the dashboard"},
-    "derived": {"type": PROGRAMMED, "parser": "derive",
+    "climate": {"root": PROCESS, "type": PROGRAMMED, "writes": ["climate.*"],
+                "about": "records and normals, from the station's own history (and NOAA's normals)"},
+    "derived": {"root": PROCESS, "type": PROGRAMMED,
                 "writes": ["<sensor>.dew_point", "<sensor>.feels_like", "<sensor>.heat_index",
                            "<sensor>.wind_chill", "outlook.*"],
                 "about": "dew point, feels like, the pressure outlook: worked out from other channels"},
-    "sky": {"type": PROGRAMMED, "parser": "sky", "writes": ["sky.*"],
+    "sky": {"root": PROCESS, "type": PROGRAMMED, "writes": ["sky.*"],
             "about": "sun and moon, solstices: from the clock and the station's place"},
-    "station": {"type": PROGRAMMED, "parser": "station",
-                "writes": ["station.*", "sensors.*", "advisories.*", "warnings.*"],
-                "about": "the station's own facts and checks, and its sensors in display order"},
-    "status": {"type": PROGRAMMED, "parser": "status", "writes": ["status.*"],
+    "wrangler": {"root": PROCESS, "type": PROGRAMMED,
+                 "writes": ["wrangler.*", "sensors.*", "advisories.*", "warnings.*"],
+                 "about": "the wrangler's own facts and checks, and its sensors in display order"},
+    "status": {"root": PROCESS, "type": PROGRAMMED, "writes": ["status.*"],
                "about": "how the station itself is doing (the Status page)"},
-    "maps": {"type": PROGRAMMED, "parser": "maps", "writes": ["maps.*"],
+    "maps": {"root": PROCESS, "type": PROGRAMMED, "writes": ["maps.*"],
              "about": "the pictures the Maps pane shows: their addresses, from your [maps] and the forecast's radar"},
 }
+
+# The names of 1.8.0-1.8.24's sources.json, each the part it really was (NAMES.md section 12).
+OLD_NAME = {"hub": "acurite_access", "radio": "rtl_433", "forecast": "weather_service",
+            "air": "open_meteo_air", "quakes": "usgs_quakes", "station": "wrangler"}
 
 # Names a surface sets for itself (the page's own state: hours shown, what is open), given
 # to the renderer as display.page.*; no source writes them.
@@ -92,20 +101,19 @@ NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def _on(cfg: configparser.ConfigParser, name: str) -> bool:
-    """Whether a built-in source is switched on, as the station decides it."""
+    """Whether a built-in part is switched on, as the station decides it."""
     from .source_plugins import acurite_access, console, online, rtl_433
-    if name == "hub":
+    if name == "acurite_access":
         return acurite_access.enabled(cfg)
-    if name == "radio":
+    if name == "rtl_433":
         return rtl_433.enabled(cfg)
     if name == "console":
         return console.enabled(cfg)
     if name == "online":
         return online.enabled(cfg)
-    if name in ("forecast", "air", "quakes"):
-        return cfg.getboolean(name, "enabled", fallback=False)
-    if name == "climate":
-        return True
+    section = {"weather_service": "forecast", "open_meteo_air": "air", "usgs_quakes": "quakes"}.get(name)
+    if section:
+        return cfg.getboolean(section, "enabled", fallback=False)
     return True
 
 
@@ -120,7 +128,7 @@ def own(cfg: configparser.ConfigParser, taken: set[str] = frozenset()) -> tuple[
         if not NAME.match(name):
             problems.append(f"[{section}]: a source's name is lower case letters, digits and underscores")
             continue
-        if name in BUILT_IN or name in taken:
+        if name in BUILT_IN or name in OLD_NAME or name in taken:
             problems.append(f"[{section}]: the name {name!r} is already used")
             continue
         url = cfg.get(section, "url", fallback="").strip()
@@ -136,7 +144,7 @@ def own(cfg: configparser.ConfigParser, taken: set[str] = frozenset()) -> tuple[
         except ValueError as exc:
             problems.append(f"[{section}]: {exc}")
             continue
-        found[name] = {"type": FETCHED, "parser": parser, "url": url, "every": every, "log": f"source-{name}",
+        found[name] = {"root": SOURCE, "type": FETCHED, "parser": parser, "url": url, "every": every, "log": f"source-{name}",
                        "host": urllib.parse.urlsplit(url).hostname or "", "writes": [f"{name}.*"],
                        "enabled": cfg.getboolean(section, "enabled", fallback=True), "own": True}
     return found, problems
@@ -158,7 +166,7 @@ def every_of(cfg: configparser.ConfigParser, spec: dict) -> float | None:
 
 
 def describe(cfg: configparser.ConfigParser, taken: set[str] = frozenset()) -> dict[str, dict]:
-    """What sources.json holds: every source, whether it is on, and the names it writes."""
+    """What wiring.json holds: every part, whether it is on, and the names it writes."""
     out: dict[str, dict] = {}
     for name, spec in BUILT_IN.items():
         entry = {k: v for k, v in spec.items() if k != "every"}
@@ -174,18 +182,36 @@ def describe(cfg: configparser.ConfigParser, taken: set[str] = frozenset()) -> d
 
 
 def write(cfg: configparser.ConfigParser, write_path: Path, taken: set[str] = frozenset()) -> None:
-    tmp = write_path / "sources.json.tmp"
+    tmp = write_path / "wiring.json.tmp"
     tmp.write_text(json.dumps(describe(cfg, taken), indent=1) + "\n")
-    tmp.replace(write_path / "sources.json")
+    tmp.replace(write_path / "wiring.json")
+    (write_path / "sources.json").unlink(missing_ok=True)     # 1.8.0-1.8.24's name for it
+
+
+def read(write_path: Path) -> dict[str, dict]:
+    """wiring.json, or a station's sources.json from before 1.8.25 under today's names."""
+    for name in ("wiring.json", "sources.json"):
+        try:
+            doc = json.loads((write_path / name).read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict):
+            return {}
+        out: dict[str, dict] = {}
+        for n, spec in doc.items():
+            if not isinstance(spec, dict):
+                continue
+            n = OLD_NAME.get(n, n) if name == "sources.json" else n
+            spec = dict(spec)
+            spec.setdefault("root", (BUILT_IN.get(n) or {}).get("root", SOURCE))
+            out[n] = spec
+        return out
+    return {}
 
 
 def documents(write_path: Path) -> list[str]:
-    """The owner's sources' names, each served from <name>.json (from sources.json)."""
-    try:
-        doc = json.loads((write_path / "sources.json").read_text())
-    except (OSError, ValueError):
-        return []
-    return [n for n, s in doc.items() if isinstance(s, dict) and s.get("own") and NAME.match(n)]
+    """The owner's sources' names, each served from <name>.json (from wiring.json)."""
+    return [n for n, s in read(write_path).items() if s.get("own") and NAME.match(n)]
 
 
 def writer_of(name: str, sources: dict[str, dict] | None = None, sensors: set[str] = frozenset()) -> str | None:

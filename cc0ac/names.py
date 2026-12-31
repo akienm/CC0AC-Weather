@@ -3,7 +3,7 @@ The namespace (SPEC.md 3.4, 1.8): every value the station has, under one dotted 
 
     atlas.temperature            the Atlas's temperature now, in its stored unit (°F)
     database.atlas.temperature   where that lives: readings.temp_f for the Atlas's sensor id
-    station.name                 facts every part reads
+    wrangler.name                the wrangler's own facts, which every part reads
     forecast.hourly.periods.0.temp_f   a data file, under its own name
 
 A sensor's key (`atlas`, `living_room`) is made from its name the first time the
@@ -60,9 +60,12 @@ FIELD_OF = {channel: field for field, (channel, _) in CHANNELS.items()}
 # The data files the station writes, each read under its own name.
 DOCUMENTS = ("forecast", "air", "alerts", "climate", "measured", "quakes")
 
-# The six roots (SPEC 3.4.0, NAMES.md). A sensor's key may not be one of them, nor a document's name.
-ROOTS = ("source", "source_plugin", "database", "process", "display", "station")
-RESERVED = (set(ROOTS) | set(DOCUMENTS) | set(catalog.BUILT_IN)
+# The roots (SPEC 3.4.0, NAMES.md). A sensor's key may not be one of them, nor a document's name.
+ROOTS = ("source", "source_plugin", "database", "process", "output_plugin", "display",
+         "wrangler", "outfit", "device")
+# 1.8.0-1.8.24's root for the wrangler's facts: `station.name` reads as `wrangler.name`.
+OLD_ROOT = {"station": "wrangler"}
+RESERVED = (set(ROOTS) | set(OLD_ROOT) | set(DOCUMENTS) | set(catalog.BUILT_IN) | set(catalog.OLD_NAME)
             | {"outlook", "sky", "advisories", "warnings", "sensors"})
 
 SEGMENT = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -228,15 +231,15 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     current = _read(write_path / "current.json") or {}
 
-    out["station.name"] = current.get("title")
-    out["station.version"] = current.get("version")
-    out["station.written"] = current.get("written")
-    out["station.hub"] = current.get("hub")
+    out["wrangler.name"] = current.get("title")
+    out["wrangler.version"] = current.get("version")
+    out["wrangler.written"] = current.get("written")
+    out["wrangler.hub"] = current.get("hub")
     for k, v in (current.get("station") or {}).items():
-        out[f"station.{k}"] = v
+        out[f"wrangler.{k}"] = v
     for k, v in (current.get("units") or {}).items():
-        out[f"station.units.{k}"] = v
-    _flat("station.zone", [{"from": f, "offset": o} for f, o in zone_offsets()], out)
+        out[f"wrangler.units.{k}"] = v
+    _flat("wrangler.zone", [{"from": f, "offset": o} for f, o in zone_offsets()], out)
 
     out["outlook.zambretti"] = current.get("zambretti")
     out["outlook.pressure_change_3h"] = current.get("pressure_change_3h")
@@ -279,18 +282,20 @@ def gather(write_path: Path, keys: Keys | None = None) -> dict[str, Any]:
 
     for name, items in lists.items():
         _flat(f"sensors.{name}", items, out)
-    # The sources (catalog.py, sources.json): what each is, whether it is on, what it writes,
-    # and how its last fetch went.
-    for name, spec in (_read(write_path / "sources.json") or {}).items():
-        if not isinstance(spec, dict) or not SEGMENT.match(name):
+    # The wiring (catalog.py, wiring.json): each source plugin, source and process under its
+    # own root, what it is, whether it is on, what it writes, and how its last fetch went.
+    for name, spec in catalog.read(write_path).items():
+        root = spec.get("root")
+        if root not in (catalog.SOURCE_PLUGIN, catalog.SOURCE, catalog.PROCESS) or not SEGMENT.match(name):
             continue
-        _flat(f"source.{name}", spec, out)
+        at = f"{root}.{name}"
+        _flat(at, {k: v for k, v in spec.items() if k != "root"}, out)
         sent = iolog.latest(spec["log"]) if isinstance(spec.get("log"), str) and iolog.NAME.fullmatch(spec["log"]) else None
         if sent:
-            out[f"source.{name}.last.at"] = (sent.get("last") or {}).get("at")
-            out[f"source.{name}.last.ok"] = (sent.get("last") or {}).get("ok")
-            out[f"source.{name}.last.detail"] = (sent.get("last") or {}).get("detail")
-            out[f"source.{name}.last_ok"] = sent.get("last_ok")
+            out[f"{at}.last.at"] = (sent.get("last") or {}).get("at")
+            out[f"{at}.last.ok"] = (sent.get("last") or {}).get("ok")
+            out[f"{at}.last.detail"] = (sent.get("last") or {}).get("detail")
+            out[f"{at}.last_ok"] = sent.get("last_ok")
     taken = set(keys.sensors.values()) | set(keys.retired) | RESERVED
     own_docs = [n for n in catalog.documents(write_path) if n not in taken]
     for doc in (*DOCUMENTS, *own_docs):

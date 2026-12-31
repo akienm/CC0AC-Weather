@@ -7,10 +7,10 @@
   // station's own time zone, one fixed way, never by the browser's or qjs's locale, so the
   // page reads the same wherever it is built or viewed (Akien 2026-12-28: "send our date
   // and time along and not use the system's"). The station sends its zone as the offsets it
-  // keeps (station.zone, names.py); with none, this runtime's own zone stands in.
+  // keeps (wrangler.zone, names.py); with none, this runtime's own zone stands in.
   let OFFSETS = null;           // [[from ms, minutes east of UTC], ...], oldest first
   function zone(list) { OFFSETS = Array.isArray(list) && list.length ? list : null; }
-  // 12- or 24-hour times: [units] clock, sent as station.units.clock.
+  // 12- or 24-hour times: [units] clock, sent as wrangler.units.clock.
   let H24 = false;
   function hours24(on) { H24 = !!on; }
   function offset(ms) {

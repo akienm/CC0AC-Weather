@@ -94,7 +94,7 @@ class Refresh(unittest.TestCase):
           new MutationObserver(ms => ms.forEach(m => { added += m.addedNodes.length; removed += m.removedNodes.length; }))
             .observe(document.getElementById('grid'), { childList: true, subtree: true });
           const cur = window.ACURITE_CURRENT, v = window.CC0AC_VALUES;
-          cur.written = v['database.station.written'] = '2026-12-28T20:19:38Z';
+          cur.written = v['database.wrangler.written'] = '2026-12-28T20:19:38Z';
           v['database.atlas.temperature'] += 3.2; cur.sensors[0].fields.temp_f += 3.2;
           drawCurrent(); drawForecast();
           r.after = temp().textContent;

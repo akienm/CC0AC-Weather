@@ -42,28 +42,28 @@ class BoundFields(unittest.TestCase):
         self.assertEqual(out.get("00004321", "title"), "Outside")
 
     def test_the_clock_is_set_and_cleared(self):
-        out = wizard.apply_setup(self.text, self.answers({"station.units.clock": "24"}), KEYS)
+        out = wizard.apply_setup(self.text, self.answers({"wrangler.units.clock": "24"}), KEYS)
         self.assertEqual(read(out).get("units", "clock"), "24")
-        out = wizard.apply_setup(out, self.answers({"station.units.clock": ""}), KEYS)
+        out = wizard.apply_setup(out, self.answers({"wrangler.units.clock": ""}), KEYS)
         self.assertFalse(read(out).has_option("units", "clock"))
 
     def test_a_name_the_page_cant_set_is_refused(self):
-        for bad in ({"station.units.clock": "25"}, {"station.secret": "x"}, {"nobody.display_name": "X"}):
+        for bad in ({"wrangler.units.clock": "25"}, {"station.secret": "x"}, {"nobody.display_name": "X"}):
             with self.assertRaises(ValueError, msg=bad):
                 wizard.apply_setup(self.text, self.answers(bad), KEYS)
 
     def test_the_page_is_shown_what_each_name_holds(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "names.json").write_text(json.dumps({"sensors": {"00001111": "kitchen"}, "retired": []}))
-            text = wizard.apply_setup(self.text, self.answers({"station.units.clock": "24"}), {})
+            text = wizard.apply_setup(self.text, self.answers({"wrangler.units.clock": "24"}), {})
             cfg = read(text)
             cfg.set("station", "folder", d)
             cur = wizard.setup_state(cfg, leases=Path("/nonexistent"))["current"]
             self.assertEqual(cur["keys"], {"00001111": "kitchen"})
-            self.assertEqual(cur["names"], {"station.units.clock": "24", "kitchen.display_name": "Kitchen"})
+            self.assertEqual(cur["names"], {"wrangler.units.clock": "24", "kitchen.display_name": "Kitchen"})
 
     def test_the_page_binds_its_fields_by_name(self):
-        self.assertIn('data-name="station.units.clock"', PAGE)
+        self.assertIn('data-name="wrangler.units.clock"', PAGE)
         self.assertIn('data-name="${esc(r.key)}.display_name"', PAGE)
         self.assertRegex(PAGE, r'for \(const el of document\.querySelectorAll\("\[data-name\]"\)\) names\[el\.dataset\.name\]')
         self.assertIn("    names,\n    sensors:", PAGE)

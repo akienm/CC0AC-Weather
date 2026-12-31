@@ -2040,6 +2040,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.25** · Dec 31, 2026
+- **Names, third round: the values** ([NAMES.md](NAMES.md)): the station's own facts are
+  `wrangler.*` (`wrangler.name`, `wrangler.latitude`, `wrangler.units.*`; were `station.*`).
+  The old source catalog is gone: each part that writes the database is named under its own
+  root, the source plugins as `source_plugin.acurite_access`, `source_plugin.rtl_433`,
+  `source_plugin.weather_service` and so on, the owner's measurements as `source.measured`,
+  and the climate records, sun and moon and the rest as `process.climate`, `process.sky`,
+  `process.wrangler`. They are written to `wiring.json`, which replaces `sources.json`; the
+  editor's wiring map and the status page read them from there.
+- **Every old name still reads.** A page part of your own written `{{station.name}}` or
+  `{{source.hub.enabled}}` shows the same as before, an old `sources.json` is read until the
+  station writes `wiring.json`, and none of the old names can be given to a sensor.
+
 **1.8.24** · Dec 31, 2026
 - **Names, second round: the settings files** ([NAMES.md](NAMES.md)): the settings are now
   `wrangler.ini`, `database.ini`, `source_plugin.ini`, `source.ini`, `process.ini`,

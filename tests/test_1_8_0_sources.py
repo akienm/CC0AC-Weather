@@ -45,8 +45,9 @@ class EveryShownNameHasASource(unittest.TestCase):
         self.assertEqual(set(FIELDS) - set(names.CHANNELS), set())
 
     def test_writer_of(self):
-        self.assertEqual(catalog.writer_of("quakes.items.0.mag"), "quakes")
-        self.assertEqual(catalog.writer_of("atlas.temperature", sensors={"atlas"}), "hub")
+        self.assertEqual(catalog.writer_of("quakes.items.0.mag"), "usgs_quakes")
+        self.assertEqual(catalog.writer_of("wrangler.latitude"), "wrangler")
+        self.assertEqual(catalog.writer_of("atlas.temperature", sensors={"atlas"}), "acurite_access")
         self.assertEqual(catalog.writer_of("atlas.dew_point", sensors={"atlas"}), "derived")
         self.assertIsNone(catalog.writer_of("atlas.temperature"))   # not a sensor's key
         self.assertIsNone(catalog.writer_of("nosuch.thing"))
@@ -113,12 +114,15 @@ enabled = false
         self.assertEqual(v["source.river.host"], "waterservices.example")
         self.assertIs(v["source.river.last.ok"], False)          # the failed second round
         self.assertIsNotNone(v["source.river.last_ok"])          # and when the first went through
-        self.assertTrue(v["source.hub.enabled"])
-        self.assertEqual(v["source.quakes.type"], "fetched")
+        self.assertTrue(v["source_plugin.acurite_access.enabled"])
+        self.assertEqual(v["source_plugin.usgs_quakes.type"], "fetched")
+        self.assertEqual(v["process.climate.type"], "programmed")
+        self.assertNotIn("source.hub.enabled", v)                  # 1.8.0-1.8.24's name for it
+        self.assertFalse((wp / "sources.json").exists())
         self.assertFalse(any("SECRET" in str(x) for x in v.values()), "a URL's key was served")
         self.assertNotIn("source.river.url", v)
 
-    def test_capture_writes_sources_json_and_starts_the_owners(self):
+    def test_capture_writes_wiring_json_and_starts_the_owners(self):
         src = (ROOT / "cc0ac" / "capture.py").read_text()
         self.assertIn("catalog.write(cfg, write_path, taken)", src)
         self.assertIn("catalog.start_own(", src)

@@ -70,9 +70,15 @@ Every full name starts with one of these, which says which side of a thing it is
 | `source` | what emits: each sensor, and what only it knows about itself (`source.atlas.radio_id`) |
 | `source_plugin` | the source plugins: each one's settings, its last fetch, its saddlebags (`source_plugin.rtl_433.frequency`) |
 | `database` | the channels as stored, and every value a display may read (`database.atlas.temperature`) |
-| `process` | what works things out (`process.dewpoint`) |
+| `process` | what works things out (`process.derived`, `process.climate`) |
+| `output_plugin` | the output plugins: each one's settings and its last send (`output_plugin.windy.every`) |
 | `display` | the surfaces and how each one shows things (`display.dashboard.atlas.temperature.color`) |
-| `station` | facts every root reads (`station.location`, `station.owner.name`) |
+| `wrangler` | the wrangler's own facts, which every root reads (`wrangler.name`, `wrangler.latitude`, `wrangler.units.temperature`, `wrangler.written`) |
+| `outfit` | everything one owner has, and the owner (`outfit.owner.name`): room left, not built |
+| `device` | a box's own settings (`device.<name>.brightness`): room left, not built |
+
+1.8.0–1.8.24 called the wrangler's facts `station.*`. That name is still read: a filelet
+or a value written `station.latitude` means `wrangler.latitude` (render.js `RENAMED`).
 
 ## 3 Files
 
@@ -94,7 +100,8 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | `<name>.source.ini` | one source's settings |
 | `<name>.output_plugin.ini`, `<name>.output_plugin.creds` | one output plugin's settings, and its credentials |
 | `names.json` | the keys given to sensors, and the keys retired |
-| `sources.json` | the old source catalog, written for the status page (section 9) |
+| `wiring.json` | the wiring: what each source plugin, source and process says it writes (section 9) |
+| `sources.json` | 1.8.0–1.8.24's catalog; read if `wiring.json` is not there yet, removed when it is written |
 | `current.json`, `<document>.json` | what the station writes for the pages to read |
 | `weather.db` | the database's history |
 
@@ -191,28 +198,32 @@ from `forecast.json` (`cc0ac/names.py` `DOCUMENTS`).
 | `measured` | what the owner measured by hand (snow, rain) |
 | `quakes` | earthquakes this week |
 
-## 9 The old source catalog
+## 9 The wiring
 
-The entries of `sources.json` (`cc0ac/catalog.py` `BUILT_IN`), which the status page and
-`database.source.<name>.*` read. It is from before sources and source plugins were told apart,
-so it mixes source plugins, sources and processes under one word: on the list in section 12.
+The parts that write the database, each under its own root (`cc0ac/catalog.py` `BUILT_IN`).
+Written to `wiring.json`, served as `database.<root>.<name>.*`, read by the status page and
+the editor's wiring map. An owner's own fetched sources join them as `source.<name>`.
 
-| Name | Is really |
-|---|---|
-| `hub` | the `acurite_access` source plugin |
-| `radio` | the `rtl_433` source plugin |
-| `console` | the `console` source plugin |
-| `online` | the `online` source plugin |
-| `forecast` | the `weather_service` source plugin |
-| `air` | the `open_meteo_air` source plugin |
-| `quakes` | the `usgs_quakes` source plugin |
-| `climate` | a process: records and normals |
-| `measured` | the owner's own measurements |
-| `derived` | a process: dew point, feels like, the outlook |
-| `sky` | a process: sun and moon |
-| `station` | a process: the station's own facts and checks |
-| `status` | a process: how the station is doing |
-| `maps` | a process: the Maps pane's pictures |
+| Name | Root | What it is |
+|---|---|---|
+| `acurite_access` | `source_plugin` | the AcuRite Access hub's posts |
+| `rtl_433` | `source_plugin` | the USB radio |
+| `console` | `source_plugin` | a console's own uploads |
+| `online` | `source_plugin` | current conditions from Open-Meteo |
+| `weather_service` | `source_plugin` | the forecast, alerts and the airport, from the weather service |
+| `open_meteo_air` | `source_plugin` | air quality and pollen |
+| `usgs_quakes` | `source_plugin` | earthquakes from USGS |
+| `measured` | `source` | the owner's own measurements |
+| `climate` | `process` | records and normals |
+| `derived` | `process` | dew point, feels like, the outlook |
+| `sky` | `process` | sun and moon |
+| `wrangler` | `process` | the wrangler's own facts and checks |
+| `status` | `process` | how the wrangler is doing |
+| `maps` | `process` | the Maps pane's pictures |
+
+1.8.0–1.8.24 called these `hub`, `radio`, `forecast`, `air`, `quakes` and `station`, all
+under `source.`; an old `sources.json` and old filelet names are still read (`catalog.OLD_NAME`,
+render.js `RENAMED`). None of the old names can be a sensor's key.
 
 ## 10 Display elements
 
@@ -314,8 +325,8 @@ not here.
 
 ## 11 Reserved
 
-A sensor's key may not be a root (section 2), a document (section 8), an entry of the old
-catalog (section 9), or `outlook`, `sky`, `advisories`, `warnings`, `sensors`
+A sensor's key may not be a root (section 2) or an old root (`station`), a document
+(section 8), a part of the wiring or its old name (section 9), or `outlook`, `sky`, `advisories`, `warnings`, `sensors`
 (`cc0ac/names.py` `RESERVED`): those names are taken under `database`.
 
 ## 12 Goofy: the list for the last round
@@ -326,11 +337,9 @@ piece of work is done is fixed in the last round.
 
 **Words and roots**
 
-- **The `station` root → `wrangler`** (Akien, Dec 31: face and outfit won, "agreed on all
-  counts"). `station.name`, `station.location`, `station.version`, `station.units.*` →
-  `wrangler.*`; `station.owner.*` → `outfit.owner.*`. New roots: `outfit` (the owner and
-  what they have) and `device` (a box's own settings). `wrangler.location` reads a source
-  (a GPS, or the place typed in), never a setting of its own.
+- **`wrangler.location` reads a source** (a GPS, or the place typed in), never a setting of
+  its own. Today it is still the latitude and longitude typed in. (`station.*` → `wrangler.*`
+  and the new roots `outfit` and `device`: done in 1.8.25.)
 - **"sensor" → "source"** (Akien, Dec 31: "you're right"): `source` is the word in the model
   and in names; "sensor" is plain English. Section 5 → "Sources built in", `<name>.sensor.ini`
   → `<name>.source.ini`, the sensor editor → the source editor, `Reading.sensor_id` → the
@@ -347,30 +356,19 @@ piece of work is done is fixed in the last round.
 **Source plugins** (were transports: Akien, Dec 31, "make it sensor plugins or source plugins
 for input. just 'input' is too vague for my taste")
 
-- **`source.<source plugin>`** (`source.weather_service.*`, from `sources.json`) →
-  `source_plugin.<name>.*`: they name pipes, and a source is what emits. (Their settings
-  moved in 1.8.24: `[source_plugin.acurite_access]`.)
-- **One plugin, two names** (`hub` / `acurite-access`, `radio` / `rtl_433`): the plugin's
-  name is the name. `hub` and `radio` go. A second copy of one plugin (a second radio) is
+- **One plugin, two names, still in the readings:** the receiver stored with each reading
+  is `hub` or `radio` (`cc0ac/status.py`, `cc0ac/wizard.py`, the reception figures), not
+  `acurite_access` or `rtl_433`. The wiring and the settings use the plugin's name since
+  1.8.24–1.8.25; the stored readings are history, so this one moves with a migration of the
+  readings table or is read through a map. A second copy of one plugin (a second radio) is
   room left, not built.
 - **SPEC creds examples** `wu.subscriber.creds`, `nws.transport.creds` →
   `weather_underground.output_plugin.creds`, `weather_service.source_plugin.creds`.
 
-**The old catalog (section 9) dissolves** into the three it mixes: `sources.json` goes, and
-the status page reads `source_plugin.*`, `source.*` and `process.*`.
-
-- `hub`, `radio`, `console`, `online`, `forecast`, `air`, `quakes` → the source plugins
-  `acurite_access`, `rtl_433`, `console`, `online`, `weather_service`, `open_meteo_air`,
-  `usgs_quakes`.
-- `climate`, `derived`, `sky`, `status` → processes: `process.climate`, `process.derived`,
-  `process.sky`, `process.status`. `station` (the wrangler's own facts and checks) →
-  `process.wrangler`.
-- **`measured`**, what the owner measures by hand, is a source: the owner with a ruler,
-  carried in by the dashboard's form as its source plugin (Akien: "kewl!").
-- **`maps`**: each picture's latest address is a value in the database, written by a process
-  (`process.maps`) from `[maps]` and the forecast's radar; the face reads the address and
-  fetches the picture or stream itself (Akien: "latest image url, and streams and image urls
-  as direct reads make sense to me"). Keeping the picture itself in the database is room left.
+Done in 1.8.25: the old catalog dissolved into source plugins, sources and processes, each
+under its own root (section 9); `sources.json` became `wiring.json`; `measured` is a source;
+`maps` is `process.maps`, whose values are each picture's latest address (Akien: "latest
+image url, and streams and image urls as direct reads make sense to me").
 
 **Display elements**
 

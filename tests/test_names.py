@@ -65,8 +65,8 @@ class TheDictionary(unittest.TestCase):
     def test_documents(self):
         self.same("8 Documents", set(names.DOCUMENTS))
 
-    def test_old_catalog(self):
-        self.same("9 The old source catalog", set(catalog.BUILT_IN))
+    def test_the_wiring(self):
+        self.same("9 The wiring", set(catalog.BUILT_IN))
 
     def test_display_elements(self):
         shipped = display.load(None)

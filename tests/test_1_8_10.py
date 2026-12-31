@@ -12,14 +12,14 @@ HERE = Path(__file__).resolve().parent.parent
 VALUES = {
     "database.sensors.all.count": 2, "database.sensors.all.0": "yard", "database.sensors.all.1": "den",
     "database.yard.temperature": 50, "database.yard.dew_point": 40, "database.den.temperature": 70,
-    "database.air.pm25": 4, "database.forecast.today.high": 60,
-    "database.source.hub.type": "triggered", "database.source.hub.enabled": True,
-    "database.source.hub.writes.count": 1, "database.source.hub.writes.0": "<sensor>.*",
-    "database.source.derived.type": "programmed", "database.source.derived.enabled": True,
-    "database.source.derived.writes.count": 2, "database.source.derived.writes.0": "<sensor>.dew_point",
-    "database.source.derived.writes.1": "outlook.*",
-    "database.source.air.type": "fetched", "database.source.air.enabled": False,
-    "database.source.air.writes.count": 1, "database.source.air.writes.0": "air.*",
+    "database.air.pm25": 4, "database.source_plugin.acurite_access.about": "the hub", "database.forecast.today.high": 60,
+    "database.source_plugin.acurite_access.type": "triggered", "database.source_plugin.acurite_access.enabled": True,
+    "database.source_plugin.acurite_access.writes.count": 1, "database.source_plugin.acurite_access.writes.0": "<sensor>.*",
+    "database.process.derived.type": "programmed", "database.process.derived.enabled": True,
+    "database.process.derived.writes.count": 2, "database.process.derived.writes.0": "<sensor>.dew_point",
+    "database.process.derived.writes.1": "outlook.*",
+    "database.source_plugin.open_meteo_air.type": "fetched", "database.source_plugin.open_meteo_air.enabled": False,
+    "database.source_plugin.open_meteo_air.writes.count": 1, "database.source_plugin.open_meteo_air.writes.0": "air.*",
 }
 DISPLAYS = [
     {"surface": "dashboard", "name": "Dashboard", "root": "pane_outdoor", "label": "Outdoor",
@@ -39,20 +39,20 @@ def arrows(w):
 class TheWiring(unittest.TestCase):
     def test_a_source_writes_what_it_says(self):
         w = wire()
-        self.assertIn(("source.air", "database.air"), arrows(w))
+        self.assertIn(("source_plugin.open_meteo_air", "database.air"), arrows(w))
         # "<sensor>.*" is every sensor's group; a dew point is worked out for each.
         for s in ("yard", "den"):
-            self.assertIn(("source.hub", "database." + s), arrows(w))
-            self.assertIn(("source.derived", "database." + s), arrows(w))
-        self.assertEqual({e["what"] for e in w["edges"] if e["from"] == "source.derived"}, {"dew_point"})
+            self.assertIn(("source_plugin.acurite_access", "database." + s), arrows(w))
+            self.assertIn(("process.derived", "database." + s), arrows(w))
+        self.assertEqual({e["what"] for e in w["edges"] if e["from"] == "process.derived"}, {"dew_point"})
 
     def test_no_arrow_to_a_group_with_nothing_in_it(self):
         self.assertFalse([e for e in wire()["edges"] if e["to"] == "database.outlook"])
 
     def test_a_source_turned_off_says_so(self):
         w = wire()
-        self.assertFalse(next(s for s in w["sources"] if s["name"] == "air")["on"])
-        self.assertEqual({e["on"] for e in w["edges"] if e["from"] == "source.air"}, {False})
+        self.assertFalse(next(s for s in w["sources"] if s["name"] == "open_meteo_air")["on"])
+        self.assertEqual({e["on"] for e in w["edges"] if e["from"] == "source_plugin.open_meteo_air"}, {False})
 
     def test_a_display_reads_what_the_renderer_said(self):
         e = {x["from"]: x for x in wire()["edges"] if x["to"] == "display.dashboard.pane_outdoor"}
@@ -65,15 +65,15 @@ class TheWiring(unittest.TestCase):
 
     def test_two_kinds_of_arrow_and_only_two(self):
         for f, t in arrows(wire()):
-            self.assertTrue((f.startswith("source.") and t.startswith("database.")) or
+            self.assertTrue((f.split(".")[0] in ("source_plugin", "source", "process") and t.startswith("database.")) or
                             (f.startswith("database.") and t.startswith("display.")), (f, t))
 
     def test_the_writers_and_readers_of_a_group(self):
         g = {x["name"]: x for x in wire()["groups"]}
-        self.assertEqual(sorted(g["yard"]["writers"]), ["derived", "hub"])
+        self.assertEqual(sorted(g["yard"]["writers"]), ["acurite_access", "derived"])
         self.assertTrue(g["yard"]["sensor"])
         self.assertEqual(g["forecast"]["writers"], [])     # nobody here says they write it: shown as such
-        self.assertTrue(g["source"]["itself"])               # the catalog: each source describes itself
+        self.assertTrue(g["source_plugin"]["itself"])        # the wiring: each part describes itself
 
     def test_display_names_are_where_they_are_drawn(self):
         self.assertEqual([d["id"] for d in wire()["displays"]], ["display.dashboard.pane_outdoor", "display.charts.chart.outdoor"])

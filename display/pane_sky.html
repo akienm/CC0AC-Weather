@@ -1,4 +1,4 @@
-{{if station.latitude}}<div class="card outdoor">
+{{if wrangler.latitude}}<div class="card outdoor">
     <div class="name"><span>Sun &amp; moon</span><span class="ts">{{if sky.sun_up}}☀️ sun is up{{else}}🌙 sun is down{{end}}</span></div>
     <div class="sky">
       <div class="moon">{{=sky.icon|card_icon:moon}}</div>
@@ -9,13 +9,13 @@
       {{if sky.sun.polar = day}}<div class="row"><span>🌅 Sunrise</span><span>sun stays up</span></div>{{end}}{{if sky.sun.polar = night}}<div class="row"><span>🌅 Sunrise</span><span>sun stays down</span></div>{{end}}{{if sky.sun.rise}}<div class="row"><span>🌅 Sunrise</span><span>{{sky.sun.rise|clock}}</span></div>
       <div class="row"><span>🌇 Sunset</span><span>{{sky.sun.set|clock}}</span></div>
       <div class="row"><span>⏳ Daylight</span><span>{{sky.sun.rise|day_length}}</span></div>{{end}}
-      <div class="row"><span>📍 Latitude</span><span>{{station.latitude|degrees_of:NS}}</span></div>
-      <div class="row"><span>📍 Longitude</span><span>{{station.longitude|degrees_of:EW}}</span></div>
-      {{if station.elevation_ft}}<div class="row"><span>⛰️ Elevation</span><span>{{station.elevation_ft|elevation}}</span></div>{{end}}
+      <div class="row"><span>📍 Latitude</span><span>{{wrangler.latitude|degrees_of:NS}}</span></div>
+      <div class="row"><span>📍 Longitude</span><span>{{wrangler.longitude|degrees_of:EW}}</span></div>
+      {{if wrangler.elevation_ft}}<div class="row"><span>⛰️ Elevation</span><span>{{wrangler.elevation_ft|elevation}}</span></div>{{end}}
       {{if forecast.observation.station}}{{if forecast.observation.visibility_mi}}<div class="row"><span>👁️ Visibility</span><span>{{forecast.observation.visibility_mi|visibility}}</span></div>{{end}}
       {{if forecast.observation.sky}}<div class="row"><span>🌥️ Sky</span><span>{{forecast.observation.sky}}</span></div>{{end}}
       {{if forecast.observation.clouds.count > 0}}<div class="row"><span>☁️ Clouds</span><span>{{=forecast.observation.clouds.count|clouds}}</span></div>{{end}}
       <div class="ts" style="grid-column: 1 / -1">visibility and clouds from {{if forecast.observation.name}}{{=forecast.observation.name}}{{else}}{{=forecast.observation.station}}{{end}}, {{=forecast.observation.distance_mi|distance}} away · {{=forecast.observation.time|age_plain}}; cloud heights are above the airport</div>{{end}}
     </div>
-    {{=station.latitude|daylight_year}}
+    {{=wrangler.latitude|daylight_year}}
   </div>{{end}}

@@ -47,7 +47,7 @@ class WhatTheStationHandsOver(unittest.TestCase):
         v = self.values_of(display.values_js(self.dir))
         self.assertEqual(outside(v), [])
         self.assertEqual(v["database.atlas.temperature"], 50.4)
-        self.assertEqual(v["database.source.quakes.host"], "earthquake.usgs.gov")   # what's known of a source, as stored
+        self.assertEqual(v["database.source_plugin.usgs_quakes.host"], "earthquake.usgs.gov")   # an older sources.json, read under today's names
         self.assertIn("display.layout", v)
 
     def test_the_published_values(self):

@@ -816,7 +816,7 @@ function reached(id) {
     }
   };
   if (!id.startsWith('display.')) follow(id, true);
-  if (!id.startsWith('source.')) follow(id, false);
+  if (!WIRING.sources.some(s => s.id === id)) follow(id, false);
   return {lit, edges};
 }
 function pickWire(id) {
@@ -836,9 +836,9 @@ function pickWire(id) {
         `<div class="note">${src.writes.length ? 'Nothing it says it writes is in the database yet: ' + esc(src.writes.join(', ')) : 'It says it writes nothing.'}</div>`);
   } else if (grp) {
     html = `<h3>${esc(grp.id)}</h3><div class="note">${grp.count} names${grp.sensor ? ', a sensor' : ''}.</div>` +
-      `<h3>Written by</h3>` + (grp.itself ? `<div class="note">Each source writes its own description here.</div>` :
+      `<h3>Written by</h3>` + (grp.itself ? `<div class="note">Each part writes its own description here.</div>` :
         into.map(e => `<div>${link(e.from)} <span class="note">${esc(e.what)}</span></div>`).join('') ||
-        `<div class="err">No source says it writes these.</div>`) +
+        `<div class="err">No part says it writes these.</div>`) +
       `<h3>Read by</h3>` + (out.map(e => `<div>${link(e.to)} <span class="note">${e.history ? 'its history' :
         e.names.length + ' name' + (e.names.length === 1 ? '' : 's')}</span></div>`).join('') || `<div class="note">No display reads these.</div>`) +
       `<p><button data-names="${esc(grp.id)}.">Show its names</button></p>`;

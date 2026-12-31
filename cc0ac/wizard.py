@@ -283,8 +283,10 @@ def write_sensors(text: str, names: dict[str, str], uses: dict[str, str] | None 
 # sends {name: value}, and this says where config.ini keeps each one. A sensor's <key>.display_name
 # (its key from names.json, made once and kept for ever) is its title.
 BOUND: dict[str, tuple[str, str, tuple[str, ...]]] = {
-    "station.units.clock": ("units", "clock", ("", "12", "24")),
+    "wrangler.units.clock": ("units", "clock", ("", "12", "24")),
 }
+# 1.8.0-1.8.24's names for them (a page loaded before the update): read as today's.
+OLD_BOUND = {"station.units.clock": "wrangler.units.clock"}
 
 
 def sensor_keys(cfg: configparser.ConfigParser) -> dict[str, str]:
@@ -313,6 +315,7 @@ def _bound(answers: dict, keys: Mapping[str, str]) -> tuple[dict[str, str], dict
     titles, settings = {}, {}
     for name, value in (answers.get("names") or {}).items():
         value = _one_line(value)
+        name = OLD_BOUND.get(name, name)
         head, _, leaf = str(name).rpartition(".")
         if leaf == "display_name" and head in by_key:
             if value:   # left empty, the row's own default stands (an Atlas is "Outside")
