@@ -837,6 +837,18 @@ left out whole, loudly, and listed on the Status page's Sensors card; two sensor
 `also` get neither. No `.creds`: a sensor holds no keys. One broadcast heard by two
 transports is still two readings, each with its own saddlebag (5.9 stays open).
 
+*Built 1.8.17* (step 6, `cc0ac/things.py`, `things.html`): `/things` has one editor per kind
+(transports, uploads, sensors), sharing nothing with the page editor. A transport's or a
+subscriber's card is its pagelet, drawn from the plugin's `SETTINGS`; a secret field carries
+only whether it is set, and is set or replaced, never read back. `POST /things.cgi` (the setup
+page's door: same host, same `X-CC0AC-Config` header) saves one thing: plain settings into its
+`.ini` (the existing file for that plugin or sensor, else `<name>.<kind>.ini`), secrets into its
+`.creds` (0600, its other lines kept), an owner's comments and other lines left standing. Keys
+are whitelisted against what the plugin publishes; a value is one line. Before anything is
+written, the files are read back through the station's own overlay in a folder of their own;
+a file it would leave out is refused with its reason. Then the station restarts. Users and
+logins are not part of this (5.4).
+
 ### 5.12 Talking to a service: one piece for both directions
 
 A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber

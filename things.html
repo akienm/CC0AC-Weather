@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC0AC Weather: transports, uploads, sensors</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔌</text></svg>">
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* The editors for things (SPEC 5.8). Each kind has its own, and none shares anything with
+     the page editor. A transport's or an upload's card is its pagelet: the fields its plugin
+     publishes, drawn as given; this page knows no plugin's fields itself. A credential is set
+     or replaced, never shown back. A sensor's card is its identity and its choices. A save
+     goes into the thing's own file beside config.ini, then the station restarts. */
+  :root { --bg: #000; --surface: #111; --border: #333; --text: #e8e8e8; --muted: #888; --accent: #4af; --warn: #f44;
+          --ok: #4c8; --font: "Helvetica Neue", Helvetica, Arial, Roboto, "Liberation Sans", sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; padding: 12px; }
+  h1 { font-size: 16px; color: var(--muted); letter-spacing: 1px; margin-bottom: 4px; }
+  h1 a { color: var(--accent); text-decoration: none; font-size: 13px; margin-left: 12px; letter-spacing: 0; }
+  .lede { color: var(--muted); font-size: 12px; margin-bottom: 10px; max-width: 70em; }
+  .tabs { margin-bottom: 10px; }
+  .tabs button { background: #000; color: var(--muted); border: 1px solid var(--border); padding: 4px 14px; font: inherit;
+                 cursor: pointer; }
+  .tabs button.on { color: var(--text); border-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--border); padding: 10px; }
+  .card h2 { font-size: 14px; font-weight: normal; display: flex; justify-content: space-between; gap: 8px; }
+  .card h2 .st { font-size: 11px; color: var(--muted); }
+  .card h2 .st.on { color: var(--ok); }
+  .about, .from { color: var(--muted); font-size: 11px; margin: 4px 0 8px; }
+  .problem { color: var(--warn); font-size: 12px; margin: 4px 0; }
+  label.f { display: block; margin: 6px 0 2px; color: var(--muted); font-size: 12px; }
+  input[type=text], input[type=password], select { width: 100%; background: #000; color: var(--text);
+    border: 1px solid var(--border); padding: 4px 6px; font: inherit; }
+  input.changed, select.changed { border-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .subs { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0 18px; }
+  .bar { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+  .bar button { background: #1a1a1a; color: var(--accent); border: 1px solid var(--accent); padding: 4px 12px; font: inherit;
+                cursor: pointer; }
+  .bar button:disabled { opacity: .4; cursor: default; }
+  .msg { font-size: 12px; color: var(--muted); }
+  .msg.err { color: var(--warn); }
+  .note { color: var(--muted); font-size: 12px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h1>TRANSPORTS · UPLOADS · SENSORS <a href="/status">Status</a><a href="/editor">Page editor</a><a href="/setup">Setup</a><a href="/">Dashboard</a></h1>
+<p class="lede">Sensors are what we capture; transports are the pipes their readings come out of; uploads
+  (subscribers) are who is handed them. What you save here goes into the thing's own file beside
+  config.ini (<code>&lt;name&gt;.transport.ini</code>, <code>.subscriber.ini</code>, <code>.sensor.ini</code>), a
+  password or key into its <code>.creds</code> file, and the station restarts. Saved keys are never shown back.</p>
+<div class="tabs">
+  <button data-kind="transport">Transports</button><button data-kind="subscriber">Uploads</button><button data-kind="sensor">Sensors</button>
+</div>
+<div id="problems"></div>
+<div class="grid" id="grid"></div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+let KIND = (location.hash.slice(1) || 'transport');
+let STATE = null;
+
+async function show(kind) {
+  KIND = ['transport', 'subscriber', 'sensor'].includes(kind) ? kind : 'transport';
+  history.replaceState(null, '', '#' + KIND);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === KIND));
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '<div class="note">Reading…</div>';
+  const r = await fetch('/things.json?kind=' + KIND);
+  if (!r.ok) { grid.innerHTML = `<div class="problem">${esc(await r.text())}</div>`; return; }
+  STATE = await r.json();
+  document.getElementById('problems').innerHTML = (STATE.problems || []).map(p => `<div class="problem">${esc(p)}</div>`).join('');
+  grid.innerHTML = KIND === 'sensor' ? STATE.sensors.map(sensorCard).join('') ||
+      '<div class="note">No sensors yet: they appear here once the station has heard them.</div>'
+    : STATE.things.map(pagelet).join('');
+  grid.querySelectorAll('input, select').forEach(el => el.addEventListener('input', () => mark(el)));
+  grid.querySelectorAll('input[type=checkbox]').forEach(el => el.addEventListener('change', () => mark(el)));
+  grid.querySelectorAll('.bar button').forEach(b => b.addEventListener('click', () => save(b.closest('.card'))));
+  grid.querySelectorAll('input[data-every]').forEach(el => el.addEventListener('change', () => {
+    el.closest('.card').querySelector('.subs').hidden = el.checked; }));
+}
+
+function was(el) { return el.type === 'checkbox' ? el.defaultChecked : el.tagName === 'SELECT' ? el.dataset.was : el.defaultValue; }
+function now(el) { return el.type === 'checkbox' ? el.checked : el.value; }
+function mark(el) {
+  el.classList.toggle('changed', now(el) !== was(el));
+  const card = el.closest('.card');
+  card.querySelector('.bar button').disabled = !card.querySelector('.changed');
+}
+
+function bar() { return '<div class="bar"><button disabled>Save</button><span class="msg"></span></div>'; }
+
+// A transport's or an upload's pagelet: exactly the fields its plugin publishes.
+function pagelet(t) {
+  const fields = t.fields.map(f => f.secret
+    ? `<label class="f">${esc(f.label)} 🔒</label><input type="password" data-creds="${esc(f.key)}" autocomplete="new-password"
+         placeholder="${f.set ? 'set; type to replace' : 'not set'}">`
+    : `<label class="f">${esc(f.label)}</label><input type="text" data-key="${esc(f.key)}" value="${esc(f.value)}">`).join('');
+  const mode = t.modes ? `<label class="f">Push or pull</label><select data-key="mode" data-was="${esc(t.modes[0])}">` +
+    t.modes.map(m => `<option>${esc(m)}</option>`).join('') + '</select>' : '';
+  return `<div class="card" data-name="${esc(t.plugin)}"><h2>${esc(t.name)}<span class="st${t.on ? ' on' : ''}">${t.on ? 'on' : 'off'}</span></h2>
+    <div class="about">${esc(t.about)}</div>
+    ${t.problem ? `<div class="problem">${esc(t.problem)}</div>` : ''}
+    <div class="from">Settings from ${t.file ? esc(t.file) : `config.ini [${esc(t.section)}]`}</div>
+    <div class="row"><input type="checkbox" data-key="enabled"${t.on ? ' checked' : ''}> <span>On</span></div>
+    ${mode}${fields}${bar()}</div>`;
+}
+
+// A sensor: who it is, how it's shown, which transports carry it, who is handed its readings.
+function sensorCard(s) {
+  const text = (k, label, hint) => `<label class="f">${esc(label)}${hint ? ` <span class="from">${esc(hint)}</span>` : ''}</label>` +
+    `<input type="text" data-key="${k}" value="${esc(s[k])}">`;
+  const chosen = new Set(s.subscribers.split(',').map(x => x.trim().toLowerCase().replace(/-/g, '_')).filter(Boolean));
+  const subs = STATE.subscribers.map(n => `<label><input type="checkbox" data-sub="${esc(n)}"${chosen.has(n) ? ' checked' : ''}> ${esc(n)}</label>`).join('');
+  const disp = `<select data-key="disposition" data-was="${esc(s.disposition || 'all')}">` + STATE.dispositions.map(d =>
+    `<option${(s.disposition || 'all') === d ? ' selected' : ''}>${esc(d)}</option>`).join('') + '</select>';
+  return `<div class="card" data-name="${esc(s.id)}"><h2>${esc(s.title || s.id)}<span class="st">${esc(s.id)}</span></h2>
+    <div class="from">Settings from ${s.file ? esc(s.file) : `config.ini [${esc(s.id)}]`}</div>
+    ${text('title', 'Name')}${text('icon', 'Icon')}${text('link', 'Opens')}
+    ${text('calibration', 'Calibration', 'e.g. temp_f -1.5')}
+    <label class="f">Readings are</label>${disp}
+    <div class="row"><input type="checkbox" data-key="outdoor"${/^(1|yes|true|on)$/i.test(s.outdoor) ? ' checked' : ''}> <span>Outdoors</span></div>
+    ${text('also', 'Also carried by', `transport:ID, e.g. rtl_433:1234 (${STATE.transports.join(', ')})`)}
+    <label class="f">Handed to</label>
+    <div class="row"><input type="checkbox" data-every${s.chosen ? '' : ' checked'}> <span>Every upload that's on</span></div>
+    <div class="subs"${s.chosen ? '' : ' hidden'}>${subs}</div>
+    ${bar()}</div>`;
+}
+
+async function save(card) {
+  const values = {}, creds = {};
+  card.querySelectorAll('[data-key].changed').forEach(el => {
+    values[el.dataset.key] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value; });
+  card.querySelectorAll('[data-creds].changed').forEach(el => { if (el.value) creds[el.dataset.creds] = el.value; });
+  if (KIND === 'sensor' && card.querySelector('[data-every].changed, [data-sub].changed')) {
+    values.subscribers = card.querySelector('[data-every]').checked ? null
+      : [...card.querySelectorAll('[data-sub]:checked')].map(el => el.dataset.sub).join(', ');
+  }
+  const msg = card.querySelector('.msg'), button = card.querySelector('.bar button');
+  button.disabled = true;
+  msg.className = 'msg'; msg.textContent = 'Saving…';
+  const r = await fetch('/things.cgi', {method: 'POST', headers: {'X-CC0AC-Config': 'save', 'Content-Type': 'application/json'},
+    body: JSON.stringify({kind: KIND, name: card.dataset.name, values, creds})});
+  msg.textContent = await r.text();
+  if (!r.ok) { msg.className = 'msg err'; button.disabled = false; return; }
+  setTimeout(() => show(KIND), 8000);       // the station restarts; read it again once it's back
+}
+
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.kind)));
+show(KIND);
+</script>
+</body>
+</html>

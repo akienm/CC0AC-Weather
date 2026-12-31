@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, things, units, upkeep, wizard
 from cc0ac.config import (
     from_namespace,
     read_config,
@@ -179,6 +179,15 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if path == "/update.json":
                 if self._config_allowed():
                     self._send(json.dumps(release.newest()).encode(), "application/json")
+                return
+            if path in ("/things", "/things.html"):
+                # The editors for transports, uploads and sensors (SPEC 5.8): from home only.
+                if self._config_allowed():
+                    self._send((page_dir / "things.html").read_bytes(), PAGE_TYPES[".html"])
+                return
+            if path == "/things.json":
+                if self._config_allowed():
+                    self._things_state(dict(urllib.parse.parse_qsl(url.query)).get("kind", ""))
                 return
             if path in ("/editor", "/editor.html"):
                 # The editor (SPEC 3.10): from home only, like the settings it saves.
@@ -355,7 +364,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._mcp()
                 return
             if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
-                              "/measured.cgi", "/editor.cgi"):
+                              "/measured.cgi", "/editor.cgi", "/things.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -379,6 +388,9 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if target == "/measured.cgi":
                 self._measured()
+                return
+            if target == "/things.cgi":
+                self._save_thing()
                 return
             if target == "/place.cgi":
                 self._look_up_place()
@@ -466,6 +478,48 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             alerts.mark_restart()
             restart_soon()
             self._answer(200, "Saved; restarting.")
+
+        def _things_state(self, kind: str) -> None:
+            """A kind's things for its editor, as the station would read them now. A credential's
+            value is never in it, only whether one is set."""
+            assert config_path is not None
+            try:
+                now = read_config(config_path)
+                state = things.sensors(now) if kind == "sensor" else {"things": things.pagelets(now, kind)}
+            except ValueError as e:
+                self._answer(400, str(e))
+                return
+            self._send(json.dumps(state, ensure_ascii=False).encode("utf-8"), "application/json")
+
+        def _save_thing(self) -> None:
+            """{kind, name, values, creds}: one thing's own files, then a restart. A save the
+            station would leave out is refused, and nothing is written."""
+            assert config_path is not None
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= CONFIG_MAX_BYTES:
+                self._answer(400, "Not saved: empty, or too big.")
+                return
+            try:
+                ask = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(ask, dict):
+                    raise ValueError("expected {kind, name, values}")
+                read_config(config_path)                    # the station's files lists, as they stand
+                if ask.get("kind") == "sensor":
+                    saved = things.save_sensor(config_path.parent, ask.get("name"), ask.get("values"))
+                else:
+                    saved = things.save_pagelet(config_path.parent, ask.get("kind"), ask.get("name"),
+                                                ask.get("values"), ask.get("creds"))
+            except (ValueError, LookupError, UnicodeDecodeError) as e:
+                self._answer(400, f"Not saved: {e}")
+                return
+            except OSError as e:
+                log.error("Saving a thing failed: %s", e)
+                self._answer(500, f"Not saved: {e}")
+                return
+            log.info("%s saved from %s; restarting", saved, self.client_address[0])
+            alerts.mark_restart()
+            restart_soon()
+            self._answer(200, f"Saved into {saved}; restarting.")
 
         def _measured(self) -> None:
             """Something you measured, from the dashboard: {kind, value_in, time, note} adds it,

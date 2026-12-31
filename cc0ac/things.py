@@ -1,0 +1,249 @@
+"""
+The editors for things (SPEC 5.8, 5.11 step 6): transports, subscribers and sensors.
+
+Each kind has its own editor, and none shares anything with the page editor (3.10).
+A transport's or subscriber's settings are a pagelet: the plugin publishes them,
+field by field, as SETTINGS (plugins.Setting), and which of them are credentials;
+the editor draws what it is given and knows no plugin's fields itself (5.6). A
+sensor's are its identity and choices: its title, which transports carry it under
+which IDs (`also`), its calibration, who is handed its readings.
+
+What the editor saves goes into the thing's own file beside config.ini,
+`<name>.<kind>.ini`, and a credential into `<name>.<kind>.creds`: set or replaced,
+never shown back. A save is read back through the station's own reader before it
+is written, so a file the station would leave out is never saved; and the owner's
+own lines and comments in a file stand.
+"""
+
+from __future__ import annotations
+
+import configparser
+import os
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from cc0ac import plugins, private, sensor, sensor_config, subscriber, transport, wizard
+
+KINDS = ("transport", "subscriber")
+SENSOR_KEYS = ("title", "icon", "link", "calibration", "disposition", "outdoor", "also", "subscribers")
+MAX_VALUE = 500
+
+
+def _module(kind: str) -> Any:
+    if kind not in KINDS:
+        raise ValueError(f"no editor for {kind!r}")
+    return transport if kind == "transport" else subscriber
+
+
+def _section(kind: str, plugin: Any, name: str) -> str:
+    return transport.section(plugin, name) if kind == "transport" else name
+
+
+def _file_of(kind: str, name: str) -> str | None:
+    """The file that sets this plugin up now, if one does."""
+    for f in _module(kind).FILES:
+        if f.get("plugin") == name and "problem" not in f:
+            return f["file"]
+    return None
+
+
+def _about(plugin):
+    """The first paragraph of a plugin's own words, on one line, without its section's name ("([windy])")."""
+    first = (plugin.__doc__ or "").strip().split("\n\n")[0]
+    return re.sub(r"\s*\(\[[a-z0-9_]+\]\)", "", " ".join(first.split()))
+
+
+def pagelets(cfg: configparser.ConfigParser, kind: str) -> list[dict]:
+    """Every plugin of a kind with its pagelet: the fields it publishes, each with its value
+    as the station reads it now; a credential's value never, only whether one is set."""
+    mod = _module(kind)
+    problems = {f.get("plugin"): f for f in mod.FILES if "problem" in f}
+    out = []
+    for name in mod.plugin_names():
+        plugin = mod.load(name)
+        section = _section(kind, plugin, name)
+        fields = []
+        for s in getattr(plugin, "SETTINGS", ()):
+            value = cfg.get(section, s.key, raw=True, fallback="") if cfg.has_section(section) else ""
+            fields.append({"key": s.key, "label": s.label, "secret": s.secret,
+                           **({"set": bool(value.strip())} if s.secret else {"value": value})})
+        on = transport.carrying(plugin, cfg) if kind == "transport" else subscriber.sending(plugin, cfg)
+        row = {"plugin": name, "name": getattr(plugin, "NAME", name), "section": section, "on": on,
+               "file": _file_of(kind, name), "fields": fields,
+               "about": _about(plugin)}
+        if kind == "subscriber":
+            row["modes"] = list(subscriber.modes(plugin))
+        if name in problems:
+            row["problem"] = f"{problems[name]['file']} left out: {problems[name]['problem']}"
+        out.append(row)
+    return out
+
+
+def sensors(cfg: configparser.ConfigParser) -> dict:
+    """Every sensor the settings know, with what its editor changes, and the choices it
+    offers: the transports, the subscribers, the dispositions."""
+    files = {f.get("id"): f["file"] for f in sensor.FILES if "problem" not in f}
+    rows = []
+    for sid in cfg.sections():
+        if not sensor_config.is_sensor(sid):
+            continue
+        key = sid.strip().lower()
+        row = {"id": key, "file": files.get(key)}
+        for k in SENSOR_KEYS:
+            row[k] = cfg.get(sid, k, raw=True, fallback="")
+        row["chosen"] = cfg.has_option(sid, "subscribers")      # unset: every subscriber that is sending
+        rows.append(row)
+    return {"sensors": rows,
+            "transports": transport.plugin_names(),
+            "subscribers": subscriber.plugin_names(),
+            "dispositions": list(sensor_config.DISPOSITIONS),
+            "problems": [f"{f['file']} left out: {f['problem']}" for f in sensor.FILES if "problem" in f]}
+
+
+def _clean(values: Any, allowed: set[str], what: str) -> dict[str, str | None]:
+    if values is None:
+        return {}
+    if not isinstance(values, dict):
+        raise ValueError(f"{what} should be {{key: value}}")
+    out: dict[str, str | None] = {}
+    for k, v in values.items():
+        if k not in allowed:
+            raise ValueError(f"{k!r} isn't one of its settings")
+        if v is not None:
+            if not isinstance(v, (str, int, float, bool)):
+                raise ValueError(f"{k}: a value is text")
+            v = str(v).lower() if isinstance(v, bool) else str(v)
+            if "\n" in v or "\r" in v or len(v) > MAX_VALUE:
+                raise ValueError(f"{k}: one line, at most {MAX_VALUE} characters")
+        out[k] = v
+    return out
+
+
+def _creds_text(old: str, values: dict[str, str | None]) -> str:
+    """The .creds file with these keys set (None: taken out); its other lines stand."""
+    lines, todo = [], dict(values)
+    for line in old.splitlines():
+        k = line.split("=", 1)[0].strip().lower() if "=" in line and line.strip()[:1] not in "#;" else None
+        if k in todo:
+            v = todo.pop(k)
+            if v is not None:
+                lines.append(f"{k} = {v}")
+            continue
+        lines.append(line)
+    lines += [f"{k} = {v}" for k, v in todo.items() if v is not None]
+    return "\n".join(lines) + "\n"
+
+
+def _write(path: Path, text: str, private_file: bool = False) -> None:
+    """Whole or not at all; a .creds file is the owner's alone."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        if private_file:
+            os.chmod(tmp, 0o600)
+        elif path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+        else:
+            os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _checked(folder: Path, written: dict[str, str], read_back) -> dict:
+    """Read the files as they would stand through the station's own reader, in a folder of
+    their own; its entry for the first file, or ValueError with why it would be left out."""
+    # The reader keeps what it read for the status page: the station's own lists stand.
+    kept = [(m.FILES, list(m.FILES)) for m in (transport, subscriber, sensor)]
+    kept += [(m.FROM_CREDS, set(m.FROM_CREDS)) for m in (transport, subscriber)]
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in written.items():
+                (Path(d) / name).write_text(text, encoding="utf-8")
+            cfg = private.parser(Path(d) / "config.ini")
+            found = read_back(cfg, Path(d))
+    finally:
+        for live, was in kept:
+            live.clear()
+            live.extend(was) if isinstance(live, list) else live.update(was)
+    first = next(iter(written))
+    entry = next((f for f in found if f["file"] == first), None)
+    if entry is None or "problem" in entry:
+        raise ValueError((entry or {}).get("problem", "the station wouldn't read it"))
+    return entry
+
+
+def save_pagelet(folder: Path, kind: str, name: str, values: Any = None, creds: Any = None) -> str:
+    """Save one plugin's pagelet into its own files. `values` are its plain settings (and
+    `enabled`, and a subscriber's `mode`); `creds` its credentials. A value of None takes the
+    key out of the file, so the settings say again. Returns the file it saved."""
+    mod = _module(kind)
+    if not isinstance(name, str):
+        raise ValueError("which plugin?")
+    plugin = mod.load(name)                            # a shipped plugin by name, or LookupError
+    settings = getattr(plugin, "SETTINGS", ())
+    plain = {s.key for s in settings if not s.secret} | {"enabled"} | ({"mode"} if kind == "subscriber" else set())
+    values = _clean(values, plain, "values")
+    creds = _clean(creds, {s.key for s in settings if s.secret}, "creds")
+    if not values and not creds:
+        raise ValueError("nothing to save")
+    folder = Path(folder)
+    ini_name = _file_of(kind, name) or f"{name}.{kind}.ini"
+    ini, creds_path = folder / ini_name, folder / ini_name.replace(f".{kind}.ini", f".{kind}.creds")
+    text = _read(ini)
+    if not text.strip():
+        text = f"[{kind}]\nplugin = {name}\n"
+    text = wizard.set_values(text, kind, values)
+    written = {ini.name: text}
+    creds_text = _creds_text(_read(creds_path), creds) if creds else None
+    if creds_text is not None:
+        written[creds_path.name] = creds_text
+    entry = _checked(folder, written, mod.overlay)
+    if entry.get("plugin") != name:
+        raise ValueError(f"{ini.name} sets up {entry.get('plugin')!r}, not {name}")
+    _write(ini, text)
+    if creds_text is not None:
+        _write(creds_path, creds_text, private_file=True)
+    return ini.name
+
+
+SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def save_sensor(folder: Path, sid: Any, values: Any) -> str:
+    """Save one sensor's choices into its own file. A value of None takes the key out of
+    the file, so config.ini's line says again. Returns the file it saved."""
+    if not isinstance(sid, str) or not sensor.ID.fullmatch(sid.strip().lower()) or not sensor_config.is_sensor(sid):
+        raise ValueError("which sensor? (its ID)")
+    sid = sid.strip().lower()
+    values = _clean(values, set(SENSOR_KEYS), "values")
+    if not values:
+        raise ValueError("nothing to save")
+    folder = Path(folder)
+    existing = next((f["file"] for f in sensor.FILES if f.get("id") == sid and "problem" not in f), None)
+    if existing is None:
+        from cc0ac import config            # not at the top: config reads the things' files
+        title = values.get("title") or sensor_config.title(config.read_config(folder / "config.ini"), sid)
+        stem = SLUG.sub("-", title.lower()).strip("-") or sid
+        if (folder / f"{stem}.sensor.ini").exists():
+            stem = f"{stem}-{sid}"
+        existing = f"{stem}.sensor.ini"
+    path = folder / existing
+    text = _read(path)
+    if not text.strip():
+        text = f"[sensor]\nid = {sid}\n"
+    text = wizard.set_values(text, "sensor", values)
+    entry = _checked(folder, {path.name: text}, sensor.overlay)
+    if entry.get("id") != sid:
+        raise ValueError(f"{path.name} is sensor {entry.get('id')}, not {sid}")
+    _write(path, text)
+    return path.name
+

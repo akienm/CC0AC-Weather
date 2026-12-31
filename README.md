@@ -1451,6 +1451,24 @@ sensor, its line on the setup page still saves into `config.ini`, but the file
 wins. The Sensors card on the Status page says which sensors come from a file,
 and why a file was left out if one was.
 
+**Editing them in the browser (1.8.17).** You don't have to write these files by
+hand. Open **`/things`** on the station (linked from the Status page and the page
+editor as "Transports, uploads, sensors"). It has one tab per kind:
+
+- **Transports** and **Uploads**: a card for each plugin, with exactly the settings
+  that plugin publishes, an **On** box and, for an upload, push or pull. A password
+  or key is never shown back: its box says *set* or *not set*, and typing in it
+  replaces it.
+- **Sensors**: each sensor's name, icon, link, calibration, what its readings are
+  for, outdoors or not, `also`, and which uploads get its readings.
+
+**Save** writes only the fields you changed, into that thing's own file beside
+`config.ini` (`windy.subscriber.ini`, `atlas.sensor.ini`, …), and a password or key into
+its `.creds` file, readable only by the station's user. The station first reads the
+file back the way it will on start; if it would leave the file out, nothing is
+written and the card says why. Then the station restarts. Anyone who can reach the
+setup page can use this page: there are no separate logins yet.
+
 **Status:** the formats were checked 2026-10-21 against each network's live
 endpoint (each answers a wrong key with its own refusal) and, for CWOP, by an
 APRS parser; an accepted upload with a real account is not yet measured.
@@ -1943,6 +1961,7 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/transports/__init__.py` | The Reading every transport produces, its fields and units, its saddlebag, and how to add one |
 | `cc0ac/transport.py` | Transports: loaded by name, `<name>.transport.ini` and `.creds`, the Status page's list (1.8.15) |
 | `cc0ac/sensor.py` | Sensors: `<name>.sensor.ini`, one sensor under many transports' IDs (`also`), who is handed its readings (1.8.16) |
+| `cc0ac/things.py`, `things.html` | The editors for transports, uploads and sensors at `/things`: pagelets from each plugin's settings, saves into each thing's own files (1.8.17) |
 | `cc0ac/subscriber.py` | Subscribers: loaded by name, `<name>.subscriber.ini` and `.creds`, "are you sending?" (1.8.13) |
 | `cc0ac/plugins.py` | What both share: a plugin by its name only, and reading its files and credentials |
 | `cc0ac/service.py` | Talking to a service, both ways: how often, waiting when asked (429), remembered across restarts |
@@ -2007,6 +2026,13 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.17** · Dec 31, 2026
+- **Editors for transports, uploads and sensors** ([SPEC 5.8](SPEC.md#5-sensors-transports-and-subscribers)),
+  the sixth step. `/things` draws each plugin's card from the settings the plugin publishes,
+  so the page knows no plugin's fields; a credential is set or replaced, never shown back.
+  A save goes into the thing's own file (and its `.creds`), checked through the station's own
+  reader first, then the station restarts ([how](#weather-networks)).
 
 **1.8.16** · Dec 31, 2026
 - **Sensors** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the fifth step. A
