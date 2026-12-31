@@ -489,7 +489,7 @@ function renderWarnings(data) {
   const box = document.getElementById('warnings');
   const list = (data && data.advisories) || ((data && data.warnings) || []).map(w => ({ what: w, short: w, fix: '' }));
   const open = !!box.querySelector('details[open]');
-  const unit = drawUnit('top_system_advisories', {'display.page.open': open});
+  const unit = drawUnit('notice_system_advisories', {'display.page.open': open});
   if (unit !== null) { fill(box, unit); return; }
   if (!list.length) { fill(box, ''); return; }
   const title = list.length === 1 ? `System advisory: ${esc(list[0].short)}`
@@ -513,7 +513,7 @@ function renderStationAlerts() {
   const key = JSON.stringify(list) + (window.CC0AC_VALUES || {})['database.wrangler.written'];
   if (drawn.station === key) return;
   drawn.station = key;
-  fill(document.getElementById('station-alerts'), drawUnit('top_station_alerts', {'display.page.cancelled': gone}) ?? list.map(a =>
+  fill(document.getElementById('station-alerts'), drawUnit('notice_station_alerts', {'display.page.cancelled': gone}) ?? list.map(a =>
     `<div class="alert${a.kind === 'lightning' || a.kind === 'nws' ? ' severe' : ''}">`
     + (a.id ? `<button class="cancel" title="Cancel this alert" aria-label="Cancel this alert" data-id="${esc(a.id)}">✕</button>` : '')
     + (a.since ? `<span class="when" title="${esc(new Date(a.since * 1000).toLocaleString())}">${esc(when(a.since))}</span>` : '')
@@ -539,7 +539,7 @@ const isSevere = a => a.severity === 'Extreme' || a.severity === 'Severe';
 function renderAlerts(fc) {
   const box = document.getElementById('alerts');
   const list = [...((fc && fc.alerts) || [])].sort((a, b) => isSevere(b) - isSevere(a));
-  const unit = drawUnit('top_weather_alerts', {'display.page.open': !!box.querySelector('details.group[open]')});
+  const unit = drawUnit('notice_weather_alerts', {'display.page.open': !!box.querySelector('details.group[open]')});
   if (unit !== null) { fill(box, unit); return; }
   const one = a => {
     const s = span(a.onset, a.ends);
@@ -962,7 +962,7 @@ function drawCurrent() {
     pane('p-' + n, [data.written, Units.key(), (window.CC0AC_VALUES || {})['database.wrangler.written']].join('|'),
          drawUnit('pane_' + n) ?? '');
   const w = document.getElementById('written');
-  fill(w, drawUnit('top_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`);
+  fill(w, drawUnit('row_updated') ?? `${ageSpan(data.written, 'updated ')} · ${new Date(data.written).toLocaleString()}`);
   document.getElementById('error').textContent = '';
   drawForecast();
   // Records and quakes show °F and miles too: if they came before the station's units,
@@ -1411,7 +1411,7 @@ function quakeCard(q) {
 
 function drawQuakes() {
   const q = window.ACURITE_QUAKES;
-  const line = drawUnit('quake_line') ?? quakeLine(q), box = document.getElementById('quake-line');
+  const line = drawUnit('row_quakes_felt') ?? quakeLine(q), box = document.getElementById('quake-line');
   fill(box, line);
   pane('p-quakes', [JSON.stringify(q || null), Math.floor(Date.now() / 60000), Units.key(),
                     (window.CC0AC_VALUES || {})['database.wrangler.written']].join('|'),

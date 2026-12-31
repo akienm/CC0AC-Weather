@@ -62,7 +62,7 @@ class StatusPage(unittest.TestCase):
         return out["html"]
 
     def test_the_station_card(self):
-        html = self.draw("status_station")
+        html = self.draw("card_status_station")
         self.assertIn("<td>3 h, since 12/28/2026, 2:02:14 PM</td>", html)
         self.assertIn("<td>44 days</td>", html)
         self.assertIn('<span class="" title="12/28/2026, 5:18:39 PM">81 s ago</span>', html)
@@ -72,7 +72,7 @@ class StatusPage(unittest.TestCase):
         self.assertIn('answer</span> <span class="" title="12/28/2026, 3:00:00 AM">14 h ago</span>', html)
 
     def test_a_sensor_row(self):
-        html = self.draw("status_sensors")
+        html = self.draw("card_status_sensors")
         self.assertIn("<td>hub 100% every 300 s<br>radio 95% every 16 s, SNR 21.9 dB</td>", html)
         # A held-back reading the station since worked out is not shown.
         self.assertIn('0<div class="detail bad">temperature: jumped 40° in a minute</div></td>', html)
@@ -82,10 +82,10 @@ class StatusPage(unittest.TestCase):
         self.assertIn(">radio 2026-12-29</a>", html)
 
     def test_quiet_and_failed_are_red(self):
-        html = self.draw("status_sources")
+        html = self.draw("card_status_source_plugins")
         self.assertIn('<span class="bad" title="12/28/2026, 1:00:00 PM">4 h ago</span>', html)
         self.assertIn('<span class="muted">no log kept</span>', html)
-        html = self.draw("status_sends")
+        html = self.draw("card_status_subscribers")
         self.assertIn('<span class="bad">FAILED</span> <span class="detail">503 &lt;busy&gt;</span>', html)
         self.assertIn('<div class="detail">last ok <span class="" title="12/28/2026, 5:05:00 PM">15 min ago</span></div>', html)
         self.assertIn('4 ok, <span class="bad">2 failed</span>', html)
@@ -94,14 +94,14 @@ class StatusPage(unittest.TestCase):
         doc = copy.deepcopy(STATUS)
         doc["sensors"][0]["name"] = None
         doc["sends"][0]["failed_count"] = 0
-        self.assertIn("<tr><td>00005358<div class=\"detail\">tower 00005358</div>", self.draw("status_sensors", doc))
-        self.assertIn("<td>4 ok</td>", self.draw("status_sends", doc))
+        self.assertIn("<tr><td>00005358<div class=\"detail\">tower 00005358</div>", self.draw("card_status_sensors", doc))
+        self.assertIn("<td>4 ok</td>", self.draw("card_status_subscribers", doc))
 
     def test_warnings_are_text(self):
-        self.assertEqual(self.draw("status_warnings"), "<div>low</div><div>The radio &lt;stopped&gt; &amp; restarted</div>")
+        self.assertEqual(self.draw("notice_status_warnings"), "<div>low</div><div>The radio &lt;stopped&gt; &amp; restarted</div>")
 
     def test_the_charts_card(self):
-        html = self.draw("status_charts")
+        html = self.draw("card_status_charts")
         self.assertIn("<tr><td>today</td><td>153</td><td>79</td><td>0.36 s</td><td>0.95 s</td><td>0.33 s</td></tr>", html)
         self.assertIn("<tr><td>week</td><td>0</td><td>0</td><td>—</td><td>—</td><td>—</td></tr>", html)
         self.assertIn("counted since 12/24/2026, 12:49:57 PM", html)
@@ -115,11 +115,11 @@ class StatusPage(unittest.TestCase):
         self.assertIn('<span class="muted">none made</span>', html)
         self.assertIn("<th>Running</th><td>—, since", html)
         empty["history"] = {"error": "database locked"}
-        self.assertIn('<span class="bad">database locked</span>', self.draw("status_station", empty))
+        self.assertIn('<span class="bad">database locked</span>', self.draw("card_status_station", empty))
 
     def test_a_24_hour_station(self):
         mp = display.load()
-        out = render.render({"files": mp["files"], "units": mp["units"], "root": "status_written", "surface": "status",
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "row_status_written", "surface": "status",
                              "values": {**self.zone, "database.wrangler.units.clock": "24"}, "status": STATUS, "now": NOW})
         self.assertEqual(out["html"], "version 1.8.0/1 · as of 12/28/2026, 17:18:39 (MST)")
 

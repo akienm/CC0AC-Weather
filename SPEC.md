@@ -327,14 +327,14 @@ source.atlas.temperature  →  database.atlas.temperature  →  display.dashboar
 
 **A display setting is a property of its display element** (1.8.6). How a thing is shown
 is never data: which panes the dashboard shows and in what order (`page_dashboard.panes`),
-the outdoor chart's lines (`chart.outdoor.lines`), today's high and low beside the outdoor
-temperature (`outdoor_card.high_low`), and the order of a card's rows (its `children`).
+the outdoor chart's lines (`chart_outdoor.lines`), today's high and low beside the outdoor
+temperature (`card_outdoor.high_low`), and the order of a card's rows (its `children`).
 They are kept on the units, and set in display.ini:
 
 - **`[display.<unit>]`, a property at a time**, over the shipped unit. This is every
   station's own layer, the one the setup page writes and the editor will write;
-  `[display.outdoor_card]` `high_low = true` turns on the high and low. A unit's name may
-  have dots in it (`[display.chart.outdoor]`), and a dotted section is never read as a sensor.
+  `[display.card_outdoor]` `high_low = true` turns on the high and low. A unit's name may
+  have dots in it (`[display.widget.days]`), and a dotted section is never read as a sensor.
 - **The older forms still count**, under it: `[layout] dashboard / outdoor_chart /
   high_low` and `[outdoor_rows]` / `[sensor_rows]` (`1 = pressure`: listed rows first, the
   rest after in their usual order). The setup page moves what it saves out of `[layout]`.
@@ -510,7 +510,7 @@ only to the station's own network like setup, and never published.
 - **Built in steps, each released on its own:**
   1. **Look (1.8.7):** every database name with its value and who shows it; every surface
      as a tree of its elements, each with its properties, what it reads and a live
-     preview. Nothing is written. A pick is a link (`/editor#unit=row.wind`,
+     preview. Nothing is written. A pick is a link (`/editor#unit=row_wind`,
      `/editor#name=database.atlas.temperature`).
   2. **Properties (1.8.8):** change an element's properties with a live preview; saving
      writes its `[display.<unit>]` section, the station's own layer, as the setup page does

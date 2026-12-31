@@ -1,0 +1,1 @@
+<div class="card"><div class="name">{{@title}}</div><table>{{if status.sends.count > 0}}<tr><th>Service</th><th>Last sent</th><th>Answer</th><th>That day</th><th>Log, by day (UTC)</th></tr>{{repeat status.sends item_status_subscriber}}{{else}}<tr><td class="muted">Nothing sent yet since this version started.</td></tr>{{end}}</table></div>

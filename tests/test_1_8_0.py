@@ -406,14 +406,14 @@ class QuakesPane(unittest.TestCase):
         self.assertEqual(self.draw("pane_quakes", {"errors": {}})["html"].strip(), "")
 
     def test_the_line_names_the_one_most_felt(self):
-        self.assertEqual(self.draw("quake_line", self.doc([]))["html"], "")
+        self.assertEqual(self.draw("row_quakes_felt", self.doc([]))["html"], "")
         felt = [self.quake(0, mmi=2.6), self.quake(1, mmi=4.1, mag=4.44, dir="SSE", t=1798489200 - 3 * 86400)]
-        html = self.draw("quake_line", self.doc([], felt))["html"]
+        html = self.draw("row_quakes_felt", self.doc([], felt))["html"]
         self.assertTrue(html.startswith('<a href="https://usgs.test/?a=1&amp;b=1" target="_blank" rel="noopener">'
                                         "🫨 Earthquake M4.4 · 12 mi SSE · 5 mi deep · 3 days ago"), html)
         self.assertIn('<span class="ts">· and 1 more likely felt today</span>', html)
         self.assertIn('<div class="ts">Dublin &amp; &lt;Pleasanton&gt; · likely felt here · from USGS</div></a>', html)
-        html = self.draw("quake_line", self.doc([], felt[:1]))["html"]
+        html = self.draw("row_quakes_felt", self.doc([], felt[:1]))["html"]
         self.assertIn("· 1 h ago<div", html)
         self.assertNotIn("more likely felt", html)
 
@@ -443,12 +443,12 @@ class TopOfThePage(unittest.TestCase):
         return out["html"]
 
     def test_system_advisories_fold_into_one_line(self):
-        self.assertEqual(self.draw("top_system_advisories", {"advisories": []}), "")
-        one = self.draw("top_system_advisories", {"advisories": [{"what": "Porch battery low", "short": "Battery & co",
+        self.assertEqual(self.draw("notice_system_advisories", {"advisories": []}), "")
+        one = self.draw("notice_system_advisories", {"advisories": [{"what": "Porch battery low", "short": "Battery & co",
                                                                   "fix": "", "since": self.T - 600}]})
         self.assertTrue(one.startswith('<details class="warning"><summary>🛠️ System advisory: Battery &amp; co</summary>'), one)
         self.assertRegex(one, r'<div class="item">Porch battery low <span class="when">since 1:10 PM</span></div></details>$')
-        two = self.draw("top_system_advisories", {"advisories": [{"what": "Disk <sda>", "short": "Disk", "fix": "Replace it"},
+        two = self.draw("notice_system_advisories", {"advisories": [{"what": "Disk <sda>", "short": "Disk", "fix": "Replace it"},
                                                                   {"what": "Backup", "short": "Backup", "fix": ""}]},
                         extra={"display.page.open": True})
         self.assertTrue(two.startswith('<details class="warning" open><summary>🛠️ System advisories (Disk, Backup)</summary>'), two)
@@ -459,21 +459,21 @@ class TopOfThePage(unittest.TestCase):
                               "message": "Strike <3 mi>"},
                              {"id": "x2", "kind": "freeze", "title": "pipes", "message": "Cold"},
                              {"kind": "other", "title": "no id", "message": "m"}]}
-        html = self.draw("top_station_alerts", alerts=alerts)
+        html = self.draw("notice_station_alerts", alerts=alerts)
         self.assertEqual(html.count('<div class="alert'), 3)
         self.assertTrue(html.startswith('<div class="alert severe"><button class="cancel" title="Cancel this alert" '
                                         'aria-label="Cancel this alert" data-id="x1">✕</button><span class="when" title="'), html)
         self.assertIn("<b>🔔 Lightning nearby</b><div class=\"text\">Strike &lt;3 mi&gt;</div>", html)
         self.assertIn('<div class="alert"><b>🔔 No id</b>', html)
-        html = self.draw("top_station_alerts", alerts=alerts, extra={"display.page.cancelled": ["x1", "x2"]})
+        html = self.draw("notice_station_alerts", alerts=alerts, extra={"display.page.cancelled": ["x1", "x2"]})
         self.assertEqual(html.count('<div class="alert'), 1)
         self.assertNotIn("Lightning", html)
 
     def test_weather_alerts_one_opens_to_its_text(self):
-        self.assertEqual(self.draw("top_weather_alerts", forecast={"alerts": []}), "")
+        self.assertEqual(self.draw("notice_weather_alerts", forecast={"alerts": []}), "")
         fc = {"alerts": [{"event": "Winter Storm Warning", "severity": "Severe", "onset": "2026-12-27T22:00:00-07:00",
                           "ends": None, "headline": "Snow & ice", "description": "Lots", "instruction": None}]}
-        html = self.draw("top_weather_alerts", forecast=fc)
+        html = self.draw("notice_weather_alerts", forecast=fc)
         self.assertTrue(html.startswith('<details class="alert severe"><summary>⚠️ Winter Storm Warning · from '), html)
         self.assertTrue(html.endswith('<div class="text">Snow &amp; ice\n\nLots</div></details>'), html)
 
@@ -485,7 +485,7 @@ class TopOfThePage(unittest.TestCase):
              "ends": "2026-12-30T09:00:00-07:00", "headline": "c"},
             {"event": "Wind Advisory", "severity": "Moderate", "onset": "2026-12-30T10:00:00-07:00", "ends": "2026-12-30T18:00:00-07:00",
              "headline": "w2"}]}
-        html = self.draw("top_weather_alerts", forecast=fc, extra={"display.page.open": True})
+        html = self.draw("notice_weather_alerts", forecast=fc, extra={"display.page.open": True})
         self.assertRegex(html, r'^<details class="alert group severe" open><summary>⚠️ Weather advisories '
                                r'\(Cold Weather, Wind ×2\) · until .+</summary><details class="alert severe">')
         self.assertLess(html.index(">c</div>"), html.index(">w1</div>"))
@@ -493,11 +493,11 @@ class TopOfThePage(unittest.TestCase):
         # Kinds that differ are "Weather alerts"; a group with an open end runs "from" its first start.
         fc = {"alerts": [{"event": "Flood Watch", "severity": "Moderate", "ends": "2026-12-29T05:00:00-07:00"},
                          {"event": "Red Flag Warning", "severity": "Moderate", "onset": "2026-12-27T05:00:00-07:00"}]}
-        html = self.draw("top_weather_alerts", forecast=fc)
+        html = self.draw("notice_weather_alerts", forecast=fc)
         self.assertTrue(html.startswith('<details class="alert group"><summary>⚠️ Weather alerts (Flood Watch, Red Flag Warning) · from '), html)
 
     def test_the_updated_line(self):
-        html = self.draw("top_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"display.page.stale_minutes": 10})
+        html = self.draw("row_updated", {"written": "2026-12-28T20:17:38Z"}, extra={"display.page.stale_minutes": 10})
         self.assertTrue(html.startswith('<span class="ts" data-age="2026-12-28T20:17:38Z" data-prefix="updated "\n    '
                                         'data-stale="10">updated 2 min ago</span> · '), html)
 
@@ -595,14 +595,14 @@ class DisplayMap(unittest.TestCase):
     def test_the_owner_adds_and_replaces(self):
         own = Path(tempfile.mkdtemp())
         (own / "display").mkdir()
-        (own / "display" / "rain_card.html").write_text("mine\n")
+        (own / "display" / "card_rain.html").write_text("mine\n")
         (own / "display" / "kind.reading.html").write_text("{{@value}}")
         (own / "display" / "extra.ini").write_text("[pane_rooms]\nkind = group\ntitle = Rooms\n")
         mp = display.load(own)
-        self.assertEqual(mp["files"]["rain_card"], "mine")
+        self.assertEqual(mp["files"]["card_rain"], "mine")
         self.assertEqual(mp["files"]["kind:reading"], "{{@value}}")
         self.assertEqual(mp["units"]["pane_rooms"]["title"], "Rooms")
-        self.assertIn("temperature_card", mp["files"])   # the shipped ones stay
+        self.assertIn("card_temperature", mp["files"])   # the shipped ones stay
 
     def test_the_station_serves_both_scripts_also_from_outside(self):
         root = Path(tempfile.mkdtemp())
@@ -1091,7 +1091,7 @@ class StationClock(unittest.TestCase):
         values = names.gather(folder)
         self.zone("America/Denver")
         mp = display.load()
-        out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "row_updated",
                              "surface": "dashboard", "values": names.as_database(values), "now": self.NOW})
         self.assertEqual(out["errors"], [])
         self.assertIn("12/29/2026, 7:17:38 AM", out["html"])
@@ -1122,6 +1122,6 @@ class StationClock(unittest.TestCase):
         doc.update(written="2026-12-28T20:17:38Z", units={"temperature": "f", "clock": "24"})
         (folder / "current.json").write_text(json.dumps(doc))
         mp = display.load()
-        out = render.render({"files": mp["files"], "units": mp["units"], "root": "top_updated",
+        out = render.render({"files": mp["files"], "units": mp["units"], "root": "row_updated",
                              "surface": "dashboard", "values": names.database(folder), "now": self.NOW})
         self.assertIn("12/28/2026, 13:17:38<", out["html"] + "<")

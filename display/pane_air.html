@@ -3,12 +3,12 @@
     <div class="rows">
       {{if air.aqi}}<div class="row"><span>US AQI</span><span>{{=air.aqi|aqi}}</span></div>{{end}}
       {{if air.main_pollutant}}<div class="row"><span>Mostly from</span><span>{{=air.main_pollutant}}</span></div>{{end}}
-      {{repeat air.days air_peak}}
+      {{repeat air.days item_air_peak}}
       {{if air.pollutants.pm2_5.value}}<div class="row"><span>PM2.5</span><span>{{air.pollutants.pm2_5.value|ug}}</span></div>{{end}}
       {{if air.pollutants.pm10.value}}<div class="row"><span>PM10</span><span>{{air.pollutants.pm10.value|ug}}</span></div>{{end}}
       {{if air.pollutants.ozone.value}}<div class="row"><span>Ozone</span><span>{{air.pollutants.ozone.value|ug}}</span></div>{{end}}
       {{if air.uv_index}}<div class="row"><span>☀️ UV index</span><span>{{air.uv_index|tenths}}</span></div>{{end}}
-      {{repeat air.pollen air_pollen}}{{=air.pollen_forecast|pollen_rows}}
+      {{repeat air.pollen item_pollen}}{{=air.pollen_forecast|pollen_rows}}
     </div>
     <div class="ts" style="margin-top:8px">{{=air.source}} · an estimate for this spot, not a monitor{{if air.pollen_forecast.days.count}} · pollen: {{=air.pollen_forecast.source}}{{end}}</div>
     <div class="ts overtime" style="margin-top:4px">📈 over time: <a style="color:var(--accent)" href="charts.html?chart=air#week">7 days</a> · <a style="color:var(--accent)" href="charts.html?chart=air#month">30 days</a> · <a style="color:var(--accent)" href="charts.html?chart=pollen#year">pollen this year</a></div>

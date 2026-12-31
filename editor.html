@@ -152,11 +152,11 @@ const canonical = n => /^(database|display)\./.test(n) ? n : 'database.' + n;
 // The surfaces and the elements each draws at its top, as their pages draw them.
 function surfaces() {
   const dash = VIEW.page_dashboard || {};
-  const tops = Object.keys(VIEW).filter(u => u.startsWith('top_'));
+  const tops = listOf(dash.top).filter(u => u in VIEW || u in FILES);
   return [
     {name: 'Dashboard', surface: 'dashboard', unit: 'page_dashboard',
      roots: tops.concat(listOf(dash.panes).map(p => 'pane_' + p).filter(u => u in VIEW || u in FILES))},
-    {name: 'Status', surface: 'status', unit: 'page_status', roots: Object.keys(VIEW).filter(u => u.startsWith('status_'))},
+    {name: 'Status', surface: 'status', unit: 'page_status', roots: Object.keys(VIEW).filter(u => /^[a-z]+_status_/.test(u))},
     {name: 'Phone widget', surface: 'widget', unit: 'widget', roots: listOf((VIEW.widget || {}).children), cells: true},
     // Charts are drawn by the charts page's own code from the readings' history; their elements
     // hold only properties (the lines shown), so there is nothing to render here.
@@ -461,7 +461,8 @@ function elementFor(name, container) {
   const props = {kind: nb.kind};
   if (textual) props.text = text;
   else { props.label = words(parts[parts.length - 1]); props.value = ref; if (fmt) props.format = fmt; }
-  const stem = (textual ? container.split('.')[0] : nb.kind) + '.' + (ref.startsWith('.') ? ref.slice(1) : parts.join('.')).replace(/\./g, '_');
+  // <kind>_<name> (NAMES.md 10): row_atlas_uv. Text a widget line uses is a part of it: widget.atlas_uv.
+  const stem = (textual ? container.split('.')[0] + '.' : nb.kind + '_') + (ref.startsWith('.') ? ref.slice(1) : parts.join('.')).replace(/\./g, '_');
   let u = stem, i = 2;
   while (u in VIEW || u in ED.came || u in FILES || u in EDITS) u = stem + '_' + i++;
   EDITS[u] = props;
@@ -871,7 +872,7 @@ document.addEventListener('click', e => {
   if (l) { showView('layout'); pickUnit(l.dataset.layout); history.replaceState(null, '', '#unit=' + l.dataset.layout); }
 });
 
-// A pick can be linked to: editor#unit=outdoor_card, editor#name=database.atlas.temperature,
+// A pick can be linked to: editor#unit=card_outdoor, editor#name=database.atlas.temperature,
 // editor#view=wiring, editor#wire=database.atlas.
 function pickFromHash() {
   const h = decodeURIComponent(location.hash);

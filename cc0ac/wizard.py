@@ -481,12 +481,12 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
 
 # Where each of the setup page's layout choices is kept: a property of a display element
 # (SPEC 3.4.5), [display.<unit>] in display.ini. The older [layout] keys are removed as it saves.
-LAYOUT_HOMES = {"dashboard": ("display.page_dashboard", "panes"), "outdoor_chart": ("display.chart.outdoor", "lines"),
-                "high_low": ("display.outdoor_card", "high_low")}
+LAYOUT_HOMES = {"dashboard": ("display.page_dashboard", "panes"), "outdoor_chart": ("display.chart_outdoor", "lines"),
+                "high_low": ("display.card_outdoor", "high_low")}
 
 
 ELEMENT_PROP = re.compile(r"^[a-z][a-z0-9_]*$")
-# An element's own name: row.atlas_uv, widget.name, outdoor_card.
+# An element's own name: row_atlas_uv, widget.name, card_outdoor (a dot: a part of something).
 ELEMENT_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 ELEMENT_NAME_MAX = 80
 ELEMENT_VALUE_MAX = 4000

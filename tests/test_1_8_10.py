@@ -24,7 +24,7 @@ VALUES = {
 DISPLAYS = [
     {"surface": "dashboard", "name": "Dashboard", "root": "pane_outdoor", "label": "Outdoor",
      "reads": ["database.yard.temperature", "database.yard.dew_point", "database.forecast.today.high", "display.high_low"]},
-    {"surface": "charts", "name": "Charts", "root": "chart.outdoor", "history": True},
+    {"surface": "charts", "name": "Charts", "root": "chart_outdoor", "history": True},
 ]
 
 
@@ -60,7 +60,7 @@ class TheWiring(unittest.TestCase):
         self.assertEqual(e["database.yard"]["names"], ["database.yard.dew_point", "database.yard.temperature"])
 
     def test_a_chart_reads_every_sensors_history(self):
-        into = {x["from"] for x in wire()["edges"] if x["to"] == "display.charts.chart.outdoor"}
+        into = {x["from"] for x in wire()["edges"] if x["to"] == "display.charts.chart_outdoor"}
         self.assertEqual(into, {"database.yard", "database.den"})
 
     def test_two_kinds_of_arrow_and_only_two(self):
@@ -76,7 +76,7 @@ class TheWiring(unittest.TestCase):
         self.assertTrue(g["source_plugin"]["itself"])        # the wiring: each part describes itself
 
     def test_display_names_are_where_they_are_drawn(self):
-        self.assertEqual([d["id"] for d in wire()["displays"]], ["display.dashboard.pane_outdoor", "display.charts.chart.outdoor"])
+        self.assertEqual([d["id"] for d in wire()["displays"]], ["display.dashboard.pane_outdoor", "display.charts.chart_outdoor"])
 
 
 class TheEditor(unittest.TestCase):

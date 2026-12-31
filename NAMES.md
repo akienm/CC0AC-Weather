@@ -227,9 +227,18 @@ render.js `RENAMED`). None of the old names can be a sensor's key.
 
 ## 10 Display elements
 
-Every shipped display element and filelet (`display/`), by kind. An element the editor
-makes on a station is named there (`pane_<title>`, `card_<title>`, `row.<sensor>_<channel>`),
-not here.
+Every shipped display element and filelet (`display/`), by kind. One pattern names them
+(Akien: "all of the things in q9 makes sense"): a whole element is `<kind>_<name>`
+(`pane_air`, `card_outdoor`, `row_wind`, `chart_outdoor`, `page_dashboard`); a filelet that
+draws one item of a list is `item_<name>` (`item_day`, `item_quake`); what a page draws above
+everything else is `notice_<name>`; a dot means a part of something (`widget.days`). An
+element the editor makes on a station is named there by the same pattern (`pane_<title>`,
+`card_<title>`, `row_<sensor>_<channel>`), not here.
+
+1.8.0–1.8.25 named them otherwise (`outdoor_card`, `row.wind`, `top_updated`,
+`status_sources`). An owner's own file, unit or `[display.<unit>]` section under an old name,
+and an old name inside their filelets, still mean the new one (`cc0ac/display.py`
+`OLD_ELEMENT`).
 
 ### 10.1 Kinds
 
@@ -263,55 +272,55 @@ not here.
 | `pane_air` | group | air quality |
 | `pane_quakes` | group | earthquakes this week |
 | `pane_maps` | group | maps |
-| `outdoor_card` | card | the outdoor sensor's card |
-| `temperature_card` | card | a sensor's temperature card |
-| `climate_card` | card | a sensor's records and normals |
-| `room_card` | filelet | a room sensor's card |
-| `rain_card` | filelet | the rain card |
-| `chart.outdoor` | chart | the outdoor chart's lines |
-| `row.dew_point` | row | dew point |
-| `row.feels_like` | row | feels like |
-| `row.gust` | row | gust |
-| `row.humidity` | row | humidity |
-| `row.light` | row | light |
-| `row.lightning` | row | lightning |
-| `row.last_strike` | row | the last lightning strike |
-| `row.pressure` | row | pressure |
-| `row.outlook` | row | the pressure outlook |
-| `row.rain_rate` | row | rain rate |
-| `row.rain_today` | row | rain today |
-| `row.uv` | row | UV index |
-| `row.wind` | row | wind |
-| `row.airport_water` | row | the airport's rain and snow |
-| `row.snow_forecast` | row | the snow forecast |
-| `row.measured` | row | what you measured |
-| `air_peak` | row | the air's worst hour ahead |
-| `air_pollen` | row | pollen |
-| `quake_item` | row | one earthquake |
-| `quake_line` | row | one earthquake, short |
-| `hour_cell` | filelet | one hour of the hourly forecast |
-| `day_row` | filelet | one day of the 7-day forecast |
-| `day_half` | filelet | a day's daytime or night half |
-| `top_updated` | row | when the page was last written |
-| `top_station_alerts` | row | the station's own alerts |
-| `top_weather_alerts` | openable | the Weather Service's alerts |
-| `top_system_advisories` | openable | the station's advisories |
-| `status_station` | card | status: this station |
-| `status_sensors` | card | status: sensors |
-| `status_sources` | card | status: heard from |
-| `status_sends` | card | status: sent to |
-| `status_charts` | card | status: charts |
-| `status_sensor` | filelet | status: one sensor |
-| `status_sensor_log` | filelet | status: one sensor's log |
-| `status_source` | filelet | status: one source |
-| `status_send` | filelet | status: one send |
-| `status_reception` | filelet | status: how a sensor was heard |
-| `status_suspect` | filelet | status: a value held back |
-| `status_period` | filelet | status: a period's figures |
-| `status_log` | filelet | status: a log |
-| `status_warning` | filelet | status: one warning |
-| `status_warnings` | filelet | status: the warnings |
-| `status_written` | filelet | status: when it was written |
+| `card_outdoor` | card | the outdoor sensor's card |
+| `card_temperature` | card | a sensor's temperature card |
+| `card_climate` | card | a sensor's records and normals |
+| `card_room` | filelet | a room sensor's card |
+| `card_rain` | filelet | the rain card |
+| `chart_outdoor` | chart | the outdoor chart's lines |
+| `row_dew_point` | row | dew point |
+| `row_feels_like` | row | feels like |
+| `row_gust` | row | gust |
+| `row_humidity` | row | humidity |
+| `row_light` | row | light |
+| `row_lightning` | row | lightning |
+| `row_last_strike` | row | the last lightning strike |
+| `row_pressure` | row | pressure |
+| `row_outlook` | row | the pressure outlook |
+| `row_rain_rate` | row | rain rate |
+| `row_rain_today` | row | rain today |
+| `row_uv` | row | UV index |
+| `row_wind` | row | wind |
+| `row_airport_water` | row | the airport's rain and snow |
+| `row_snow_forecast` | row | the snow forecast |
+| `row_measured` | row | what you measured |
+| `item_air_peak` | row | the air's worst hour ahead |
+| `item_pollen` | row | pollen |
+| `item_quake` | row | one earthquake |
+| `row_quakes_felt` | row | the quakes likely felt today, in one line |
+| `item_hour` | filelet | one hour of the hourly forecast |
+| `item_day` | filelet | one day of the 7-day forecast |
+| `item_day_half` | filelet | a day's daytime or night half |
+| `row_updated` | row | when the page was last written |
+| `notice_station_alerts` | row | the station's own alerts |
+| `notice_weather_alerts` | openable | the Weather Service's alerts |
+| `notice_system_advisories` | openable | the station's advisories |
+| `card_status_station` | card | status: this station |
+| `card_status_sensors` | card | status: sensors |
+| `card_status_source_plugins` | card | status: heard from (the source plugins) |
+| `card_status_subscribers` | card | status: sent to (the subscribers) |
+| `card_status_charts` | card | status: charts |
+| `item_status_sensor` | filelet | status: one sensor |
+| `item_status_sensor_log` | filelet | status: one sensor's log |
+| `item_status_source_plugin` | filelet | status: one source plugin |
+| `item_status_subscriber` | filelet | status: one subscriber |
+| `item_status_reception` | filelet | status: how a sensor was heard |
+| `item_status_suspect` | filelet | status: a value held back |
+| `item_status_period` | filelet | status: a period's figures |
+| `item_status_log` | filelet | status: a log |
+| `item_status_warning` | filelet | status: one warning |
+| `notice_status_warnings` | filelet | status: the warnings, at the top |
+| `row_status_written` | filelet | status: when it was written |
 | `widget` | widget | the phone widget |
 | `widget.name` | line | the widget's sensor name |
 | `widget.temperature` | tile | the widget's temperature |
@@ -370,16 +379,7 @@ under its own root (section 9); `sources.json` became `wiring.json`; `measured` 
 `maps` is `process.maps`, whose values are each picture's latest address (Akien: "latest
 image url, and streams and image urls as direct reads make sense to me").
 
-**Display elements**
-
-- **One pattern for element names** (Akien: "all of the things in q9 makes sense"). Today `row.wind`, `pane_air`, `outdoor_card`,
-  `top_updated`, `status_station` and the editor's `card_soil`. Proposed: a whole element is
-  `<kind>_<name>` (`pane_air`, `card_outdoor`, `row_wind`, `chart_outdoor`, `page_dashboard`);
-  a dot means a part of something (`widget.days`); a filelet that draws one item of a list
-  is `item_<name>` (`item_hour`, `item_day`, `item_quake`). So `top_updated` → `row_updated`,
-  `top_weather_alerts` → `notice_weather_alerts`, `status_station` → `card_status_station`.
-- **`status_sources`** ("Heard from") shows source plugins → `card_status_source_plugins`, and
-  `status_sends` ("Sent to") → `card_status_subscribers`.
+Done in 1.8.26: the display elements follow one pattern (section 10).
 
 **The SPEC**
 

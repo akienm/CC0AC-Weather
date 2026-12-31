@@ -2040,6 +2040,18 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.26** · Dec 31, 2026
+- **Names, fourth round: the display elements** ([NAMES.md](NAMES.md) section 10): every
+  shipped element is named one way. A whole element is `<kind>_<name>` (`card_outdoor`,
+  `row_wind`, `chart_outdoor`; were `outdoor_card`, `row.wind`, `chart.outdoor`), one item
+  of a list is `item_<name>` (`item_day`, `item_quake`), and what a page draws above
+  everything is `notice_<name>` (`notice_weather_alerts`; was `top_weather_alerts`). The
+  status page's cards say what they list: `card_status_source_plugins`,
+  `card_status_subscribers`. The dashboard lists what it draws above its panes (`top`), and
+  the editor names a new row `row_<sensor>_<channel>`. Anything you made under the old
+  names still works: your own files and units, an old name inside them, and a
+  `[display.<old name>]` section in display.ini all mean the new one.
+
 **1.8.25** · Dec 31, 2026
 - **Names, third round: the values** ([NAMES.md](NAMES.md)): the station's own facts are
   `wrangler.*` (`wrangler.name`, `wrangler.latitude`, `wrangler.units.*`; were `station.*`).

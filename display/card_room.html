@@ -1,0 +1,1 @@
+{{if not .temperature and .rain_today}}{{include card_rain}}{{else}}{{if not .temperature and .rain_hour}}{{include card_rain}}{{else}}{{include card_temperature}}{{end}}{{end}}

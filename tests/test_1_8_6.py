@@ -29,8 +29,8 @@ class TheShippedProperties(unittest.TestCase):
         u = units()
         self.assertEqual(u["page_dashboard"]["panes"].split(),
                          ["outdoor", "hourly", "daily", "sky", "rooms", "climate", "air", "quakes", "maps"])
-        self.assertEqual(u["chart.outdoor"]["lines"].split(), ["temp", "low", "high", "dew_point", "feels_like", "sensors"])
-        self.assertEqual(u["outdoor_card"]["high_low"], "false")
+        self.assertEqual(u["chart_outdoor"]["lines"].split(), ["temp", "low", "high", "dew_point", "feels_like", "sensors"])
+        self.assertEqual(u["card_outdoor"]["high_low"], "false")
 
     def test_no_unit_reorders_from_the_database(self):
         for name, unit in display.load()["units"].items():
@@ -44,14 +44,14 @@ class TheOlderSettingsStillCount(unittest.TestCase):
     def test_layout(self):
         u = units("[layout]\ndashboard = rooms, outdoor\noutdoor_chart = temp, feels_like\nhigh_low = yes\n")
         self.assertEqual(u["page_dashboard"]["panes"], "rooms outdoor")
-        self.assertEqual(u["chart.outdoor"]["lines"], "temp feels_like")
-        self.assertEqual(u["outdoor_card"]["high_low"], "true")
+        self.assertEqual(u["chart_outdoor"]["lines"], "temp feels_like")
+        self.assertEqual(u["card_outdoor"]["high_low"], "true")
 
     def test_rows_come_first_in_the_owners_order(self):
-        kids = units("[outdoor_rows]\n1 = pressure\n2 = last_strike\n")["outdoor_card"]["children"].split()
-        self.assertEqual(kids[:2], ["row.pressure", "row.last_strike"])
+        kids = units("[outdoor_rows]\n1 = pressure\n2 = last_strike\n")["card_outdoor"]["children"].split()
+        self.assertEqual(kids[:2], ["row_pressure", "row_last_strike"])
         self.assertEqual(len(kids), len(set(kids)))
-        self.assertEqual(sorted(kids), sorted(units()["outdoor_card"]["children"].split()))
+        self.assertEqual(sorted(kids), sorted(units()["card_outdoor"]["children"].split()))
 
     def test_unset_leaves_the_shipped(self):
         self.assertEqual(units(), display.load()["units"])
@@ -59,21 +59,21 @@ class TheOlderSettingsStillCount(unittest.TestCase):
 
 class TheOwnersOwnSections(unittest.TestCase):
     def test_merge_one_property_at_a_time(self):
-        u = units("[display.outdoor_card]\nhigh_low = true\n")
-        self.assertEqual(u["outdoor_card"]["high_low"], "true")
-        self.assertEqual(u["outdoor_card"]["kind"], display.load()["units"]["outdoor_card"]["kind"])
+        u = units("[display.card_outdoor]\nhigh_low = true\n")
+        self.assertEqual(u["card_outdoor"]["high_low"], "true")
+        self.assertEqual(u["card_outdoor"]["kind"], display.load()["units"]["card_outdoor"]["kind"])
 
     def test_they_win_over_the_older_settings(self):
-        u = units("[layout]\nhigh_low = yes\n\n[display.outdoor_card]\nhigh_low = false\n")
-        self.assertEqual(u["outdoor_card"]["high_low"], "false")
+        u = units("[layout]\nhigh_low = yes\n\n[display.card_outdoor]\nhigh_low = false\n")
+        self.assertEqual(u["card_outdoor"]["high_low"], "false")
 
     def test_a_dotted_unit_name(self):
-        self.assertEqual(units("[display.chart.outdoor]\nlines = temp\n")["chart.outdoor"]["lines"], "temp")
+        self.assertEqual(units("[display.chart_outdoor]\nlines = temp\n")["chart_outdoor"]["lines"], "temp")
 
     def test_a_display_section_is_not_a_sensor(self):
-        self.assertFalse(sensor_config.is_sensor("display.outdoor_card"))
+        self.assertFalse(sensor_config.is_sensor("display.card_outdoor"))
         self.assertTrue(sensor_config.is_sensor("00001234"))
-        self.assertEqual(sensor_config.table(cfg("[display.outdoor_card]\nhigh_low = true\n")), {})
+        self.assertEqual(sensor_config.table(cfg("[display.card_outdoor]\nhigh_low = true\n")), {})
 
 
 class AnOwnSettingInATest(unittest.TestCase):
@@ -118,7 +118,7 @@ class TheSetupPageWritesTheElements(unittest.TestCase):
                                     {"dashboard": ["outdoor", "maps"], "high_low": True})
         self.assertNotIn("[layout]\ndashboard", text)
         self.assertIn("[display.page_dashboard]\npanes = outdoor maps", text)
-        self.assertIn("[display.outdoor_card]\nhigh_low = true", text)
+        self.assertIn("[display.card_outdoor]\nhigh_low = true", text)
         got = wizard.laid_out(cfg(text))
         self.assertEqual(got["dashboard"], ["outdoor", "maps"])
         self.assertIs(got["high_low"], True)
@@ -139,9 +139,9 @@ class ThePagesReadTheElements(unittest.TestCase):
     def test_weather_and_charts(self):
         self.assertIn("displayList('page_dashboard', 'panes')", (HERE / "weather.html").read_text())
         charts = (HERE / "charts.html").read_text()
-        self.assertIn('"chart.outdoor"', charts)
+        self.assertIn('"chart_outdoor"', charts)
         self.assertNotIn("d.layout", charts)
-        self.assertIn("{{if @high_low and .high_today}}", (HERE / "display/outdoor_card.html").read_text())
+        self.assertIn("{{if @high_low and .high_today}}", (HERE / "display/card_outdoor.html").read_text())
 
 
 if __name__ == "__main__":

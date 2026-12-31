@@ -63,7 +63,7 @@ class WriteLayout(unittest.TestCase):
                                                                 "outdoor_chart": ["temp", "feels_like"]})
         # 1.8.6: kept as the display elements' properties, not in [layout] (SPEC 3.4.5).
         self.assertIn("[display.page_dashboard]\npanes = rooms outdoor", text)
-        self.assertIn("[display.chart.outdoor]\nlines = temp feels_like", text)
+        self.assertIn("[display.chart_outdoor]\nlines = temp feels_like", text)
         got = wizard.laid_out(cfg_of(text))
         self.assertEqual((got["dashboard"], got["outdoor_chart"]), (["rooms", "outdoor"], ["temp", "feels_like"]))
 
@@ -124,7 +124,7 @@ class Served(unittest.TestCase):
 
     def test_display_js_carries_the_lines_and_panes(self):
         units = self.units_of(self.served("/display.js"))
-        self.assertEqual(units["chart.outdoor"]["lines"], "temp feels_like")
+        self.assertEqual(units["chart_outdoor"]["lines"], "temp feels_like")
         self.assertEqual(units["page_dashboard"]["panes"], "rooms outdoor")
 
     def test_the_chart_data_carries_none(self):
@@ -138,7 +138,7 @@ class Served(unittest.TestCase):
         with mock.patch.object(publish, "database_path", return_value=self.db):
             publish.compose(cfg, self.root, out, "both")
         self.assertNotIn("layout", json.loads((out / "history-24h.json").read_text()))
-        self.assertEqual(self.units_of((out / "display.js").read_text())["chart.outdoor"]["lines"], "temp feels_like")
+        self.assertEqual(self.units_of((out / "display.js").read_text())["chart_outdoor"]["lines"], "temp feels_like")
 
     def test_the_dashboard_settings_carry_none(self):
         src = (HERE / "cc0ac/capture.py").read_text()

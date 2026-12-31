@@ -142,7 +142,7 @@ class Layout(unittest.TestCase):
         shipped = display.layout(None)
         self.assertEqual(display.layout(own), shipped)
         (own / "display").mkdir()
-        (own / "display" / "room_card.html").write_text("<b>mine</b>\n")
+        (own / "display" / "card_room.html").write_text("<b>mine</b>\n")
         self.assertNotEqual(display.layout(own), shipped)
         self.assertIn(b'"display.layout":"' + display.layout(own).encode(), display.values_js(own, own))
 

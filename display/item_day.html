@@ -4,4 +4,4 @@
       <span>{{=.high_f|day_temps}}</span>
       <span>{{=.pop|pop}}</span>
       <span class="sky-text">{{=.sky}}{{if .today and forecast.local.vs_yesterday_f}} · {{=forecast.local.vs_yesterday_f|vs_yesterday}}{{end}}</span>
-    </summary><div class="detail">{{repeat .halves day_half}}{{=.high_f|why_here}}{{if .lead}}{{=.pop|rain_here}}{{end}}</div></details>
+    </summary><div class="detail">{{repeat .halves item_day_half}}{{=.high_f|why_here}}{{if .lead}}{{=.pop|rain_here}}{{end}}</div></details>

@@ -1,4 +1,4 @@
 {{if forecast.hourly.updated}}<div class="card outdoor">
     <div class="name"><span>Hourly {{=page.hours|hours_toggle}}</span>{{=forecast.hourly.updated|issued:forecast}}</div>
-    <div class="hours">{{repeat forecast.hourly.periods hour_cell upcoming=start+3600 limit=page.hours}}</div>
+    <div class="hours">{{repeat forecast.hourly.periods item_hour upcoming=start+3600 limit=page.hours}}</div>
   </div>{{end}}

@@ -18,7 +18,7 @@ from cc0ac import config, display, render, web, wizard
 HERE = Path(__file__).resolve().parent.parent
 MAP = display.load()
 CAME, FILES = MAP["units"], MAP["files"]
-CARD = CAME["outdoor_card"]["children"].split()
+CARD = CAME["card_outdoor"]["children"].split()
 UV = {"kind": "row", "label": "UV", "value": ".uv_index"}
 
 
@@ -35,27 +35,27 @@ def units_of(text):
 
 class Slots(unittest.TestCase):
     def test_a_new_element_in_a_slot(self):
-        text = save({"row.uv_index": UV, "outdoor_card": {"children": " ".join(CARD + ["row.uv_index"])}})
+        text = save({"row.uv_index": UV, "card_outdoor": {"children": " ".join(CARD + ["row.uv_index"])}})
         units = units_of(text)
         self.assertEqual(units["row.uv_index"], UV)
-        self.assertEqual(units["outdoor_card"]["children"].split()[-1], "row.uv_index")
+        self.assertEqual(units["card_outdoor"]["children"].split()[-1], "row.uv_index")
 
     def test_moved_and_taken_out(self):
         moved = [CARD[1], CARD[0]] + CARD[3:]
-        units = units_of(save({"outdoor_card": {"children": " ".join(moved)}}))
-        self.assertEqual(units["outdoor_card"]["children"].split(), moved)
+        units = units_of(save({"card_outdoor": {"children": " ".join(moved)}}))
+        self.assertEqual(units["card_outdoor"]["children"].split(), moved)
 
     def test_back_to_how_they_came_however_spaced(self):
         # The shipped file puts its children on many lines; the same names in order are no change.
-        self.assertNotIn("display.outdoor_card", save({"outdoor_card": {"children": "  ".join(CARD)}}))
+        self.assertNotIn("display.card_outdoor", save({"card_outdoor": {"children": "  ".join(CARD)}}))
 
     def test_a_slot_names_an_element_that_exists(self):
         with self.assertRaisesRegex(ValueError, "row.nosuch, which isn't a display element"):
-            save({"outdoor_card": {"children": "row.wind row.nosuch"}})
+            save({"card_outdoor": {"children": "row_wind row.nosuch"}})
 
     def test_nothing_inside_itself(self):
         with self.assertRaisesRegex(ValueError, "inside itself"):
-            save({"outdoor_card": {"children": "row.wind outdoor_card"}})
+            save({"card_outdoor": {"children": "row_wind card_outdoor"}})
         with self.assertRaisesRegex(ValueError, "inside itself"):
             save({"box.a": {"kind": "group", "children": "box.b"}, "box.b": {"kind": "group", "children": "box.a"}})
 
@@ -65,28 +65,28 @@ class Slots(unittest.TestCase):
 
     def test_what_a_shipped_element_is_stays(self):
         with self.assertRaisesRegex(ValueError, "kind can't be changed"):
-            save({"outdoor_card": {"kind": "row"}})
-        self.assertNotIn("display.outdoor_card", save({"outdoor_card": {"kind": "card"}}))
+            save({"card_outdoor": {"kind": "row"}})
+        self.assertNotIn("display.card_outdoor", save({"card_outdoor": {"kind": "card"}}))
 
     def test_a_made_element_goes_when_nothing_shows_it(self):
-        text = save({"row.uv_index": UV, "outdoor_card": {"children": " ".join(CARD + ["row.uv_index"])}})
+        text = save({"row.uv_index": UV, "card_outdoor": {"children": " ".join(CARD + ["row.uv_index"])}})
         own = display.editing(cfg=_cfg(text))["own"]
-        with self.assertRaisesRegex(ValueError, "can't go while outdoor_card still shows it"):
+        with self.assertRaisesRegex(ValueError, "can't go while card_outdoor still shows it"):
             save({"row.uv_index": {k: None for k in UV}}, text, own)
-        gone = save({"row.uv_index": {k: None for k in UV}, "outdoor_card": {"children": None}}, text, own)
+        gone = save({"row.uv_index": {k: None for k in UV}, "card_outdoor": {"children": None}}, text, own)
         self.assertNotIn("row.uv_index", gone)
-        self.assertNotIn("display.outdoor_card", gone)
+        self.assertNotIn("display.card_outdoor", gone)
 
     def test_a_made_element_is_changed_again_later(self):
-        text = save({"row.uv_index": UV, "outdoor_card": {"children": " ".join(CARD + ["row.uv_index"])}})
+        text = save({"row.uv_index": UV, "card_outdoor": {"children": " ".join(CARD + ["row.uv_index"])}})
         own = display.editing(cfg=_cfg(text))["own"]
         self.assertEqual(units_of(save({"row.uv_index": {"label": "UV now"}}, text, own))["row.uv_index"]["label"], "UV now")
 
     def test_it_draws(self):
         text = save({"row.uv_index": {"kind": "row", "label": "UV here", "value": "database.atlas.uv"},
-                     "outdoor_card": {"children": "row.uv_index row.wind"}})
+                     "card_outdoor": {"children": "row.uv_index row_wind"}})
         out = render.render({**MAP, "units": units_of(text), "values": {"database.atlas.uv": 3, "database.sensors.outdoor.count": 1,
-                             "database.sensors.outdoor.0": "atlas"}, "root": "outdoor_card", "surface": "dashboard", "now": 0})
+                             "database.sensors.outdoor.0": "atlas"}, "root": "card_outdoor", "surface": "dashboard", "now": 0})
         self.assertIn("UV here", out["html"])
 
 
@@ -124,14 +124,14 @@ class TheDoor(unittest.TestCase):
                 return e.code, e.read().decode()
 
     def test_made_then_changed_then_gone_through_the_door(self):
-        self.assertEqual(self.post({"row.uv_index": UV, "outdoor_card": {"children": " ".join(CARD + ["row.uv_index"])}})[0], 200)
+        self.assertEqual(self.post({"row.uv_index": UV, "card_outdoor": {"children": " ".join(CARD + ["row.uv_index"])}})[0], 200)
         self.assertEqual(self.post({"row.uv_index": {"label": "UV now"}})[0], 200)   # known now: the station's own
         self.assertEqual(config.load_config(self.config).get("display.row.uv_index", "label"), "UV now")
         status, said = self.post({"row.uv_index": {"kind": None, "label": None, "value": None}})
         self.assertEqual(status, 400)
         self.assertIn("still shows it", said)
         self.assertEqual(self.post({"row.uv_index": {"kind": None, "label": None, "value": None},
-                                    "outdoor_card": {"children": None}})[0], 200)
+                                    "card_outdoor": {"children": None}})[0], 200)
         self.assertFalse(config.load_config(self.config).has_section("display.row.uv_index"))
 
 

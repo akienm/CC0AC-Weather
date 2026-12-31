@@ -116,8 +116,8 @@ function drawStatus(d) {
   };
   $("title").textContent = d.title || "CC0AC Weather";
   document.title = `${d.title || "CC0AC Weather"} Status`;
-  $("written").innerHTML = draw("status_written");
-  $("warnings").innerHTML = draw("status_warnings");
+  $("written").innerHTML = draw("row_status_written");
+  $("warnings").innerHTML = draw("notice_status_warnings");
   $("cards").innerHTML = draw("page_status");
   return true;
 }

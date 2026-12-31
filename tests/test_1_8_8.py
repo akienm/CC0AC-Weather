@@ -28,25 +28,25 @@ class Saving(unittest.TestCase):
         self.assertEqual(cp.get("station", "name"), "Home")
 
     def test_back_to_how_it_came_takes_the_setting_away(self):
-        text = wizard.element_values("[station]\nname = Home\n", "outdoor_card", {"high_low": "true"}, CAME)
-        self.assertIn("[display.outdoor_card]", text)
+        text = wizard.element_values("[station]\nname = Home\n", "card_outdoor", {"high_low": "true"}, CAME)
+        self.assertIn("[display.card_outdoor]", text)
         for back in ("false", None):     # the value it came with, or null
             with self.subTest(back=back):
-                again = wizard.element_values(text, "outdoor_card", {"high_low": back}, CAME)
-                self.assertNotIn("display.outdoor_card", again)
+                again = wizard.element_values(text, "card_outdoor", {"high_low": back}, CAME)
+                self.assertNotIn("display.card_outdoor", again)
                 self.assertIn("name = Home", again)
 
     def test_the_older_home_of_a_setting_goes_too(self):
-        text = wizard.element_values("[layout]\nhigh_low = true\n", "outdoor_card", {"high_low": "false"}, CAME)
+        text = wizard.element_values("[layout]\nhigh_low = true\n", "card_outdoor", {"high_low": "false"}, CAME)
         cp = configparser.ConfigParser(interpolation=None)
         cp.read_string(text)
         self.assertFalse(cp.has_option("layout", "high_low"))
 
     def test_refusals(self):
-        for unit, props in (("no_such_unit", {"title": "x"}), ("outdoor_card", {"kind": "row"}),
-                            ("outdoor_card", {"Title": "x"}),
-                            ("outdoor_card", {"title": "a\nb"}), ("outdoor_card", {"title": "x" * 5000}),
-                            ("outdoor_card", {}), ("outdoor_card", {"title": 3})):
+        for unit, props in (("no_such_unit", {"title": "x"}), ("card_outdoor", {"kind": "row"}),
+                            ("card_outdoor", {"Title": "x"}),
+                            ("card_outdoor", {"title": "a\nb"}), ("card_outdoor", {"title": "x" * 5000}),
+                            ("card_outdoor", {}), ("card_outdoor", {"title": 3})):
             with self.subTest(unit=unit, props=props):
                 with self.assertRaises(ValueError):
                     wizard.element_values("", unit, props, CAME)
@@ -118,12 +118,12 @@ class TheDoor(unittest.TestCase):
     def test_a_save_restarts_once_with_every_element(self):
         with mock.patch.object(web, "restart_soon") as restart, mock.patch.object(web.alerts, "mark_restart"):
             status, _ = self.ask("/editor.cgi", {"units": {"widget.name": {"text": "Hi"},
-                                                           "outdoor_card": {"high_low": "true"}}})
+                                                           "card_outdoor": {"high_low": "true"}}})
         self.assertEqual(status, 200)
         restart.assert_called_once()
         cfg = config.load_config(self.config)
         self.assertEqual(cfg.get("display.widget.name", "text"), "Hi")
-        self.assertEqual(cfg.get("display.outdoor_card", "high_low"), "true")
+        self.assertEqual(cfg.get("display.card_outdoor", "high_low"), "true")
 
     def test_refused_saves_change_nothing(self):
         before = config.read_text(self.config)
