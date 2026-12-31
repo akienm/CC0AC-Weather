@@ -303,7 +303,7 @@ def _store(db_path: Path | None, do) -> None:
         con.close()
 
 
-def record(reading: Any, write_path: Path, db_path: Path | None) -> None:
+def record(reading: Any, write_path: Path, db_path: Path | None, cfg: Any = None) -> None:
     """The database subscriber, handed a reading of the sensor `air` or `pollen` (SPEC 5.2):
     its history into air_hours / pollen_days, its latest into air.json. A failed fetch (the
     error in its saddlebag) keeps the last good copy and names the error on the page."""

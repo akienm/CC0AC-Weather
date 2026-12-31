@@ -1414,9 +1414,9 @@ as before.
 the USB radio, a console's upload, internet weather) can be set the same way:
 `<name>.transport.ini` with a `[transport]` section and `plugin =` one of
 `cc0ac/transports/` (`acurite_access`, `rtl_433`, `console_upload`, `online`, `usgs_quakes`,
-`open_meteo_air`), and any key it needs in `<name>.transport.creds`. What the file says is used
+`open_meteo_air`, `weather_service`), and any key it needs in `<name>.transport.creds`. What the file says is used
 over that transport's own section of `config.ini` (`[hub]`, `[capture]`,
-`[console]`, `[online]`, `[quakes]`, `[air]`):
+`[console]`, `[online]`, `[quakes]`, `[air]`, `[forecast]`):
 
     ; radio.transport.ini
     [transport]
@@ -1971,7 +1971,8 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `cc0ac/transports/console_upload.py` | Console uploads: Ambient Weather, Ecowitt and Wunderground formats |
 | `cc0ac/transports/usgs_quakes.py` | Earthquakes: asks USGS and emits each round as a reading of the sensor `quakes` (1.8.18) |
 | `cc0ac/transports/open_meteo_air.py` | Air quality and pollen: asks Open-Meteo, Google and pollen.com, emits readings of `air` and `pollen` (1.8.19) |
-| `cc0ac/documents.py` | Where the database keeps a sensor whose reading is a document (quakes, air, pollen), not measurements |
+| `cc0ac/transports/weather_service.py` | The forecast, the airport's weather now and the alerts: asks the Weather Service (or Open-Meteo), emits readings of `forecast`, `airport` and `weather_alerts` (1.8.20) |
+| `cc0ac/documents.py` | Where the database keeps a sensor whose reading is a document (quakes, air, pollen, the forecast), not measurements |
 | `cc0ac/diagnostics.py` | `--diagnostics` and the status page's download: one file to attach to a problem report |
 | `cc0ac/iolog.py` | The send logs: what was sent to each service and what came back |
 | `cc0ac/units.py` | `[units]`: the units the pages and alert messages show readings in |
@@ -2029,6 +2030,17 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.20** · Jan 1, 2027
+- **The forecast is a sensor now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),
+  step 7), and so are the nearest airport's weather now and the Weather Service's alerts.
+  The lookup is their transport (`cc0ac/transports/weather_service.py`): each part keeps
+  its own clock as before, and each round emits a reading of `forecast`, `airport` or
+  `weather_alerts`, with a saddlebag naming the parts asked and the error of any that
+  failed. Outside the US the `forecast` reading comes from Open-Meteo. The database keeps
+  the grid and the sky and writes `forecast.json`, so the cards, the alerts, the Maps
+  pane's radar and the local corrections read what they always did. Uploads never get
+  them. That finishes step 7: every online feed is a sensor carried by a transport.
 
 **1.8.19** · Jan 1, 2027
 - **Air quality and pollen are sensors now** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers),

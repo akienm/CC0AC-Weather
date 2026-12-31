@@ -190,7 +190,7 @@ def write(write_path: Path, doc: dict) -> None:
 _OUT: dict[str, dict] = {}
 
 
-def record(reading: Any, write_path: Path, db_path: Path | None) -> None:
+def record(reading: Any, write_path: Path, db_path: Path | None, cfg: Any = None) -> None:
     """The database subscriber, handed a reading of the sensor `quakes` (SPEC 5.2): its
     quakes into the quakes table, then quakes.json. A reading whose transport failed
     (its saddlebag carries the error) stores nothing and the file says why."""

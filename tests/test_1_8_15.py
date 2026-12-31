@@ -36,7 +36,7 @@ TOKEN = "tok-%-5e19a2"
 class TheFolder(unittest.TestCase):
     def test_sources_is_now_transports(self):
         self.assertFalse((ROOT / "cc0ac" / "sources").exists())
-        self.assertEqual(sorted(transport.plugin_names()), ["acurite_access", "console_upload", "online", "open_meteo_air", "rtl_433", "usgs_quakes"])
+        self.assertEqual(sorted(transport.plugin_names()), ["acurite_access", "console_upload", "online", "open_meteo_air", "rtl_433", "usgs_quakes", "weather_service"])
 
     def test_the_station_loads_its_transports_by_name(self):
         loaded = capture.load_sources()

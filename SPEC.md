@@ -848,7 +848,12 @@ exactly as it did:
    USGS answers in batches, and the page file is rewritten once a round.
    *Built 1.8.19, air quality and pollen* (`cc0ac/transports/open_meteo_air.py`): one
    transport carries two sensors, `air` and `pollen`, each on its own clock; which pollen
-   service answered is the saddlebag's receiver. The forecast follows.
+   service answered is the saddlebag's receiver.
+   *Built 1.8.20, the forecast* (`cc0ac/transports/weather_service.py`): three sensors,
+   `forecast` (the cards, the grid, the nearest radar; Open-Meteo outside the US),
+   `airport` (the nearest airport's observation and METARs) and `weather_alerts`. Each
+   part keeps its own clock; a round emits one reading per sensor any of whose parts were
+   asked, its saddlebag naming the parts and the error of each that failed. Step 7 is done.
 8. **The last round of renames** (3.4.1, 3.4.6): whatever is still goofy when the steps
    above are done. Renames before then go with the step they belong to.
 

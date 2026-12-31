@@ -79,7 +79,6 @@ from cc0ac.config import (
     receiver_names,
     strike_limit,
 )
-from cc0ac.forecast import run_forecast
 from cc0ac import catalog, documents, hub_point, names, sensor, service, subscriber, transport
 from cc0ac.recorder import (
     Recorder,
@@ -294,7 +293,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         if reading.doc is not None:
             # A document (the quakes USGS listed): stored for its sensor, and handed only to a
             # subscriber chosen for that sensor (sensor.py); none is by default, and the uploads never.
-            if not documents.record(reading, write_path, db_path):
+            if not documents.record(reading, write_path, db_path, cfg):
                 log.warning("No store for the sensor %s; its reading was dropped", sid)
             chosen = handed_to.get(sid) or ()
             for name, todo in queues:
@@ -334,8 +333,6 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
     if cfg.getboolean("duckdns", "enabled", fallback=False):
         threading.Thread(target=secure_web.run_duckdns, args=(cfg,), daemon=True, name="duckdns").start()
 
-    if cfg.getboolean("forecast", "enabled", fallback=False):
-        threading.Thread(target=run_forecast, args=(cfg, write_path), daemon=True).start()
 
     # The sources, named (catalog.py): sources.json for the namespace, and the owner's own
     # fetched sources ([source.<name>] in config.ini) started.
