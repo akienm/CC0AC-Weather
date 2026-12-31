@@ -782,16 +782,45 @@ exactly as it did:
    transports pack them. Everything after this leans on them. *Built 1.8.11: each
    reading still has one carrier; joining one reading heard by two pipes waits on
    5.9.*
-2. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
-   and `.creds` files, push or pull, each with its pagelet. The database becomes one of them, and `sending()` and owner
-   questions are published.
+2. **Subscribers.** First the service piece (5.12), and the uploads onto it, which ends
+   Windy's refusals after a restart. Then today's outputs become subscriber plugins with
+   `.subscriber.ini` and `.creds` files, push or pull, each with its pagelet. The
+   database becomes one of them, and `sending()` and owner questions are published.
 3. **AcuRite.** Forwarding becomes a subscriber that reads the hub's saddlebag and doesn't
    wait. The AcuRite and Weather Underground question goes in, and the skip goes.
 4. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
-   loaded by name (5.5), with their `.creds` files and pagelets.
+   loaded by name (5.5), with their `.creds` files and pagelets. The download transports
+   move onto the service piece (5.12), and `pace.py` folds into it.
 5. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
    subscriber lists per sensor.
 6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
+
+### 5.12 Talking to a service: one piece for both directions
+
+A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber
+(Weather Underground, Windy, PWSweather) do the same thing in opposite directions: talk to
+a service on the internet, on a schedule, with a key, and behave when it says to slow
+down. So one piece does that talking for both (Akien, Dec 30: *"i suspect that the
+downloader and the uploader will have a lot of common in terms of code, so that's the
+right place for a limiter"*). It holds:
+
+- **The pace.** How often, with a floor no setting goes under (what `pace.py` does for
+  downloads today). It remembers its last call across a restart, and it waits as long as a
+  service asks: `Retry-After`, Windy's `retry_after`, or a bare 429.
+- **The credentials,** from the thing's `.creds` file (5.4), or `secrets.env` until it has one.
+- **The call:** the station's contact header, a timeout, and a log that never shows a key.
+- **One report per call** for the status page, which each output now makes its own way.
+
+A transport or subscriber then says only what is its own: where to call, and how its
+fields are read or written.
+
+**Measured, the case that showed it was missing** (Dec 30): over the 7 days to Dec 30,
+Windy refused 24 uploads with 429, *"too many, come back at"* a time about 3 minutes off.
+23 of the 24 came within about a minute of the station restarting. The upload pace
+(every 5 minutes, `outputs/_station.py`) lived only in memory, so a restarted station
+uploaded on its first reading, under 5 minutes after the one before. One (Dec 27 03:25)
+was not after a restart. Only Weathercloud recognises a 429 at all, and only to word the
+error.
 
 ## 6. Order
 
