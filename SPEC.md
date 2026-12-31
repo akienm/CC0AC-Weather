@@ -598,10 +598,9 @@ transports just get it there."*). Nothing subscribes to a transport.
   Reception, which the status page already shows per sensor, is read from the saddlebags.
 - **The hub is a sensor too:** its battery and check-ins are its own readings, carried
   by the hub transport.
-- **Credentials live on transports** (Akien, Dec 30): a transport is what touches the
-  outside world. So the Weather Service, Open-Meteo and USGS are transports of their
-  own, each using the same URL plugin with its own keys and its own limit on how often it
-  asks, not one transport called "URL".
+- **Each service is a transport of its own.** The Weather Service, Open-Meteo and USGS
+  each use the same URL plugin with their own credentials (5.4) and their own limit on
+  how often they ask; there is no one transport called "URL".
 - **A transport knows how to hear, not what things mean.** It turns what it hears into
   readings tagged with the sensor's identity on that transport (a radio ID, a hub's
   sensor number, a URL and its parser). Which identity is which sensor is the sensor's
@@ -646,14 +645,27 @@ Dec 30: *"sources can just be data. like the pages are."*).
 
 | File | Holds |
 |---|---|
-| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives); its credentials, by reference only |
+| `<name>.transport.ini` | `plugin` (which code hears it); the plugin's settings (a port, a device, a URL); when it runs (every N minutes, or when something arrives) |
 | `<name>.sensor.ini` | the name (fixed) and display name; its kind; which transports carry it, with its identity on each; calibration; which subscribers it emits to |
 | `<name>.subscriber.ini` | `plugin`; its settings; push or pull; when it is handed values (each reading, or every N minutes) |
+| `<name>.<kind>.creds` | that one thing's credentials, beside its `.ini`: `wu.subscriber.creds`, `nws.transport.creds` |
 | `<page>.display.ini` | the pages, as now (section 3) |
 
-- **Keys never sit in these files.** A transport's file names a key (`key = WU_KEY`), and the station
-  reads its value from its secrets file. So any of these files can be shown, shared or
-  sent to someone without giving a key away.
+- **Only `.creds` files hold credentials, and the station never serves one** (Akien, Dec
+  30). Each thing that talks to the outside world with a key, whether an upload, a
+  service or a hub, has its own. So every `.ini` can be shown, shared or sent to someone
+  without giving a key away, and a check can enforce it: no `.ini` holds a secret, and no
+  request returns a `.creds` file.
+- **Why one per thing, and not one secrets file:** the file is the unit permissions will
+  fall on (Akien, Dec 30: *"i can imagine future versions where the rv owner might not
+  want to expose those to other people in their party."*). When the station has users
+  (around the Tricorder), anyone in a party may change `windy.subscriber.ini`, and only
+  the owner `windy.subscriber.creds`. No field inside a file ever needs hiding.
+- **Users and logins are not part of this** (Akien, Dec 30: *"we're not doing security
+  this month. maybe next month. maybe."*). Only the files are split now, because that is
+  the part that is costly to change later.
+- **Today's `secrets.env` keeps working.** A thing with no `.creds` file of its own reads
+  its key from `secrets.env`, as now, until its pagelet saves one.
 - **A station keeps working as it is set up today.** Its config.ini is read as these
   files until the owner saves one, and the built-in sources become built-in transports
   and sensors with the same settings.
@@ -721,6 +733,12 @@ skip at `weather_underground.py:44` goes.
 **Each kind of thing gets its own editor, and none shares anything with the page
 editor** (Akien, Dec 30: *"that would be it's own page, it wouldn't share anything with
 the display page editor."*).
+- **Each thing's settings are a pagelet** (Akien, Dec 30), the same for uploads,
+  services, transports and sensors. A plugin publishes its own settings field by field,
+  and which of them are credentials. The editor draws the pagelet from that list and
+  never knows what fields Weather Underground has (5.6). A credential field can be set
+  or replaced, never shown back, as on the setup page today; it saves into the thing's
+  `.creds` file.
 - **The page editor (3.10) knows only the database.** You drag `database.atlas.temperature`
   onto `display.atlas`, and `display.atlas.temperature` is made. It never sees a sensor,
   a transport or a subscriber.
@@ -737,12 +755,8 @@ the display page editor."*).
   atlas's broadcasts (about every 18 seconds). Likely: readings of one sensor within a
   short window are one reading, carrying every saddlebag. Still to decide: the window,
   and which value is kept when the two differ.
-- **Credentials for what goes out.** Weather Underground needs a station ID and key,
-  Windy a key. Proposed (CC): an upload is a subscriber that sends through an outgoing
-  transport of its own, and the transport holds the key, so that only transports ever
-  hold credentials. That is one rule, and a check can enforce it: no other file may name
-  a key. The other way, an upload holds its own key: one file instead of two, but
-  credentials in two kinds of place. Akien's call.
+- ~~Credentials for what goes out.~~ Settled Dec 30: each thing has its own `.creds`
+  file (5.4), uploads included, so an upload needs no outgoing transport.
 
 ### 5.10 The wiring map
 
@@ -758,12 +772,12 @@ exactly as it did:
 1. **Saddlebags.** A reading carries one per transport that carried it, and the
    transports pack them. Everything after this leans on them.
 2. **Subscribers.** Today's outputs become subscriber plugins with `.subscriber.ini`
-   files, push or pull. The database becomes one of them, and `sending()` and owner
+   and `.creds` files, push or pull, each with its pagelet. The database becomes one of them, and `sending()` and owner
    questions are published.
 3. **AcuRite.** Forwarding becomes a subscriber that reads the hub's saddlebag and doesn't
    wait. The AcuRite and Weather Underground question goes in, and the skip goes.
 4. **Transports.** Today's sources become transport plugins with `.transport.ini` files,
-   loaded by name (5.5), holding the credentials.
+   loaded by name (5.5), with their `.creds` files and pagelets.
 5. **Sensors.** `.sensor.ini` files, one sensor carried by many transports, and
    subscriber lists per sensor.
 6. **Editors.** Transports, then sensors (5.8). The page editor carries on alongside.
