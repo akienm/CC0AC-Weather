@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict
 
-from cc0ac import private, sensor_config, subscriber, transport, wizard
+from cc0ac import private, sensor, sensor_config, subscriber, transport, wizard
 from cc0ac.layout import LAYOUT, high_low, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
@@ -52,6 +52,7 @@ def load_config(path: Path) -> configparser.ConfigParser:
         log.error("Config: %s", problem)
     subscriber.overlay(cfg, path.parent)      # <name>.subscriber.ini and .creds, over the settings
     transport.overlay(cfg, path.parent)       # <name>.transport.ini and .creds, the same way
+    sensor.overlay(cfg, path.parent)          # <name>.sensor.ini, over the sensor's section
     return cfg
 
 
@@ -61,6 +62,7 @@ def read_config(path: Path) -> configparser.ConfigParser:
     cfg.read_string(read_text(Path(path)), source=str(path))
     subscriber.overlay(cfg, Path(path).parent)
     transport.overlay(cfg, Path(path).parent)
+    sensor.overlay(cfg, Path(path).parent)
     return cfg
 
 

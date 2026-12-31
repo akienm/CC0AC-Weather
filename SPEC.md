@@ -825,6 +825,18 @@ that host, until the wait it named, and the wait is kept across a restart beside
 (`pace/host-<host>.json`, written only when a host asks). `pace.py`'s how-often settings are `service.every()`. The pagelets (5.8) are not
 built yet, for either kind: each plugin publishes what they will draw.
 
+*Built 1.8.16* (step 5, `cc0ac/sensor.py`): `<name>.sensor.ini` with `[sensor]` and `id =` is
+read over that sensor's section, word for word (sensor settings are read raw). `also =
+<transport>:<id>, …` names the sensor's IDs on other transports; `emit()` gives a reading that
+arrives that way the sensor's own ID before anything else sees it, so it is recorded, shown
+and sent as one sensor and never added as a sensor of its own. `subscribers = …` names who is
+handed its readings (unset: every one sending; the database always, as the disposition says).
+Either spelling of a name is taken (`acurite_access` or `acurite-access`). A file naming an
+unknown transport or subscriber, a settings section, or a sensor another file already set is
+left out whole, loudly, and listed on the Status page's Sensors card; two sensors claiming one
+`also` get neither. No `.creds`: a sensor holds no keys. One broadcast heard by two
+transports is still two readings, each with its own saddlebag (5.9 stays open).
+
 ### 5.12 Talking to a service: one piece for both directions
 
 A download transport (the Weather Service, Open-Meteo, USGS) and an upload subscriber

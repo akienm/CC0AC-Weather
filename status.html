@@ -51,7 +51,7 @@
 <div id="warnings"></div>
 <div id="cards">
 <div class="card"><div class="name">This station</div><table id="station"></table></div>
-<div class="card"><div class="name">Sensors</div><table id="sensors"></table></div>
+<div class="card"><div class="name">Sensors</div><table id="sensors"></table><div id="sensor_files"></div></div>
 <div class="card"><div class="name">Transports</div><table id="transports"></table></div>
 <div class="card"><div class="name">Heard from</div><table id="sources"></table></div>
 <div class="card"><div class="name">Subscribers</div><table id="subscribers"></table></div>
@@ -162,6 +162,11 @@ function show(d) {
   $("sources").innerHTML = rows(["Receiver", "Last heard", "What it heard, by day (UTC)"], (d.sources || []).map(s =>
     `<tr><td>${esc(s.name)}</td><td>${ago(s.last, QUIET_S)}</td>` +
     `<td>${s.logs.map(f => logLink(f, day(f))).join(" ") || '<span class="muted">no log kept</span>'}</td></tr>`));
+
+  // Sensors set by a file of their own (SPEC 5.4): which, and any left out with why.
+  $("sensor_files").innerHTML = (d.sensor_files || []).map(f => f.problem
+    ? `<div class="detail bad">${esc(f.file)} left out: ${esc(f.problem)}</div>`
+    : `<div class="detail">${esc(f.id)}: settings from ${esc(f.file)}</div>`).join("");
 
   // The pipes readings come out of (SPEC 5.2): each plugin, on or off, and where its settings come from.
   $("transports").innerHTML = rows(["Transport", "On", "Settings from"], (d.transports || []).map(t =>

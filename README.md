@@ -1426,6 +1426,31 @@ over that transport's own section of `config.ini` (`[hub]`, `[capture]`,
 The Status page's Transports card shows each one, whether it is on, and where
 its settings come from.
 
+**And sensors (1.8.16).** A sensor can have a file of its own too,
+`<name>.sensor.ini`, with a `[sensor]` section and `id =` the sensor's ID. What
+it says is used over that sensor's section of `config.ini` (title, icon, link,
+calibration, disposition, outdoor), and two lines are new:
+
+    ; atlas.sensor.ini
+    [sensor]
+    id = 00001234
+    title = Atlas
+    also = rtl_433:1234             ; the radio hears it as 1234
+    subscribers = windy, cwop       ; only these uploads get its readings
+
+- `also`: the same sensor under another ID on another transport (a transport's
+  plugin name, a colon, its ID there). A reading that arrives that way is this
+  sensor's, recorded, shown and sent as one sensor, so the radio can stand in
+  for the hub and the other way round. When both hear the same broadcast, both
+  copies are kept for now.
+- `subscribers`: which uploads are handed its readings. Left out, every upload
+  you have on; empty, none. The station always records them as its disposition says.
+
+A sensor has no keys, so there is no `.creds` for one. While a file sets a
+sensor, its line on the setup page still saves into `config.ini`, but the file
+wins. The Sensors card on the Status page says which sensors come from a file,
+and why a file was left out if one was.
+
 **Status:** the formats were checked 2026-10-21 against each network's live
 endpoint (each answers a wrong key with its own refusal) and, for CWOP, by an
 APRS parser; an accepted upload with a real account is not yet measured.
@@ -1917,6 +1942,7 @@ Check the types too: `python3 -m pip install mypy`, then `python3 -m mypy` from 
 | `upkeep.py` | Launcher for `cc0ac/upkeep.py`, which the boot loader runs: disk checks and backups |
 | `cc0ac/transports/__init__.py` | The Reading every transport produces, its fields and units, its saddlebag, and how to add one |
 | `cc0ac/transport.py` | Transports: loaded by name, `<name>.transport.ini` and `.creds`, the Status page's list (1.8.15) |
+| `cc0ac/sensor.py` | Sensors: `<name>.sensor.ini`, one sensor under many transports' IDs (`also`), who is handed its readings (1.8.16) |
 | `cc0ac/subscriber.py` | Subscribers: loaded by name, `<name>.subscriber.ini` and `.creds`, "are you sending?" (1.8.13) |
 | `cc0ac/plugins.py` | What both share: a plugin by its name only, and reading its files and credentials |
 | `cc0ac/service.py` | Talking to a service, both ways: how often, waiting when asked (429), remembered across restarts |
@@ -1981,6 +2007,13 @@ Each line says the version (or, before version numbers, the date) that added
 it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
+
+**1.8.16** · Dec 31, 2026
+- **Sensors** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the fifth step. A
+  sensor can have a file of its own, `<name>.sensor.ini`, read over its section of the
+  settings ([how](#weather-networks)). `also` names the same sensor under another ID on another
+  transport, so one sensor is carried by many transports; `subscribers` chooses which uploads
+  get it. The Status page's Sensors card lists the files.
 
 **1.8.15** · Dec 31, 2026
 - **Transports** ([SPEC 5.2](SPEC.md#5-sensors-transports-and-subscribers)), the fourth step.

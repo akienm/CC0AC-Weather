@@ -80,7 +80,7 @@ from cc0ac.config import (
     strike_limit,
 )
 from cc0ac.forecast import run_forecast
-from cc0ac import air, catalog, hub_point, names, quakes, service, subscriber, transport
+from cc0ac import air, catalog, hub_point, names, quakes, sensor, service, subscriber, transport
 from cc0ac.recorder import (
     Recorder,
 )
@@ -282,8 +282,14 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
 
     # [<sensor id>] disposition: what each sensor's readings are used for (sensor_config.py).
     dispositions = sensor_config.dispositions(cfg)
+    # One sensor, many transports (sensor.py): `also` names its other IDs, `subscribers` who gets it.
+    also = sensor.aliases(cfg)
+    handed_to = sensor.subscribers(cfg)
 
     def emit(reading: Reading) -> dict:
+        own_id = also.get((reading.source, reading.sensor_id.lower()))
+        if own_id:
+            reading.sensor_id = own_id
         sid = reading.sensor_id.lower()
         use = dispositions.get(sid, "all")
         if use not in sensor_config.RECORDED:      # ignore
@@ -299,6 +305,8 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
             reading.sensor_id, reading.fields, at, outdoor, recorder.reference_temp(reading.sensor_id, at) if outdoor else None)
         entry = recorder.record_reading(reading, write_path, sensors, page, db_path)
         for name, todo in queues if use in sensor_config.SENT else ():
+            if not sensor.handed(handed_to, sid, name):
+                continue
             try:
                 todo.put_nowait(reading)
             except queue.Full:
