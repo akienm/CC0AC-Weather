@@ -6,6 +6,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.30** · Jan 1, 2027
+- **Try now, on a System advisory the station can check again.** A failed backup's
+  advisory has a **Try now** button: once the share is back, press it and the station
+  backs up at once, and the advisory goes when it works. Your own network only, like
+  the setup page. What asking again can't fix (a disk's errors, a low battery) has no
+  button. Akien: *"we need a 'Try Now' button in system alerts for once something is
+  fixed."*
+- **A failed backup is tried again each day**, not left until the next week's backup
+  day. Measured: a network down one night kept "backup failed" on the dashboard after
+  the share was back.
+
 **1.8.29** · Dec 31, 2026
 - **The weekly backup carries what `/things` saves.** A plugin's own file and its keys
   (`windy.output_plugin.ini`, `windy.output_plugin.creds`, …) and a sensor's own file

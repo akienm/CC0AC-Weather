@@ -160,6 +160,7 @@
      of 3 taking up space at the top"). */
   #warnings summary { cursor: pointer; font-weight: bold; }
   #warnings .fix { color: var(--text); margin: 4px 0 0 1.6em; }
+  #warnings .retry { margin: 6px 0 0 1.6em; font: inherit; cursor: pointer; }
   .when { color: var(--muted); font-size: 12px; font-weight: normal; }
   #station-alerts .when { position: absolute; top: 12px; right: 36px; }
   #station-alerts .alert b { display: block; padding-right: 5.5em; }
@@ -496,9 +497,24 @@ function renderWarnings(data) {
     : `System advisories (${list.map(a => esc(a.short)).join(', ')})`;
   box.innerHTML = `<details class="warning"${open ? ' open' : ''}><summary>🛠️ ${title}</summary>`
     + list.map(a => `<div class="item">${esc(a.what)}${a.since ? ` <span class="when">since ${esc(when(a.since))}</span>` : ''}`
-      + `${a.fix ? `<div class="fix">👉 ${esc(a.fix)}</div>` : ''}</div>`).join('')
+      + `${a.fix ? `<div class="fix">👉 ${esc(a.fix)}</div>` : ''}`
+      + `${a.retry ? `<button class="retry" data-retry="${esc(a.retry)}">Try now</button>` : ''}</div>`).join('')
     + '</details>';
 }
+
+// Try now, on an advisory the station can check again (a backup): once the thing is fixed,
+// it needn't wait for the next scheduled try. Your own network only, like the setup page.
+document.getElementById('warnings').addEventListener('click', e => {
+  const button = e.target.closest('button.retry');
+  if (!button) return;
+  e.preventDefault();
+  button.disabled = true;
+  button.textContent = 'Trying…';
+  fetch('retry.cgi', { method: 'POST', headers: { 'X-CC0AC-Config': 'save', 'Content-Type': 'text/plain' },
+                       body: button.dataset.retry })
+    .then(r => r.text().then(t => { button.textContent = r.ok ? 'Trying now; this goes once it works' : t.trim() || `Refused (${r.status})`; }))
+    .catch(() => { button.textContent = "Couldn't reach the station"; button.disabled = false; });
+});
 
 // The station's own alerts whose row targets the dashboard (alerts.js, written by the check).
 // ✕ cancels a banner: the station drops it from every screen (dismiss.cgi, your own

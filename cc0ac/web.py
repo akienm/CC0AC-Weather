@@ -363,7 +363,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/mcp" and mcp_server_ is not None:
                 self._mcp()
                 return
-            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
+            if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/retry.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
                               "/measured.cgi", "/editor.cgi", "/things.cgi"):
                 self.send_error(404)
                 return
@@ -382,6 +382,18 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                     return
                 alerts.dismiss(cfg, alert_id)
                 self._answer(200, "Cancelled.")
+                return
+            if target == "/retry.cgi":      # a System advisory's Try now
+                length = int(self.headers.get("Content-Length") or 0)
+                what = self.rfile.read(length).decode("utf-8", "replace").strip() if 0 < length <= 100 else ""
+                if what not in upkeep.RETRY.values() or config_path is None:
+                    self._answer(400, "Nothing to try again.")
+                    return
+                if not upkeep.retry(what, config_path):
+                    self._answer(409, "Already trying.")
+                    return
+                log.info("%s tried again from %s", what, self.client_address[0])
+                self._answer(202, "Trying now. The advisory goes once it works.")
                 return
             if target == "/hub.cgi":
                 self._point_hub()

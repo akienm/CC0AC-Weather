@@ -30,6 +30,7 @@ import argparse
 import configparser
 import ftplib
 import json
+import logging
 import os
 import re
 import shutil
@@ -40,6 +41,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timezone
@@ -47,6 +49,8 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import private, renames
+
+log = logging.getLogger("cc0ac.upkeep")
 
 KEEP = 8
 WATCHED = {5: "sectors moved to spares", 197: "sectors waiting to be moved", 198: "unreadable sectors"}
@@ -544,8 +548,8 @@ REMEDIES: list[tuple[re.Pattern, str, str]] = [
      "is current (the Status page says when the last one ran; Setup names where it goes), then replace the disk, "
      "install the station on the new one and copy the backup's settings and readings onto it."),
     (re.compile(r"^The backup to (?P<who>.+?) failed: "), "backup",
-     "Check that {who} is reachable and has room. The station tries again at its next backup; the service log "
-     "says more."),
+     "Check that {who} is reachable and has room. Once it is, press Try now; the station also tries again "
+     "each day until a backup works. The service log says more."),
     (re.compile(r"^Publishing to (?P<who>.+?) has failed "), "publishing",
      "Check that {who} is reachable, that the login under Setup's \"Publish to a web server\" is right, and that "
      "it has room. The station keeps trying; the service log says more."),
@@ -580,14 +584,25 @@ def weak_reception(sensors: Any) -> list[str]:
     return out
 
 
+# An advisory the station can check again at once, by its short name: the page's Try now
+# (retry.cgi) runs it, for when the thing is fixed (Akien 2027-01-01: "we need a 'Try Now'
+# button in system alerts for once something is fixed"). Only what the station itself can
+# redo: a disk's errors or a low battery don't go away by asking again.
+RETRY = {"backup": "backup"}
+
+
 def advisories(lines: list[str]) -> list[dict]:
-    """Each problem line → {what, short, fix} for the dashboard's 🛠️ System advisories."""
+    """Each problem line → {what, short, fix} for the dashboard's 🛠️ System advisories,
+    and "retry" when the station can try it again now (RETRY)."""
     out = []
     for line in lines:
         for pattern, short, fix in REMEDIES:
             m = pattern.match(line)
             if m:
-                out.append({"what": line, "short": short.format(**m.groupdict()), "fix": fix.format(**m.groupdict())})
+                a = {"what": line, "short": short.format(**m.groupdict()), "fix": fix.format(**m.groupdict())}
+                if short in RETRY:
+                    a["retry"] = RETRY[short]
+                out.append(a)
                 break
         else:
             out.append({"what": line, "short": line.rstrip("."), "fix": ""})
@@ -634,6 +649,33 @@ def problems(boot_root: Path | None) -> list[str]:
     except (OSError, ValueError):
         pass
     return out
+
+
+_retrying = threading.Lock()
+
+
+def retry(what: str, config_path: Path) -> bool:
+    """Try a failed check again now, in the background (the page's Try now). False when there
+    is no such check or one is already running. The result lands where the scheduled run's
+    does, so the advisory goes at the next page write once it works."""
+    if what != "backup" or not _retrying.acquire(blocking=False):
+        return False
+
+    def run() -> None:
+        try:
+            from cc0ac import config as settings
+            result = backup(settings.read_config(Path(config_path)), Path(config_path))
+            if result["ok"] is not None:
+                write_record(result)
+            log.log(logging.INFO if result["ok"] else logging.WARNING, "Backup, tried again from the page: %s",
+                    f"{result['file']} ({result['kept']} kept)" if result["ok"] else result.get("problem"))
+        except Exception as exc:   # a thread's error is otherwise lost: say it, and leave the old record
+            log.warning("Backup, tried again from the page: %s", exc)
+        finally:
+            _retrying.release()
+
+    threading.Thread(target=run, name="retry-backup", daemon=True).start()
+    return True
 
 
 def main(argv: list[str] | None = None) -> None:

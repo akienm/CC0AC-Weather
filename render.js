@@ -487,14 +487,15 @@
   // do. (A station old enough to send only warnings sends no values, and its page draws them.)
   // Open stays open: page.open.
   HTML_FORMATS.system_advisories = function (v, arg, values, name, now) {
-    var items = list(values, "advisories", ["what", "short", "fix", "since"]);
+    var items = list(values, "advisories", ["what", "short", "fix", "since", "retry"]);
     if (!items.length) return "";
     var title = items.length === 1 ? "System advisory: " + esc(items[0].short)
       : "System advisories (" + items.map(function (a) { return esc(a.short); }).join(", ") + ")";
     return '<details class="warning"' + (values["display.page.open"] ? " open" : "") + "><summary>🛠️ " + title + "</summary>" +
       items.map(function (a) {
         return '<div class="item">' + esc(a.what) + (a.since ? ' <span class="when">since ' + esc(when(a.since, null, now)) + "</span>" : "") +
-          (a.fix ? '<div class="fix">👉 ' + esc(a.fix) + "</div>" : "") + "</div>";
+          (a.fix ? '<div class="fix">👉 ' + esc(a.fix) + "</div>" : "") +
+          (a.retry ? '<button class="retry" data-retry="' + esc(a.retry) + '">Try now</button>' : "") + "</div>";
       }).join("") + "</details>";
   };
   // The National Weather Service's alerts here: one opens to its text; two or more fold into one

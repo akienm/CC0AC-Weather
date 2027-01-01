@@ -646,8 +646,10 @@ def due(boot: Boot, now: datetime) -> str | None:
 
 
 def upkeep_due(boot: Boot, now: datetime) -> str | None:
-    """"disks", "disks+backup" (on the station's weekday) or None. Daily, half an hour after
-    the update time, so it never lands in a new version's trial; with updates off too."""
+    """"disks", "disks+backup" (on the station's weekday, or any day after a backup failed) or
+    None. Daily, half an hour after the update time, so it never lands in a new version's
+    trial; with updates off too. A failed backup is tried each day until one works, not left
+    a week (1.8.30: a NAS down one night kept its advisory up for the week)."""
     if boot.state.get("upkeep_day") == now.date().isoformat():
         return None
     _, when = policy(boot)
@@ -655,7 +657,7 @@ def upkeep_due(boot: Boot, now: datetime) -> str | None:
     at = now.replace(hour=h, minute=0, second=0, microsecond=0) + timedelta(minutes=m + boot.state["jitter_min"] + 30)
     if now < at:
         return None
-    return "disks+backup" if now.weekday() == boot.state["weekday"] else "disks"
+    return "disks+backup" if now.weekday() == boot.state["weekday"] or boot.state.get("backup_failed") else "disks"
 
 
 def upkeep(boot: Boot, what: str) -> list[tuple[str, bool]]:
@@ -680,6 +682,9 @@ def upkeep(boot: Boot, what: str) -> list[tuple[str, bool]]:
             line, worked = f"didn't run: {exc}", False
         log.log(logging.INFO if worked else logging.WARNING, "Upkeep, %s: %s", name, line)
         said.append((f"{name}: {line}", worked))
+        if name == "backup" and bool(boot.state.get("backup_failed")) != (not worked):
+            boot.state["backup_failed"] = not worked     # upkeep_due: try again tomorrow, not next week
+            boot.save()
     return said
 
 

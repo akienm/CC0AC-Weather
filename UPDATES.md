@@ -422,7 +422,9 @@ time, whether or not updates are on:
   on Linux and macOS the share is reached with `smbclient` using `[backup] user`
   and `password`, which go to smbclient in a file only the station can read,
   never on its command line; on Windows the share is used directly. The setup
-  page has a **Copy now** button.
+  page has a **Copy now** button. A backup that fails is tried again each day
+  until one works, and its advisory on the dashboard has a **Try now** button,
+  for once the thing is fixed (1.8.30).
 
 A problem shows as a line on the dashboard and goes out as one message by the
 same alerts as "no readings" ("needs looking after"), and one more when it is
