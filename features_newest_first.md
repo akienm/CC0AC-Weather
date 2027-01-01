@@ -1,7 +1,7 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21) through 1.8.2 (Dec 28, 2026)**: about 70
-releases in five weeks. Newest first, grouped by month. For the full list of what
+Covers everything from **1.5.3 (Nov 21) through 1.8.28 (Dec 31, 2026)**: over 80
+releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
 [changelog](README.md#changelog).
@@ -11,7 +11,99 @@ We'd love to hear from you if you have that kind of hardware.
 
 ---
 
-## December 2026
+## The last days of December 2026
+
+### Maps, and today's high and low *(1.8.3, Dec 30)*
+
+Both were asked for in [issue #14](https://github.com/akienm/CC0AC-Weather/issues/14).
+
+- **A Maps pane on the dashboard.** In the US it has a tab each for the Weather
+  Service's radar loop from the radar nearest you, the GOES satellite picture, the
+  12 to 48 hour forecast maps and the national forecast charts for the next three
+  days. They come from NOAA, and your browser fetches them straight from there. Tap
+  one to open it at its source. Outside the US, add your own pictures under `[maps]`;
+  the settings file shows how.
+  *To do:* if you chose your own panes on the setup page, tick **Maps** there.
+- **Today's high and low beside the outdoor temperature,** small, with ▲ and ▼. It's
+  off until you turn it on in the setup page's "What the dashboard shows".
+
+### The editor: change the dashboard in your browser *(1.8.7–1.8.10, 1.8.22)*
+
+A new page on the station, `/editor`, linked from the dashboard's footer. It only
+works from your own network.
+
+- **Look:** every value the station keeps, with what it reads now and where it's
+  shown, and every page as a tree of its parts with a live preview.
+- **Change:** pick a card and change its title, its rows, or whether it shows the
+  day's high and low. The preview follows as you type. ↺ puts a setting back the
+  way it came.
+- **Drag:** drag a value into a card and it becomes a row there, made like its
+  neighbours. Drag rows to move them, or take them out. The phone widget's lines
+  work the same way.
+- **Make your own:** *New pane* puts a pane of your own on the dashboard, and *New
+  card* adds a card to it. Drag the dashboard's panes into the order you want.
+- **See the wiring:** which sources feed which values, and which pages show them.
+
+Your changes are kept in your own settings, so an update never overwrites them.
+
+### Settings for each service, in one place *(1.8.17)*
+
+A second new page, `/things`, has a card for every way readings come in (the hub,
+the radio, a console, the Weather Service and the other lookups) and every place
+they go (Weather Underground, Windy, PWSweather, Weathercloud, CWOP, MQTT, a
+webhook, InfluxDB, AcuRite). Each card has that service's settings. Passwords and
+keys are kept in a file of their own, and once set they're never shown back.
+
+### Sending to AcuRite is now your choice *(1.8.14)*
+
+The station now answers your hub itself, straight away, and sends the hub's
+readings on to AcuRite only if you want it to. A station that already sent them
+keeps doing so, and a new one starts with it off.
+
+If AcuRite also uploads your hub to Weather Underground while the station uploads
+there too, every reading would arrive twice. So the Status page asks which of the
+two should do it. Until you answer, the station leaves that job to AcuRite.
+
+### Uploads that don't get refused *(1.8.12, 1.8.15)*
+
+Windy had been refusing some uploads for coming too soon: 23 of its 24 refusals in
+one week came right after the station restarted. Every upload now remembers when it
+last sent, even across a restart. When a service says "wait", the station waits as
+long as it asks. The downloads (forecast, air, pollen, earthquakes) do the same.
+
+### One reading, however many ways it arrives *(1.8.11, 1.8.21)*
+
+If you have both a hub and a radio dongle, they hear the same broadcast from your
+sensors. The station now keeps one reading, with a note from each of them (a
+*saddlebag*): the hub's post exactly as it came, and the radio's signal strength.
+The reception figures on the cards are counted from those notes.
+
+### Under the hood: one way of working, one set of names *(1.8.5–1.8.28)*
+
+None of this changes what you see. It's what makes the editor possible, and it
+makes new kinds of weather sources much easier to add.
+
+- **Everything is a source.** A sensor in your yard is one, and so are the forecast,
+  the earthquake feed and the air quality: each of those senses what another model
+  or network worked out. What carries a source in (the hub, the radio, a lookup on
+  the web) is a *source plugin*. The uploads are *output plugins*.
+- **The pages read only from the database.** No page reaches past it to a sensor or
+  a service, so any page can show anything the station keeps.
+- **Every name is in one dictionary,** [NAMES.md](NAMES.md), checked by the tests. We
+  tidied the names up once, at the end: the settings are now in `wrangler.ini`,
+  `source_plugin.ini`, `output_plugin.ini`, `source.ini`, `process.ini`,
+  `database.ini` and `display.ini`. Your old settings moved across by themselves,
+  and every old name still works.
+- *If you send readings to Grafana through the webhook or InfluxDB:* the hub's
+  readings are now labelled `acurite_access`, so a panel split by source starts a
+  new line *(1.8.23)*.
+
+### Fixes
+
+- **A station started by hand on a Linux desktop** now restarts after you save
+  settings, instead of stopping *(1.8.28)*.
+
+## Earlier in December 2026
 
 ### A new foundation: 1.8 *(Dec 28)*
 
