@@ -6,6 +6,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.32** · Jan 1, 2027
+- **Today's high and low for a sensor marked outdoor** (issue #14). An ordinary sensor
+  marked `outdoor = yes` (a Tower hung outside, #11) now counts as outdoors in
+  climate.json, so it has today's high and low and its records, like the outdoor kinds.
+  `card_temperature` gets the `high_low` setting `card_outdoor` has; off to start with.
+- **The Maps pane doesn't jump** when a map is picked for the first time (issue #14,
+  Firefox). The picture isn't fetched until it's shown, so the card shrank until it
+  loaded and the page scrolled. The card keeps its height until the picture is in.
+  Tested in Chrome with the pictures held back three seconds: the page kept its height
+  (1408 pixels) and its place; before, it dropped to 918 and jumped.
+
 **1.8.31** · Jan 1, 2027
 - **The setup page saves again with an internet sensor on it** (issue #16). 1.8.23
   renamed the Weather Service and Open-Meteo sensors to `nws_<station>` and

@@ -1,6 +1,6 @@
 <div class="card">
     <div class="name"><span>{{.|card_name:indoor}}</span>{{.updated|age}}</div>
-    <div class="big">{{.icon|card_icon:span}}{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small></div>
+    <div class="big">{{.icon|card_icon:span}}{{.temperature|number:temperature}}°<small>{{=.temperature|temp_letter}}</small>{{if @high_low and .high_today}}<span class="high-low" title="Today's high and low"><span>▲ {{.high_today|number:temperature:0}}°</span><span>▼ {{.low_today|number:temperature:0}}°</span></span>{{end}}</div>
     <div class="rows">{{@children}}</div>
     {{.|foot}}
   </div>

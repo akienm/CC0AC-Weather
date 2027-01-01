@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21) through 1.8.28 (Dec 31, 2026)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.32 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -10,6 +10,32 @@ A **\*** marks something built but not yet tested on real hardware of that kind.
 We'd love to hear from you if you have that kind of hardware.
 
 ---
+
+## January 2027
+
+### Today's high and low on any sensor outdoors *(1.8.32)*
+
+Asked for in [issue #14](https://github.com/akienm/CC0AC-Weather/issues/14).
+
+- **A sensor you've marked as outdoors** on the setup page (a Tower hung outside, say) now
+  gets today's high and low, and its records on the Records pane, like the station's own
+  outdoor sensor. To show the high and low beside its temperature, switch on `high_low` for
+  `card_temperature` in the editor. It's off to start with.
+- **The Maps pane no longer jumps** when you pick a map you haven't opened yet. It keeps its
+  height while the new picture loads.
+
+### A failed backup you can try again *(1.8.30, 1.8.31)*
+
+- **A Try now button** on a failed backup's advisory. Once the folder or share is back, press
+  it and the station backs up straight away.
+- **A failed backup is tried again every day**, not just at the next weekly backup.
+- **Taking the backup settings away clears the advisory** ([issue #15](https://github.com/akienm/CC0AC-Weather/issues/15)).
+
+### Setup saves again with an internet sensor *(1.8.31)*
+
+Reported in [issue #16](https://github.com/akienm/CC0AC-Weather/issues/16): since 1.8.23 the
+setup page refused to save on a station with a Weather Service or Open-Meteo sensor, and
+those sensors showed twice on the Now page. Both are fixed.
 
 ## The last days of December 2026
 

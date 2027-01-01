@@ -53,6 +53,8 @@
   .big { font-size: 44px; line-height: 1.1; }
   .big small { font-size: 18px; color: var(--muted); }
   .big .icon { font-size: 36px; margin-right: 10px; vertical-align: 4px; }
+  .big .high-low { display: inline-flex; flex-direction: column; margin-left: 14px; vertical-align: 6px;
+                   font-size: 15px; line-height: 1.4; color: var(--muted); white-space: nowrap; }
   .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 20px; margin-top: 10px; }
   .row { display: flex; justify-content: space-between; border-bottom: 1px dotted var(--border); padding: 2px 0; }
   .row > span:first-child { color: var(--muted); white-space: nowrap; margin-right: 12px; }
@@ -997,6 +999,16 @@ function showMap(box) {
   const tabs = [...box.querySelectorAll('.map-tabs button')];
   if (!tabs.length) return;
   const pick = tabs.find(b => b.textContent === mapShown) || tabs[0];
+  // A picture shown for the first time has no height until it loads, so the pane would shrink
+  // and the page jump (issue #14, Firefox). Keep the height it had until the new picture is in.
+  // The pane itself has no box (its card has), so the card is what keeps the height.
+  const card = box.querySelector('.card.maps'), img = box.querySelector('figure[data-map="' + pick.dataset.map + '"] img');
+  if (card && card.offsetHeight && img && !img.complete) {
+    card.style.minHeight = card.offsetHeight + 'px';
+    const free = () => { card.style.minHeight = ''; };
+    img.addEventListener('load', free, { once: true });
+    img.addEventListener('error', free, { once: true });
+  }
   for (const b of tabs) b.classList.toggle('on', b === pick);
   for (const f of box.querySelectorAll('figure[data-map]')) f.hidden = f.dataset.map !== pick.dataset.map;
 }

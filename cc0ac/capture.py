@@ -245,6 +245,16 @@ def _check_loop(config_path: Path | None, every: float = CHECK_EVERY_S) -> None:
             said = line
 
 
+def climate_sensors(db_path, sensors, marked_outdoor) -> list[dict]:
+    """The sensors climate.json keeps records and today's high and low for: the outdoor kinds,
+    and an ordinary sensor marked outdoor = yes (a Tower hung outside, #11; its high and low, #14)."""
+    if db_path is None or not Path(db_path).exists():   # a new station: nothing recorded yet
+        return []
+    return [{"id": e["id"], "name": e["name"], "days": e["days"]}
+            for e in summaries(db_path, sensors, {"days": "1000000"})["sensors"]
+            if e["outdoor"] or str(e["id"]).strip().lower() in marked_outdoor]
+
+
 def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) -> None:
     iolog.keep()
     service.keep()
@@ -360,11 +370,10 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
                       or "github.com/akienm/CC0AC-Weather", taken)
 
     # Records and normals: climate.json every hour (climate.py).
+    marked_outdoor = sensor_config.outdoor(cfg)
+
     def outdoor_days() -> list[dict]:
-        if db_path is None or not db_path.exists():   # a new station: nothing recorded yet
-            return []
-        return [{"id": e["id"], "name": e["name"], "days": e["days"]}
-                for e in summaries(db_path, sensors, {"days": "1000000"})["sensors"] if e["outdoor"]]
+        return climate_sensors(db_path, sensors, marked_outdoor)
     where = station_settings(cfg)
     bases = (cfg.getfloat("climate", "heating_base_f", fallback=65.0),
              cfg.getfloat("climate", "cooling_base_f", fallback=65.0))
