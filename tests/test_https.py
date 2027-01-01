@@ -248,7 +248,7 @@ class DuckDNS(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_readme_and_example_explain_it(self):
-        readme = (HERE / "README.md").read_text()
+        readme = (HERE / "docs" / "setting-up.md").read_text()
         self.assertIn("https and a name of your own", readme)
         self.assertIn("acme.sh", readme)
         example = (HERE / "config.ini.example").read_text()

@@ -410,7 +410,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if target == "/update.cgi":
                 if not release.boot_loader_running():
                     self._answer(409, "This copy wasn't installed with the boot loader, so it can't update itself; "
-                                      "see README, \"Updates\".")
+                                      "see UPDATES.md, \"The boot loader\".")
                     return
                 try:
                     release.ask()

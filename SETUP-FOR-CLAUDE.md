@@ -9,9 +9,11 @@ you are running on the Pi).
 
 An AcuRite Access hub (model 09155M, or a smartHUB) reports its sensors' readings
 to AcuRite's server over HTTPS. This program receives those readings instead,
-keeps them, relays each one on to AcuRite unchanged, and serves a dashboard.
+keeps them and serves a dashboard. Passing each of the hub's posts on to AcuRite,
+unchanged, is the person's choice: a box on the setup page's hub step, off for a
+new station (`[acurite]`). Ask them whether they still want the AcuRite app.
 
-The supported setup ("method B" in README.md): the hub's network cable is
+The supported setup ("method B" in docs/setting-up.md): the hub's network cable is
 plugged into the Raspberry Pi's Ethernet port (or a computer's spare wired
 port), and the machine reaches the internet another way, over Wi-Fi on a Pi.
 It gives the hub its address and answers AcuRite's server name with itself. Nothing on the hub is changed, and no router settings are needed.
@@ -53,9 +55,9 @@ It gives the hub its address and answers AcuRite's server name with itself. Noth
   `versions/`. It updates itself if the person said yes in setup (UPDATES.md);
   `sudo python3 /opt/cc0ac-weather/bootloader.py status` says which version runs.
   Don't `git pull` there: it isn't a clone any more.
-- Settings: `/var/lib/cc0ac-weather/.cc0ac-weather/` — since 1.8 `station.ini`,
-  `source.ini`, `process.ini` and `display.ini` (config.ini beside them is no longer
-  read); also editable in the browser at `/config.cgi`. Data: `/var/lib/cc0ac-weather/AcuRite/`.
+- Settings: `/var/lib/cc0ac-weather/.cc0ac-weather/` — since 1.8.24 `wrangler.ini`,
+  `database.ini`, `source_plugin.ini`, `source.ini`, `process.ini`, `output_plugin.ini`
+  and `display.ini` (docs/using-it.md, "Where your settings live"); also editable in the browser at `/config.cgi`. Data: `/var/lib/cc0ac-weather/AcuRite/`.
 - Services: `cc0ac-weather` (the boot loader, which runs the program, the
   alerts, the disk check and the backup), `dnsmasq`, `nftables`.
 
@@ -66,7 +68,7 @@ It gives the hub its address and answers AcuRite's server name with itself. Noth
   firewall's DNAT rules in `/etc/nftables.conf` catch that. Check with
   `sudo tcpdump -ni <the hub's port> port 53 or port 443` (the port is
   `hub_interface` in `/opt/cc0ac-weather/bootloader.json`).
-- **Weather Underground stopped:** see README, "If Weather Underground stops".
+- **Weather Underground stopped:** see docs/setting-up.md, "If Weather Underground stops".
   Never print or log the hub's Weather Underground password.
 - **Give up cleanly:** the hub's cable back into the router restores everything.
 

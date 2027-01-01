@@ -261,9 +261,9 @@ class Pages(unittest.TestCase):
             self.assertIn(f'id="{field}"', page)
 
     def test_the_readme_says_the_charts_are_heavy(self):
-        readme = (HERE / "README.md").read_text()
-        self.assertIn("### Publishing to a web server", readme)
-        section = readme.split("### Publishing to a web server", 1)[1].split("\n### ", 1)[0]
+        readme = (HERE / "docs" / "using-it.md").read_text()
+        self.assertIn("## Publishing to a web server", readme)
+        section = readme.split("## Publishing to a web server", 1)[1].split("\n## ", 1)[0]
         self.assertIn("heavy", section)
 
 

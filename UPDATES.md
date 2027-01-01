@@ -211,11 +211,16 @@ fixes. All of it is on only where alerts or reports already are.
 ## 1.8: the settings move, and qjs
 
 1.8 moves config.ini's settings into station.ini, source.ini, process.ini and
-display.ini on its first start (the README's *Where your settings live*). config.ini
+display.ini on its first start ([Where your settings live](docs/using-it.md#where-your-settings-live)). config.ini
 is kept, with a note at the top, so if 1.8 doesn't prove healthy and the station rolls
 back, 1.7 still finds every setting. One thing doesn't carry: a setting changed while
 back on 1.7 is not in the four files when 1.8 is tried again. Change it again on 1.8's
 settings page.
+
+1.8.24 splits those four into seven, named for what they hold: wrangler.ini,
+database.ini, source_plugin.ini, source.ini, process.ini, output_plugin.ini and
+display.ini. It does that by itself on first start, and keeps the old files beside
+them, marked as no longer read. Every setting means what it did.
 
 1.8 also brings [qjs](https://github.com/quickjs-ng/quickjs) (QuickJS-ng, MIT) in
 `vendor/qjs`, which the station uses to build its pages. It is part of the release,
@@ -408,7 +413,8 @@ time, whether or not updates are on:
   Pi on one reports nothing. Runs as root, because reading a disk's SMART needs
   it; the result is `disks.json` beside the boot loader.
 - **Backup, once a week**, on the station's day, if `[backup] path` is set:
-  the settings (station.ini, source.ini, process.ini, display.ini, and config.ini), a consistent copy of the readings database taken while the
+  the settings (config.ini, the seven files from wrangler.ini to display.ini, each
+  thing's own file and keys made on `/things`, and `secrets.env`), a consistent copy of the readings database taken while the
   station runs, and `history.csv`, in one file named
   `cc0ac-weather-<computer>-<date>.tar.gz`. The newest `keep` (8) of this
   computer's are kept and its older ones deleted; nothing else in the folder is

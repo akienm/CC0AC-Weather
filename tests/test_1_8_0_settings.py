@@ -230,6 +230,24 @@ class Others(unittest.TestCase):
         self.assertTrue({"wrangler.ini", "database.ini", "source_plugin.ini", "source.ini", "process.ini",
                          "output_plugin.ini", "display.ini", "config.ini"} <= names, names)
 
+    def test_a_backup_carries_each_things_own_files(self):
+        # 1.8.29: what /things writes (a plugin's file and its keys, a sensor's file) is settings
+        # like any other; a restore without them loses them.
+        folder = self.path.parent
+        own = {"windy.output_plugin.ini": "[output_plugin]\nplugin = windy\n",
+               "windy.output_plugin.creds": "key = abc\n",
+               "rtl_433.source_plugin.ini": "[source_plugin]\nplugin = rtl_433\n",
+               "nws.source_plugin.creds": "key = def\n",
+               "atlas.source.ini": "[source]\nid = 00001234\n"}
+        for name, text in own.items():
+            (folder / name).write_text(text)
+        cfg = config.read_config(self.path)
+        cfg.set("station", "folder", self.tmp.name)
+        out = upkeep.snapshot(cfg, self.path, Path(self.tmp.name))
+        with tarfile.open(out) as tar:
+            names = {Path(n).name for n in tar.getnames()}
+        self.assertTrue(set(own) <= names, set(own) - names)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -232,7 +232,7 @@ def point_here(hub_ip: str) -> dict:
     if not resolves_to(name, me):
         return {"ok": False, "why": f"Your network won't look up {name} (it should answer {me}). Some routers "
                                     "refuse names that point inside the house. Your router's settings may call it "
-                                    "\"DNS rebinding protection\"; or use the cable way (README, \"B. Plug the hub "
+                                    "\"DNS rebinding protection\"; or use the cable way (docs/setting-up.md, \"B. Plug the hub "
                                     "into the Pi\")."}
     done = point(hub_ip, name)
     if done.get("ok"):

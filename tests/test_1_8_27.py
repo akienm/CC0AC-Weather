@@ -29,8 +29,8 @@ class TheWordIsGone(unittest.TestCase):
                  if re.search(r"transport", line, re.I)]
         self.assertEqual(found, [])
 
-    def test_the_readme_above_the_changelog(self):
-        text = (HERE / "README.md").read_text().split("## Changelog")[0]
+    def test_the_readme_and_the_guide(self):
+        text = "\n".join(p.read_text() for p in [HERE / "README.md", *sorted((HERE / "docs").glob("*.md"))])
         self.assertEqual([l for l in unquoted(text).splitlines() if re.search(r"\btransports?\b", l, re.I)
                           and "--transport http" not in l], [])
 
@@ -55,7 +55,7 @@ class OldLinksStillLand(unittest.TestCase):
         spec = (HERE / "SPEC.md").read_text()
         have = set(re.findall(r'<a id="([^"]+)"', spec))
         have |= {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", spec, re.M)}
-        for f in ("README.md", "NAMES.md"):
+        for f in ("README.md", "NAMES.md", "CHANGELOG.md", *(f"docs/{p.name}" for p in (HERE / "docs").glob("*.md"))):
             for anchor in re.findall(r"SPEC\.md#([a-z0-9-]+)", (HERE / f).read_text()):
                 with self.subTest(file=f, anchor=anchor):
                     self.assertIn(anchor, have)

@@ -18,7 +18,7 @@
 #                (config.ini in /var/lib/cc0ac-weather/.cc0ac-weather/)
 #   Mac          ~/Library/Application Support/CC0AC-Weather, run as you
 #
-# The AcuRite Access hub's cable (README, method B): the hub plugs into a wired
+# The AcuRite Access hub's cable (docs/setting-up.md, method B): the hub plugs into a wired
 # port of this machine, which becomes the hub's own little network, and this
 # machine reaches yours some other way (Wi-Fi, or a second wired port).
 #   Pi       the hub's port is eth0, unless the Pi itself reaches your network
@@ -166,7 +166,7 @@ if [ "$PLATFORM" != macos ] && [ "$HUB" != no ] && [ "$IMAGE" = 0 ]; then
     else
         echo
         echo "An AcuRite Access hub can plug into this machine by cable, which then becomes"
-        echo "the hub's network (README, method B). Wired ports your network isn't on:"
+        echo "the hub's network (docs/setting-up.md, method B). Wired ports your network isn't on:"
         n=0
         while read -r name kind cable; do
             n=$((n + 1))

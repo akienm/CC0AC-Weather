@@ -246,7 +246,7 @@
 <section>
   <h2><span class="n">10</span>What the dashboard shows</h2>
   <p>Which panes the dashboard shows, and in what order. Warnings and advisories always stay at the top.
-     A kiosk or an embed can choose its own with <code>?panes=</code> on its address (the README, "Putting the dashboard in another page").</p>
+     A kiosk or an embed can choose its own with <code>?panes=</code> on its address (docs/using-it.md, "Putting the dashboard in another page").</p>
   <table>
     <thead><tr><th>Show</th><th>Pane</th><th></th></tr></thead>
     <tbody id="panes"></tbody>
@@ -682,8 +682,8 @@ async function checkUpdate() {
     $("updsays").innerHTML = `🟢 <b>Update available:</b> version ${esc(u.newest)} (this is ${esc(u.current)}).`;
     $("updbtn").hidden = !u.can_update;
     $("updhelp").textContent = u.can_update
-      ? "What's new: github.com/akienm/CC0AC-Weather, the README's changelog."
-      : "This copy wasn't installed with the boot loader, so it can't update itself (README, \"Updates\").";
+      ? "What's new: github.com/akienm/CC0AC-Weather, CHANGELOG.md."
+      : "This copy wasn't installed with the boot loader, so it can't update itself (UPDATES.md, \"The boot loader\").";
   } else if (u.newest) {
     $("updsays").textContent = `Up to date: version ${u.current}.`;
   } else {

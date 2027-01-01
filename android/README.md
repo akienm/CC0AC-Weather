@@ -95,7 +95,7 @@ set up one of these:
   anything.
 
 The main README's section
-[Seeing it from outside your house](../README.md#seeing-it-from-outside-your-house)
+[Seeing it from outside your house](../docs/setting-up.md#seeing-it-from-outside-your-house)
 has the steps for both. Either way, the widget reads only `current.js` and
 `forecast.js`, the same two files the dashboard itself loads. Those are the
 files any outside visitor can see.

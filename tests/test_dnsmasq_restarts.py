@@ -63,7 +63,7 @@ class DnsmasqRestarts(unittest.TestCase):
         self.assertNotIn("bind-interfaces", hub_network.DNSMASQ)
 
     def test_the_readme_says_the_same(self):
-        readme = (HERE / "README.md").read_text()
+        readme = (HERE / "docs" / "setting-up.md").read_text()
         self.assertIn("   bind-dynamic\n", readme)
         self.assertNotIn("   bind-interfaces\n", readme)
 

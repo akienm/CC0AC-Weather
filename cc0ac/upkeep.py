@@ -139,6 +139,11 @@ def snapshot(cfg: configparser.ConfigParser, config_path: Path, dest: Path) -> P
         for f in settings.namespace_files(config_path).values():
             if f.exists():
                 files[f.name] = f
+        folder = Path(config_path).parent   # each thing's own file and its keys, set up on /things (1.8.15-1.8.17)
+        for pattern in ("*.source_plugin.ini", "*.source_plugin.creds", "*.output_plugin.ini",
+                        "*.output_plugin.creds", "*.source.ini"):
+            for f in sorted(folder.glob(pattern)):
+                files.setdefault(f.name, f)
         for f in private.files(cfg):         # what config.ini points into: without it, a restore has no passwords
             files.setdefault(f.name, f)
         if db.exists():
