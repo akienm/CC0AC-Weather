@@ -634,6 +634,26 @@ def stamped(advs: list[dict], write_path: Path, now: float | None = None) -> lis
     return [{**a, "since": kept[a["short"]]} for a in advs]
 
 
+def forget_backup_if_unset(cfg: configparser.ConfigParser) -> bool:
+    """With no [backup] path, a failed backup is no longer a problem: the owner took the
+    backup away (issue #15: cleared and saved, and the advisory stayed). Forgets the
+    record; True if there was a failure to forget."""
+    if cfg.get("backup", "path", fallback="").strip():
+        return False
+    path = backup_record_path()
+    try:
+        failed = json.loads(path.read_text()).get("ok") is False
+    except (OSError, ValueError, AttributeError):
+        return False
+    if failed:
+        try:
+            path.unlink()
+            log.info("No backup is set up: its last failure is forgotten")
+        except OSError:
+            return False
+    return failed
+
+
 def problems(boot_root: Path | None) -> list[str]:
     """Every standing problem, one line each, for the dashboard and the alerts."""
     out = []

@@ -353,7 +353,7 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
         section, key, _ = BOUND[name]
         text = set_values(text, section, {key: value})
     for s in sensors:
-        if not re.fullmatch(r"[0-9A-Za-z-]{1,24}", str(s["id"]).strip()) or not sensor_config.is_sensor(str(s["id"])):
+        if not re.fullmatch(r"[0-9A-Za-z_-]{1,24}", str(s["id"]).strip()) or not sensor_config.is_sensor(str(s["id"])):
             raise ValueError(f"not a sensor ID: {s['id']!r}")
     names = {str(s["id"]).strip().lower(): _one_line(s.get("name")) or f"Sensor {s['id']}" for s in sensors}
     uses = {}
@@ -908,7 +908,7 @@ def heard_sensors(cfg: configparser.ConfigParser) -> list[dict]:
         return []
     return [{"id": str(s["sensor_id"]), "type": str(s.get("type") or "")}
             for s in sensors if isinstance(s, dict)
-            and re.fullmatch(r"[0-9A-Za-z-]{1,24}", str(s.get("sensor_id") or ""))
+            and re.fullmatch(r"[0-9A-Za-z_-]{1,24}", str(s.get("sensor_id") or ""))
             and sensor_config.is_sensor(str(s["sensor_id"]))]
 
 

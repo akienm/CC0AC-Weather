@@ -266,6 +266,7 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
                         same_reading_s(cfg, SAME_READING_S))
     with recorder.lock:
         recorder.seed_heard(db_path, time.time())
+    upkeep.forget_backup_if_unset(cfg)      # issue #15: a backup taken away leaves no advisory
     recorder.refresh_snapshot(write_path, sensors, page)
 
     queues = []

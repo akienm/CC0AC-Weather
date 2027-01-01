@@ -6,6 +6,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.31** · Jan 1, 2027
+- **The setup page saves again with an internet sensor on it** (issue #16). 1.8.23
+  renamed the Weather Service and Open-Meteo sensors to `nws_<station>` and
+  `open_meteo`, and the setup page's check on a sensor's ID didn't allow the
+  underscore: "Not saved: not a sensor ID: 'nws_kagc'".
+- **The Weather Service shows once, not twice** (issue #16). The sensors carried
+  over a restart kept their old names beside the new ones (`nws-kagc` beside
+  `nws_kagc`). Each is now carried under its new name, or left out when the new
+  name is there already.
+- **A backup taken away takes its advisory with it** (issue #15). Clearing the
+  backup folder and saving left the last failure showing; the station now forgets a
+  failed backup when none is set up.
+
 **1.8.30** · Jan 1, 2027
 - **Try now, on a System advisory the station can check again.** A failed backup's
   advisory has a **Try now** button: once the share is back, press it and the station

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import NamedTuple, TypedDict
 import dataclasses
 
-from cc0ac import diagnostics, sanity, upkeep, zambretti
+from cc0ac import diagnostics, renames, sanity, upkeep, zambretti
 from cc0ac.config import SensorNames, display_order
 from cc0ac.fsutil import write_atomic
 from cc0ac.source_plugins import OUTDOOR_TYPES, Reading
@@ -295,9 +295,17 @@ class Recorder:
             return
         left_out = getattr(sensors, "hidden", frozenset())
         dropped = False
+        had = {e.get("sensor_id") for e in old.get("sensors", []) if isinstance(e, dict)}
         with self.lock:
             for entry in old.get("sensors", []):
                 sid = entry.get("sensor_id") if isinstance(entry, dict) else None
+                if isinstance(sid, str) and renames.sensor_id(sid) != sid:
+                    # A snapshot written before the 1.8.23 names (issue #16): carried under its
+                    # new name, or not at all when the new name is there already.
+                    dropped = True
+                    if renames.sensor_id(sid) in had:
+                        continue
+                    sid = entry["sensor_id"] = renames.sensor_id(sid)
                 if isinstance(sid, str) and sid.lower() in left_out:
                     dropped = True      # hidden since the last snapshot: written again without it
                     continue
