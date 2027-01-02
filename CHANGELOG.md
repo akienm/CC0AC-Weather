@@ -6,6 +6,20 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.35** · Jan 1, 2027
+- **From a new source to the dashboard, with links the whole way** (SPEC 3.11, step 3). On
+  the editor's wiring map, a source plugin's box, or one of your own sources', leads to its
+  card on `/things` (which opens with that card lit), and so does a sensor's group. Each of
+  your own sources' cards, and each sensor's, leads to its names in the editor
+  (`/editor#find=database.<name>.`).
+- **Any name a source hands in can go on a page.** A web service's own names aren't always
+  lower case (USGS writes `timeSeries`), and the editor made an element name from them that
+  the station then refused to save. It now makes `row_gauge_value_time_series_…`, always a
+  name the station takes, short enough to take a `_2`.
+- Tested the whole way in Chrome on a test station: a new source asking a real USGS river
+  gauge; its box on the wiring map; its card; its names; a new *River* pane with a card
+  showing the gauge's height; the dashboard drew "Gauge | Value | 15.05".
+
 **1.8.34** · Jan 1, 2027
 - **Add and take away your own sources on `/things`** (SPEC 3.11, step 2). Under *Source
   plugins*, each source you fetch by address is its own card (where it asks, how often, the

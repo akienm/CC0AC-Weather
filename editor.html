@@ -462,7 +462,11 @@ function elementFor(name, container) {
   if (textual) props.text = text;
   else { props.label = words(parts[parts.length - 1]); props.value = ref; if (fmt) props.format = fmt; }
   // <kind>_<name> (NAMES.md 10): row_atlas_uv. Text a widget line uses is a part of it: widget.atlas_uv.
-  const stem = (textual ? container.split('.')[0] + '.' : nb.kind + '_') + (ref.startsWith('.') ? ref.slice(1) : parts.join('.')).replace(/\./g, '_');
+  // A source's own names may not be element-shaped (USGS's timeSeries): lower case, snake_case,
+  // nothing but a-z 0-9 _, and short enough to take a _2 (wizard.ELEMENT_NAME, ELEMENT_NAME_MAX).
+  const tail = (ref.startsWith('.') ? ref.slice(1) : parts.join('.')).replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const stem = ((textual ? container.split('.')[0] + '.' : nb.kind + '_') + tail).slice(0, 72).replace(/_+$/, '');
   let u = stem, i = 2;
   while (u in VIEW || u in ED.came || u in FILES || u in EDITS) u = stem + '_' + i++;
   EDITS[u] = props;
@@ -832,7 +836,8 @@ function pickWire(id) {
   const src = WIRING.sources.find(s => s.id === id), grp = WIRING.groups.find(g => g.id === id), dsp = WIRING.displays.find(d => d.id === id);
   if (src) {
     html = `<h3>${esc(src.name)}</h3><div class="note">${esc(src.about)}</div>` +
-      `<div>${esc(src.type)}${src.host ? ' · from ' + esc(src.host) : ''} · ${src.on ? 'on' : 'turned off (<a href="/setup">setup</a>)'}</div>` +
+      `<div>${esc(src.type)}${src.host ? ' · from ' + esc(src.host) : ''} · ${src.on ? 'on' : src.card ? 'turned off' : 'turned off (<a href="/setup">setup</a>)'}</div>` +
+      (src.card ? `<p><a href="${esc(src.card)}">Its card on the Things page →</a></p>` : '') +
       `<h3>Writes</h3>` + (out.map(e => `<div>${link(e.to)}.${esc(e.what)}</div>`).join('') ||
         `<div class="note">${src.writes.length ? 'Nothing it says it writes is in the database yet: ' + esc(src.writes.join(', ')) : 'It says it writes nothing.'}</div>`);
   } else if (grp) {
@@ -842,7 +847,8 @@ function pickWire(id) {
         `<div class="err">No part says it writes these.</div>`) +
       `<h3>Read by</h3>` + (out.map(e => `<div>${link(e.to)} <span class="note">${e.history ? 'its history' :
         e.names.length + ' name' + (e.names.length === 1 ? '' : 's')}</span></div>`).join('') || `<div class="note">No display reads these.</div>`) +
-      `<p><button data-names="${esc(grp.id)}.">Show its names</button></p>`;
+      `<p><button data-names="${esc(grp.id)}.">Show its names</button>` +
+      (grp.sensor ? ` <a href="/things#source=${esc(grp.name)}">Its card on the Things page →</a>` : '') + `</p>`;
   } else if (dsp) {
     html = `<h3>${esc(dsp.root)}</h3><div class="note">${esc(dsp.label)} · on the ${esc(dsp.name)}</div>` +
       `<h3>Reads</h3>` + (into.map(e => `<div>${link(e.from)}${e.history ? ' <span class="note">its history</span>' :
@@ -873,7 +879,7 @@ document.addEventListener('click', e => {
 });
 
 // A pick can be linked to: editor#unit=card_outdoor, editor#name=database.atlas.temperature,
-// editor#view=wiring, editor#wire=database.atlas.
+// editor#view=wiring, editor#wire=database.atlas., editor#find=database.gauge. (its names).
 function pickFromHash() {
   const h = decodeURIComponent(location.hash);
   if (h === '#view=wiring') return showView('wiring');
@@ -881,6 +887,8 @@ function pickFromHash() {
   if (w) { showView('wiring'); return pickWire(w[1]); }
   const m = /^#(unit|name)=(.+)$/.exec(h);
   if (m) (m[1] === 'unit' ? pickUnit : pickName)(m[2]);
+  const f = /^#find=(.+)$/.exec(h);
+  if (f) { showView('layout'); document.getElementById('find').value = f[1]; drawDatabase(); }
 }
 window.addEventListener('hashchange', pickFromHash);
 document.getElementById('find').addEventListener('input', drawDatabase);

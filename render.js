@@ -1319,8 +1319,11 @@
           (writers[grp] = writers[grp] || []).push(n);
         });
       });
-      return { id: id, root: id.slice(0, id.indexOf(".")), name: n, about: g("about") || "", type: g("type") || "",
-               host: g("host") || "", on: on, writes: writes };
+      var root = id.slice(0, id.indexOf(".")), own = g("own") === true || g("own") === "true";
+      // Where it's changed: a source plugin's card, or your own source's (an instance of url).
+      var card = root === "source_plugin" || own ? "/things#source_plugin=" + n : "";
+      return { id: id, root: root, name: n, about: g("about") || "", type: g("type") || "",
+               host: g("host") || "", on: on, writes: writes, own: own, card: card };
     });
     var displays = (input.displays || []).map(function (d) {
       var id = "display." + d.surface + "." + d.root, by = {};

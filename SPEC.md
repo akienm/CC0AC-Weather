@@ -610,7 +610,7 @@ subscriber; no saddlebag, no key, and no editor can make one.
    - *Depends on:* step 1 (a pagelet per instance needs instances).
    - *The name* is checked against every name already taken (sensors' keys, retired ones,
      the roots, the built-in parts): the same rule `[source.<name>]` is held to today.
-3. **From a new source to the dashboard** (1.8.35). Its values are already in the page
+3. **From a new source to the dashboard** (1.8.35). **Built 1.8.35.** Its values are already in the page
    editor's palette (`database.<name>.*`) and its box on the wiring map (wiring.json); this
    step proves the whole way through on a throwaway station with a real address, and adds
    the missing links: a source's box on the wiring map leads to its `/things` card, and its

@@ -46,6 +46,8 @@
   /* Your own sources (SPEC 3.11): the url source plugin's instances, one card each, and a new one. */
   .card.own { border-color: #246; }
   .card.new { border-style: dashed; }
+  .card.goto { outline: 2px solid var(--ok); }
+  .card a.names { font-size: 12px; }
   .bar button.remove { color: var(--warn); border-color: var(--warn); margin-left: auto; }
   .grid h3 { grid-column: 1 / -1; font-size: 13px; font-weight: normal; color: var(--muted); margin-top: 8px; }
 </style>
@@ -64,12 +66,13 @@
 
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let KIND = (location.hash.slice(1) || 'source_plugin');
+// things#source_plugin, or things#source_plugin=gauge to go to one card (from the wiring map).
+let [KIND, GOTO] = decodeURIComponent(location.hash.slice(1) || 'source_plugin').split('=');
 let STATE = null;
 
 async function show(kind) {
   KIND = ['source_plugin', 'output_plugin', 'source'].includes(kind) ? kind : 'source_plugin';
-  history.replaceState(null, '', '#' + KIND);
+  history.replaceState(null, '', '#' + KIND + (GOTO ? '=' + GOTO : ''));
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === KIND));
   const grid = document.getElementById('grid');
   grid.innerHTML = '<div class="note">Reading…</div>';
@@ -86,7 +89,16 @@ async function show(kind) {
   grid.querySelectorAll('.bar button.remove').forEach(b => b.addEventListener('click', () => remove(b.closest('.card'))));
   grid.querySelectorAll('input[data-every]').forEach(el => el.addEventListener('change', () => {
     el.closest('.card').querySelector('.subs').hidden = el.checked; }));
+  goTo();
 }
+// The card a link asked for: lit and scrolled to.
+function goTo() {
+  if (!GOTO) return;
+  const card = [...document.querySelectorAll('#grid .card')].find(c => (c.dataset.instance || c.dataset.name) === GOTO);
+  if (card) { card.classList.add('goto'); card.scrollIntoView({block: 'center'}); }
+}
+// Where a source's names are: the editor, found by their prefix.
+const names = n => `<a class="names" href="/editor#find=${encodeURIComponent('database.' + n + '.')}">Its names in the editor →</a>`;
 
 function was(el) { return el.type === 'checkbox' ? el.defaultChecked : el.tagName === 'SELECT' ? el.dataset.was : el.defaultValue; }
 function now(el) { return el.type === 'checkbox' ? el.checked : el.value; }
@@ -111,7 +123,7 @@ function ownSources(own) {
   const cards = own.instances.map(s => `<div class="card own" data-name="url" data-instance="${esc(s.instance)}">
     <h2>${esc(s.instance)}<span class="st${s.on ? ' on' : ''}">${s.on ? 'on' : 'off'}</span></h2>
     <div class="about">Your own source: asks ${esc(s.host)} every ${esc(Math.round(s.every / 60))} min; its answer is
-      <code>database.${esc(s.instance)}.*</code></div>
+      <code>database.${esc(s.instance)}.*</code> ${names(s.instance)}</div>
     <div class="from">Settings from ${esc(s.file)}</div>
     <div class="row"><input type="checkbox" data-key="enabled"${s.on ? ' checked' : ''}> <span>On</span></div>
     ${ownFields(s.fields, true)}${bar('<button class="remove">Remove</button>')}</div>`).join('');
@@ -148,6 +160,7 @@ function sensorCard(s) {
   const disp = `<select data-key="disposition" data-was="${esc(s.disposition || 'all')}">` + STATE.dispositions.map(d =>
     `<option${(s.disposition || 'all') === d ? ' selected' : ''}>${esc(d)}</option>`).join('') + '</select>';
   return `<div class="card" data-name="${esc(s.id)}"><h2>${esc(s.title || s.id)}<span class="st">${esc(s.id)}</span></h2>
+    <div class="about">${names(s.id)}</div>
     <div class="from">Settings from ${s.file ? esc(s.file) : `config.ini [${esc(s.id)}]`}</div>
     ${text('title', 'Name')}${text('icon', 'Icon')}${text('link', 'Opens')}
     ${text('calibration', 'Calibration', 'e.g. temp_f -1.5')}
@@ -193,7 +206,7 @@ async function post(card, ask, doing) {
   setTimeout(() => show(KIND), 8000);       // the station restarts; read it again once it's back
 }
 
-document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.kind)));
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { GOTO = ''; show(b.dataset.kind); }));
 show(KIND);
 </script>
 </body>

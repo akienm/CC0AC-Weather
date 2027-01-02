@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.34 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.35 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,12 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### From a new source to your dashboard *(1.8.35)*
+
+- **Links the whole way:** the editor's wiring map leads from a source to its card on the
+  Things page, and the card leads to its values in the editor, ready to drag onto a page.
+- **Any value a source brings in can go on a page,** even when the service names it oddly.
 
 ### Add your own sources from the Things page *(1.8.34)*
 
