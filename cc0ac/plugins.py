@@ -8,7 +8,9 @@ its name. A file beside config.ini can set one up, `<name>.<kind>.ini`:
     plugin = windy          ; a shipped plugin, by name, never a path
     station_id = abc123
 
-with its credentials in `<name>.<kind>.creds`, which only the owner reads. What
+with its credentials in `<name>.<kind>.creds`, which only the owner reads. A plugin
+of many instances (MANY = True, the url source plugin) takes a file per instance,
+each read into its own section (the plugin's section_for(name)). What
 the files say is read into the plugin's section of the settings, over what is
 there. A file with a problem is left out whole, loudly, and the rest carry on.
 The station never serves a .creds file, and nothing it shows or bundles carries
@@ -95,7 +97,8 @@ def overlay(cfg: configparser.ConfigParser, folder: Path, kind: str, load_plugin
             plugin_name = values.pop("plugin", "").strip()
             entry["plugin"] = plugin_name
             plugin = load_plugin(plugin_name)
-            if plugin_name in taken:
+            many = bool(getattr(plugin, "MANY", False))    # one file per instance (url.py)
+            if plugin_name in taken and not many:
                 raise ValueError(f"{taken[plugin_name]} already uses the {plugin_name} plugin")
             if check is not None:
                 check(plugin, plugin_name, values, entry)
@@ -111,7 +114,7 @@ def overlay(cfg: configparser.ConfigParser, folder: Path, kind: str, load_plugin
             continue
         taken[plugin_name] = path.name
         entry["creds"] = bool(creds)
-        section = section_of(plugin, plugin_name)
+        section = plugin.section_for(name) if many else section_of(plugin, plugin_name)
         if section != plugin_name:
             entry["section"] = section      # a source plugin's: rtl_433 reads [capture]
         if not cfg.has_section(section):

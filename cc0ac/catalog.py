@@ -15,8 +15,9 @@ with settings alone, in config.ini:
     every = 15m                  ; never faster than every minute
     parser = json                ; the one parser an owner's source can name (for now)
 
-Its answer is kept as river.json beside the station's data and served under the name
-`river` (river.value.timeSeries.0...), for a filelet in the owner's display folder to show.
+The url source plugin (source_plugins/url.py) asks it; the database subscriber keeps its answer
+as river.json beside the station's data, served under the name `river`
+(river.value.timeSeries.0...), for a display element to show.
 
 At start the station writes wiring.json: what each part is, whether it is on, and the
 names it writes. The namespace serves that under `<root>.<name>` (source_plugin.usgs_quakes,
@@ -31,14 +32,12 @@ import configparser
 import json
 import logging
 import re
-import threading
-import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from . import iolog, service
+from . import service
 
 log = logging.getLogger("acurite")
 
@@ -239,37 +238,3 @@ def fetch_json(url: str, contact: str) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": f"CC0AC-Weather ({contact})",
                                                "Accept": "application/json"})
     return json.loads(service.fetch(req, timeout=60))
-
-
-def run_own(name: str, spec: dict, contact: str, write_path: Path,
-            get: Callable[[str, str], Any] = fetch_json, rounds: int | None = None,
-            sleep: Callable[[float], None] = time.sleep) -> None:
-    """Forever (or `rounds` times): fetch the owner's source, keep its answer as <name>.json.
-    A failed fetch keeps the last good file and is reported (iolog, the Status page)."""
-    n = 0
-    while rounds is None or n < rounds:
-        n += 1
-        try:
-            data = get(spec["url"], contact)
-            tmp = write_path / f"{name}.json.tmp"
-            tmp.write_text(json.dumps(data))
-            tmp.replace(write_path / f"{name}.json")
-            iolog.report(spec["log"], True, f"{spec.get('host', '')}: {len(json.dumps(data))} bytes")
-        except Exception as exc:
-            log.warning("Source %s failed: %s", name, exc)
-            iolog.report(spec["log"], False, str(exc))
-        sleep(spec["every"])
-
-
-def start_own(cfg: configparser.ConfigParser, write_path: Path, contact: str, taken: set[str] = frozenset()) -> list[str]:
-    """Start a thread for each of the owner's sources that is switched on; log the ones left out."""
-    mine, problems = own(cfg, taken)
-    for problem in problems:
-        log.error("Source left out: %s", problem)
-    started = []
-    for name, spec in mine.items():
-        if spec["enabled"]:
-            threading.Thread(target=run_own, args=(name, spec, contact, write_path), daemon=True,
-                             name=f"source-{name}").start()
-            started.append(name)
-    return started

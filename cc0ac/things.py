@@ -63,6 +63,8 @@ def pagelets(cfg: configparser.ConfigParser, kind: str) -> list[dict]:
     out = []
     for name in mod.plugin_names():
         plugin = mod.load(name)
+        if getattr(plugin, "MANY", False):
+            continue        # a plugin of many instances (url) has no one card
         section = _section(kind, plugin, name)
         fields = []
         for s in getattr(plugin, "SETTINGS", ()):

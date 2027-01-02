@@ -103,7 +103,11 @@ enabled = false
                     if isinstance(a, Exception):
                         raise a
                     return a
-                catalog.run_own("river", spec, "test", wp, get=get, rounds=2, sleep=lambda s: None)
+                # 1.8.33: the url source plugin asks it, and the database subscriber keeps it.
+                from cc0ac import documents
+                from cc0ac.source_plugins import url
+                url.run_one(cfg, "river", spec, "test", lambda r: documents.record(r, wp, None, cfg),
+                            get=get, rounds=2, sleep=lambda s: None)
                 self.assertEqual(json.loads((wp / "river.json").read_text()), {"value": {"flow": 412}})
                 v = names.gather(wp)
             finally:
@@ -125,7 +129,7 @@ enabled = false
     def test_capture_writes_wiring_json_and_starts_the_owners(self):
         src = (ROOT / "cc0ac" / "capture.py").read_text()
         self.assertIn("catalog.write(cfg, write_path, taken)", src)
-        self.assertIn("catalog.start_own(", src)
+        self.assertIn("url_plugin.TAKEN = taken", src)     # 1.8.33: started as the url plugin's instances
 
 
 if __name__ == "__main__":

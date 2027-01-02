@@ -6,6 +6,7 @@ readings table. Each sensor names the module that keeps it.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Callable
 
@@ -21,9 +22,22 @@ KEEPERS: dict[str, Callable[..., None]] = {
 }
 
 
+def keep_answer(reading: Any, write_path: Path, db_path: Path | None = None, cfg: Any = None) -> None:
+    """An address's answer (source_plugins/url.py), kept as <sensor>.json. A failed round
+    keeps the last good one."""
+    if any(bag.get("error") for bag in reading.saddlebags):
+        return
+    name = reading.sensor_id.lower()
+    tmp = Path(write_path) / f"{name}.json.tmp"
+    tmp.write_text(json.dumps(reading.doc))
+    tmp.replace(Path(write_path) / f"{name}.json")
+
+
 def record(reading: Any, write_path: Path, db_path: Path | None, cfg: Any = None) -> bool:
     """Store a document reading for its sensor. False if no keeper knows the sensor."""
     keeper = KEEPERS.get(reading.sensor_id.lower())
+    if keeper is None and reading.source_plugin == "url":
+        keeper = keep_answer
     if keeper is None:
         return False
     keeper(reading, write_path, db_path, cfg)

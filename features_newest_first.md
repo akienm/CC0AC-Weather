@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.32 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.33 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,16 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### Your own sources can carry a key *(1.8.33)*
+
+- **A source you add by address** (`[source.river]` with a `url`) now runs the same way as
+  the built-in feeds: it's a source plugin, each answer comes with a note of where it came
+  from and whether it worked, and a failed try keeps the last good answer on your pages.
+- **If the service wants a key**, put `key = ...` in `river.source_plugin.creds` and write
+  `{key}` where it goes in the address. The key is never shown, logged or put in a file a
+  page can read.
+- Next: adding and removing these sources from the `/things` page, no file editing needed.
 
 ### Today's high and low on any sensor outdoors *(1.8.32)*
 

@@ -36,7 +36,7 @@ TOKEN = "tok-%-5e19a2"
 class TheFolder(unittest.TestCase):
     def test_sources_is_now_transports(self):
         self.assertFalse((ROOT / "cc0ac" / "sources").exists())
-        self.assertEqual(sorted(source_plugin.plugin_names()), ["acurite_access", "console", "online", "open_meteo_air", "rtl_433", "usgs_quakes", "weather_service"])
+        self.assertEqual(sorted(source_plugin.plugin_names()), ["acurite_access", "console", "online", "open_meteo_air", "rtl_433", "url", "usgs_quakes", "weather_service"])
 
     def test_the_station_loads_its_transports_by_name(self):
         loaded = capture.load_sources()
@@ -63,8 +63,12 @@ class EveryTransportPublishes(unittest.TestCase):
         for name in source_plugin.plugin_names():
             plugin = source_plugin.load(name)
             with self.subTest(plugin=name):
-                self.assertTrue(plugin.SECTION)
-                sections.add(plugin.SECTION)
+                if getattr(plugin, "MANY", False):       # 1.8.33: a section per instance (url)
+                    self.assertEqual(plugin.section_for("river"), "source.river")
+                    sections.add(plugin.section_for("<name>"))
+                else:
+                    self.assertTrue(plugin.SECTION)
+                    sections.add(plugin.SECTION)
                 self.assertTrue(plugin.SETTINGS)
                 self.assertTrue(all(isinstance(s, plugins.Setting) for s in plugin.SETTINGS))
                 keys = [s.key for s in plugin.SETTINGS]
@@ -73,6 +77,7 @@ class EveryTransportPublishes(unittest.TestCase):
 
     def test_the_settings_it_publishes_are_ones_it_reads(self):
         elsewhere = (ROOT / "cc0ac" / "config.py").read_text()   # hub_ids, dongles read some for it
+        elsewhere += (ROOT / "cc0ac" / "catalog.py").read_text()  # url's instances: catalog.own (1.8.33)
         for name in source_plugin.plugin_names():
             source = (ROOT / "cc0ac" / "source_plugins" / f"{name}.py").read_text()
             body = source.split("SETTINGS = ", 1)[0] + source.split("SETTINGS = ", 1)[1].split("\n\n", 1)[1]

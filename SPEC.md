@@ -597,7 +597,7 @@ subscriber; no saddlebag, no key, and no editor can make one.
    today, so nothing an owner built on `river` changes. The key, if the service wants one,
    is `key` in `<name>.source_plugin.creds`, written into the URL where it says `{key}`.
    What triggers it is its clock (`every`, never faster than a minute). The own-source
-   thread in catalog.py goes, as the quakes thread did in 1.8.18.
+   thread in catalog.py goes, as the quakes thread did in 1.8.18. **Built 1.8.33.**
    - *Depends on:* the plugin loader taking more than one file for one plugin (today it
      refuses a second: "already uses the plugin"). A plugin says it can have many
      (`MANY = True`); each instance reads its own section, `source.<name>`.

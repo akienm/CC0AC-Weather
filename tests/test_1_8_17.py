@@ -50,7 +50,8 @@ class Pagelets(Home):
     def test_drawn_from_what_each_plugin_publishes(self):
         for kind, mod in (("source_plugin", source_plugin), ("output_plugin", subscriber)):
             got = things.pagelets(self.now(), kind)
-            self.assertEqual([t["plugin"] for t in got], mod.plugin_names())
+            one_each = [n for n in mod.plugin_names() if not getattr(mod.load(n), "MANY", False)]   # url: 1.8.33
+            self.assertEqual([t["plugin"] for t in got], one_each)
             for t in got:
                 published = getattr(mod.load(t["plugin"]), "SETTINGS", ())
                 self.assertEqual([f["key"] for f in t["fields"]], [s.key for s in published])

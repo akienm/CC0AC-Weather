@@ -6,6 +6,21 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.33** · Jan 1, 2027
+- **Your own fetched sources are the URL source plugin** (SPEC 3.11, step 1). Each
+  `[source.<name>]` you wrote, or a `<name>.source_plugin.ini` with `plugin = url`, is one
+  instance of the new `url` source plugin carrying one sensor, `<name>`. It asks on its
+  clock (`every`, a minute at the fastest) and emits a reading with a saddlebag (the host
+  asked, how much came back, any error); the database keeps the answer as `<name>.json`,
+  served as `database.<name>.*` as before, so nothing built on it changes. A failed round
+  keeps the last good answer.
+- **A key for a source** goes in `<name>.source_plugin.creds` as `key = ...`, and into the
+  address where it says `{key}`. It never appears in a saddlebag, the log, an error or
+  wiring.json.
+- The separate thread that fetched these sources is gone; the station starts them with
+  the other source plugins. A plugin may now have many instances (`MANY`), each file its
+  own section.
+
 **1.8.32** · Jan 1, 2027
 - **Today's high and low for a sensor marked outdoor** (issue #14). An ordinary sensor
   marked `outdoor = yes` (a Tower hung outside, #11) now counts as outdoors in

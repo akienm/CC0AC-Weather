@@ -86,6 +86,7 @@ from cc0ac.recorder import (
     Recorder,
 )
 from cc0ac.source_plugins import OUTDOOR_TYPES, Reading, acurite_access, derive
+from cc0ac.source_plugins import url as url_plugin
 from cc0ac.store import (
     OUTDOOR,
     believed_before,
@@ -359,15 +360,15 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
         threading.Thread(target=secure_web.run_duckdns, args=(cfg,), daemon=True, name="duckdns").start()
 
 
-    # The wiring (catalog.py): wiring.json for the namespace, and the owner's own
-    # fetched sources ([source.<name>] in config.ini) started.
-    taken = set(names.Keys(write_path / "names.json").sensors.values()) | names.RESERVED
+    # The wiring (catalog.py): wiring.json for the namespace. The owner's own fetched
+    # sources ([source.<name>]) are the url source plugin's instances, started with the rest.
+    keys = names.Keys(write_path / "names.json")
+    taken = set(keys.sensors.values()) | set(keys.retired) | names.RESERVED
     try:
         catalog.write(cfg, write_path, taken)
     except OSError as exc:
         log.warning("wiring.json not written: %s", exc)
-    catalog.start_own(cfg, write_path, cfg.get("forecast", "contact", fallback="").strip()
-                      or "github.com/akienm/CC0AC-Weather", taken)
+    url_plugin.TAKEN = taken
 
     # Records and normals: climate.json every hour (climate.py).
     marked_outdoor = sensor_config.outdoor(cfg)

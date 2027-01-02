@@ -119,6 +119,7 @@ Each source plugin's `NAME`, as its file under `cc0ac/source_plugins/` gives it.
 | `weather_service` | the forecast, the airport's weather now, and alerts, from api.weather.gov |
 | `open_meteo_air` | air quality and pollen |
 | `usgs_quakes` | earthquakes near the station, from USGS |
+| `url` | an address the owner names, asked on a clock: one instance for each source it carries (`[source.<name>]`, SPEC 3.11) |
 
 ## 5 Sources built in
 
