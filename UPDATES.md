@@ -305,6 +305,14 @@ If any of them fails, it switches back to the previous version, writes down why
 in `updates.log` (which the diagnostics bundle includes), and tries again at the
 next scheduled check.
 
+It puts the **settings** back too (from 1.8.40). Before any change of version it
+copies the settings files (`*.ini`, `*.creds`, `*.env`) aside into
+`archive/.before-update/`, before an update's migrations run. On a rollback it puts
+them back, removes a settings file the failed version added, and keeps what that
+version changed in `archive/` under one time ("Settings put back as they were before
+…" in `updates.log`), where **Earlier settings and versions** shows it. A healthy
+version keeps what it wrote.
+
 When the new version proves itself and it carries a changed boot loader (1.5.7
 did), the boot loader puts its new self in place and starts again, so the station
 restarts a **second** time, once, right after "is healthy" in `updates.log`

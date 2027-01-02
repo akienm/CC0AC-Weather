@@ -6,6 +6,17 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.40** · Jan 1, 2027
+- **A rollback puts the settings back too** (SPEC 3.13 step 3). Before any change of version
+  (an update, before its migrations; a security fix; a load by hand) the boot loader copies
+  the settings files aside into `archive/.before-update/`, beside them and as private; the
+  station never prunes it, so keeping 0 days of copies still leaves a way back. If the new
+  version fails its health check, the boot loader puts back the software and the settings as
+  they were, removes a settings file the failed version added, and keeps what it changed in
+  `archive/` under one time, where `/earlier` lists it. A healthy version keeps what it wrote.
+  Past a `NO_ROLLBACK` migration nothing is put back, as before. A station updates to 1.8.40
+  with 1.8.39's boot loader, so this covers the changes after that one.
+
 **1.8.39** · Jan 1, 2027
 - **Load an earlier version from a page** (SPEC 3.13 step 2). The Version part of
   **Earlier settings and versions** (`/earlier`) lists the releases from

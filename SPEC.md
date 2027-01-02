@@ -711,12 +711,17 @@ The build order, each a release:
    "Held at 1.8.30", and **Update now** lets go. Security fixes still come while it's held.
    A version without a migration marked `NO_ROLLBACK` that the running one has isn't
    loaded. The boot loader stays the running one's: an older one couldn't load. **Built 1.8.39.**
-3. **The boot loader's way back.** Before any change of version (an update, a security
-   fix, or a load by hand), the boot loader copies the settings into `archive/` under one
-   time. A new version may rewrite the settings as it starts (1.8.24 moved them into new
-   files). If that version then fails its health check, the boot loader puts back the
-   software **and** the settings from that moment, so the version it returns to finds them
-   as it left them. What the failed version wrote is kept in `archive/` too.
+3. **The boot loader's way back.** Before any change of version (an update, before its
+   migrations; a security fix; or a load by hand), the boot loader copies the settings
+   aside, into `archive/.before-update/`. That's beside them and as private, and the station
+   never prunes it, so an owner keeping 0 days of copies still has a way back. A new version
+   may rewrite the settings as it starts (1.8.24 moved them into new files). If that version
+   then fails its health check, the boot loader puts back the software **and** the settings
+   from that moment, so the version it returns to finds them as it left them, and removes a
+   settings file the failed version added. What the failed version changed is kept in
+   `archive/` under one time, as any save's copy is, so it shows on `/earlier`. A healthy
+   version, or one past a `NO_ROLLBACK` migration, keeps what it wrote, and the copy aside
+   is removed. **Built 1.8.40.**
 
 Not in this: going back past a migration marked `NO_ROLLBACK` is refused, as rollback is
 today (none has ever been marked). A version older than `settings_since` isn't offered,

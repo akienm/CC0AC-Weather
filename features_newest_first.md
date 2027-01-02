@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.39 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.40 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,13 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### A failed update puts your settings back too *(1.8.40)*
+
+- When a new version doesn't pass its health check, the station already went back to the
+  version before. Now it also puts back the settings as they were, in case the new version
+  had changed them. What it changed is kept, so you can look at it on **Earlier settings and
+  versions**.
 
 ### Load an earlier version from a page *(1.8.39)*
 

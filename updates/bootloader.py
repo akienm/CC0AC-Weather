@@ -690,19 +690,97 @@ def upkeep(boot: Boot, what: str) -> list[tuple[str, bool]]:
     return said
 
 
+SETTINGS_SUFFIXES = (".ini", ".creds", ".env")   # the settings files: cc0ac/archive.py's SUFFIXES
+BEFORE = "archive/.before-update"                 # beside the settings, as private; the station never prunes it
+
+
+def _settings_files(folder: Path) -> dict[str, Path]:
+    return {f.name: f for f in sorted(folder.iterdir())
+            if f.is_file() and not f.name.startswith(".") and f.name.endswith(SETTINGS_SUFFIXES)}
+
+
+def _owned_like(path: Path, like: Path) -> None:
+    """Run as root, what the boot loader writes among the settings stays their owner's."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        st = like.stat()
+        os.chown(path, st.st_uid, st.st_gid)
+
+
+def save_settings(boot: Boot) -> list[str] | None:
+    """Before a change of version: copy every settings file aside, so a rollback can put the
+    settings back as this version left them (SPEC 3.13 step 3; a new version may rewrite them
+    as it starts, as 1.8.24 did). The names saved; None if they couldn't be (the change goes
+    on, and a rollback then switches only the software, as before 1.8.40)."""
+    folder = boot.config.parent
+    try:
+        aside = folder / BEFORE
+        shutil.rmtree(aside, ignore_errors=True)
+        for d in (aside.parent, aside):
+            if not d.exists():
+                d.mkdir(mode=0o700)
+                _owned_like(d, folder)
+        names = []
+        for name, f in _settings_files(folder).items():
+            shutil.copy2(f, aside / name)
+            _owned_like(aside / name, f)
+            names.append(name)
+        return names
+    except OSError as exc:
+        log.warning("Couldn't save the settings before the change (%s); a rollback would leave them as "
+                    "the new version makes them", exc)
+        return None
+
+
+def _drop_saved(boot: Boot) -> None:
+    shutil.rmtree(boot.config.parent / BEFORE, ignore_errors=True)
+
+
+def put_back_settings(boot: Boot, saved: list[str], new: str) -> None:
+    """A rollback: the settings as they were before the change. What the failed version left
+    that differs is kept in archive/ under one time first, as any save's is, so nothing is lost."""
+    folder, aside = boot.config.parent, boot.config.parent / BEFORE
+    when = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    kept = []
+    try:
+        for name, f in _settings_files(folder).items():
+            was = aside / name
+            if name in saved and was.is_file() and was.read_bytes() == f.read_bytes():
+                continue
+            out, n = folder / "archive" / f"{when}.{name}", 2
+            while out.exists():
+                out, n = folder / "archive" / f"{when}-{n}.{name}", n + 1
+            shutil.copy2(f, out)
+            _owned_like(out, f)
+            kept.append(name)
+            if name not in saved:
+                f.unlink()                      # the failed version made it; the old one never had it
+        for name in saved:
+            if (aside / name).is_file():
+                shutil.copy2(aside / name, folder / name)
+                _owned_like(folder / name, aside / name)
+    except OSError as exc:
+        log.error("Couldn't put the settings back as they were before %s (%s); they're as it left them", new, exc)
+        return
+    log.info("Settings put back as they were before %s%s", new,
+             f"; what it changed is kept in archive/ at {when} ({', '.join(kept)})" if kept else " (it changed none)")
+    _drop_saved(boot)
+
+
 def switch(boot: Boot, station: Station | None, new: str, why: str, ran: list[str],
-           wait_s: float = HEALTH_WAIT_S) -> bool:
-    """Move the station to versions/<new>, prove it, and roll back if it doesn't prove itself."""
+           wait_s: float = HEALTH_WAIT_S, saved: list[str] | None = None) -> bool:
+    """Move the station to versions/<new>, prove it, and roll back if it doesn't prove itself.
+    saved: the settings save_settings() set aside before the change, put back on a rollback."""
     old = boot.state["current"]
     before = reporting(boot)
+    trial = {"before": before, "ran": ran, "why": why, "settings": saved}
     if station is None:   # `update` run by hand: the service picks it up when it next starts
-        boot.state.update(previous=old, current=new, trial={"before": before, "ran": ran, "why": why})
+        boot.state.update(previous=old, current=new, trial=trial)
         boot.save()
         log.info("%s ready in versions/%s; restart the service to use it", why, new)
         return True
     log.info("%s: switching %s → %s (must hear again: %s)", why, old, new, ", ".join(before) or "no sensor yet")
     station.stop()
-    boot.state.update(previous=old, current=new, trial={"before": before, "ran": ran, "why": why})
+    boot.state.update(previous=old, current=new, trial=trial)
     boot.save()
     since = time.time()
     station.start()
@@ -718,6 +796,7 @@ def judge(boot: Boot, station: Station, since: float, wait_s: float = HEALTH_WAI
         boot.state["trial"] = None
         boot.save()
         _prune(boot)
+        _drop_saved(boot)
         return True
     blocked = [m for m in trial["ran"] if m in boot.state.get("no_rollback", [])]
     if blocked or not old:
@@ -725,9 +804,12 @@ def judge(boot: Boot, station: Station, since: float, wait_s: float = HEALTH_WAI
                   f"migration {', '.join(blocked)} can't be undone" if blocked else "there is nothing to go back to")
         boot.state["trial"] = None
         boot.save()
+        _drop_saved(boot)
         return False
     log.error("%s is NOT healthy (%s); rolling back to %s", new, missing, old)
     station.stop()
+    if trial.get("settings") is not None:
+        put_back_settings(boot, trial["settings"], new)
     if boot.state.get("held") == new:      # a version loaded by hand that failed: nothing to hold
         boot.state["held"] = None
     boot.state.update(current=old, previous=None, trial=None, failed=boot.state.get("failed", []) + [new])
@@ -784,7 +866,7 @@ def load_version(boot: Boot, station: Station | None, source: Any, tags: list[st
     shutil.rmtree(target, ignore_errors=True)
     staging.rename(target)
     boot.state["held"] = name       # judge lets go of it if the version fails
-    ok = switch(boot, station, name, f"Version v{tag}, loaded by hand", [], wait_s)
+    ok = switch(boot, station, name, f"Version v{tag}, loaded by hand", [], wait_s, save_settings(boot))
     if ok:
         log.info("Automatic updates are held at %s until Update now", name)
     return f"v{tag}: {'loaded; automatic updates held at it' if ok else 'rolled back'}"
@@ -819,8 +901,9 @@ def check_for_updates(boot: Boot, station: Station | None, what: str = "all",
                 target = boot.version_dir(name)
                 shutil.rmtree(target, ignore_errors=True)
                 staging.rename(target)
+                saved = save_settings(boot)         # before the migrations: they write settings
                 ran = run_migrations(boot, target)
-                ok = switch(boot, station, name, f"Version {tag}", ran, wait_s)
+                ok = switch(boot, station, name, f"Version {tag}", ran, wait_s, saved)
                 if ok:
                     boot.state["security"] = max(boot.state["security"], sec)
                     boot.save()
@@ -837,7 +920,7 @@ def check_for_updates(boot: Boot, station: Station | None, what: str = "all",
                 shutil.rmtree(target, ignore_errors=True)
                 _copy_tree(boot.version_dir(), target)   # the fix goes on a copy, so rolling back is a switch
                 done = apply_security(boot, target, fixes, top)
-            ok = switch(boot, station, name, f"Security revision {top}", [], wait_s)
+            ok = switch(boot, station, name, f"Security revision {top}", [], wait_s, save_settings(boot))
             if ok:
                 boot.state["security"] = top
                 boot.save()
