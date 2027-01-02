@@ -14,8 +14,9 @@ tested part ran on.
 - **The Maps pane doesn't jump** when a map is picked for the first time (issue #14,
   Firefox). The picture isn't fetched until it's shown, so the card shrank until it
   loaded and the page scrolled. The card keeps its height until the picture is in.
-  Tested in Chrome with the pictures held back three seconds: the page kept its height
-  (1408 pixels) and its place; before, it dropped to 918 and jumped.
+  Tested in Chrome and Firefox with the pictures held back three seconds: the page kept
+  its height and its place. Before, it shrank (Firefox: 1468 to 978 pixels) and stayed
+  scrolled up after the picture came in, as reported.
 
 **1.8.31** · Jan 1, 2027
 - **The setup page saves again with an internet sensor on it** (issue #16). 1.8.23
