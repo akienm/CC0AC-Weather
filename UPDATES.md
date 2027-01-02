@@ -317,6 +317,25 @@ Rolling back is just switching the program folder back, because migrations only
 can't be made harmless is marked `NO_ROLLBACK`, and the boot loader won't roll
 back past it.
 
+## Loading an earlier version
+
+**Earlier settings and versions** (`/earlier`) asks the boot loader for a version
+by writing `load 1.8.38` where Update now writes `all`. The boot loader fetches that
+release and switches to it with the same health check; if it isn't healthy, it goes
+back. It runs no migration (they only add, and the version it goes back to already
+has them) and keeps itself, not the older release's boot loader. Then it **holds**:
+`held` in `state.json` names the version, and the weekly check reports "held at …"
+and leaves the version alone. Security fixes still apply. **Update now** lets go
+and updates to the newest. It refuses:
+
+- a version older than the running one's `updates/settings_since`, the oldest release
+  that reads its settings, or any version when the running one has no such file;
+- a version missing a migration marked `NO_ROLLBACK` that the running one has;
+- a tag that isn't a release, or the version already running.
+
+The boot loader lists what it can do in `state.json`'s `can`; the page offers versions
+only when it says `load`.
+
 ## Platforms
 
 | Platform | How to install | What runs it | Tested |

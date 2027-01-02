@@ -319,6 +319,14 @@ come back to it. Passwords and keys are never shown there, only whether they
 differ. A month of copies is kept; the setup page's step 7 says how
 many days (0 keeps none). The weekly backup carries them too.
 
+The same page loads an **earlier version** of the station. Pick it under
+**Version** and **Load this version**: the boot loader fetches it, restarts the
+station on it and checks it's healthy, going back by itself if it isn't. Automatic
+updates then wait at that version (the setup page says "Held at …") until you press
+**Update now**, which goes to the newest. Only versions that read today's settings
+are listed, so nothing older than 1.8.24, and only a station the boot loader runs
+can change version.
+
 ## Where your settings live
 
 The settings are files in the station's folder (`~/.cc0ac-weather/`, or wherever

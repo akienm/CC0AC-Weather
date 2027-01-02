@@ -6,6 +6,22 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.39** · Jan 1, 2027
+- **Load an earlier version from a page** (SPEC 3.13 step 2). The Version part of
+  **Earlier settings and versions** (`/earlier`) lists the releases from
+  `updates/settings_since` on, newest first. **Load this version** asks the boot loader, the
+  way Update now does (`load 1.8.38` in `update-now`). The boot loader fetches that release,
+  switches to it and gives it the same health check as an update; if it isn't healthy it goes
+  back to the version it came from. A loaded version **holds** automatic updates
+  (`held` in `state.json`), so the weekly check doesn't undo it, and the setup page says
+  "Held at 1.8.38". **Update now** lets go of the hold and updates. Security fixes still come
+  while it's held. It refuses a version older than the running one's `settings_since`, a
+  version when the running one doesn't say (nothing before 1.8.38), one without a migration
+  marked `NO_ROLLBACK` that the running one has, and a tag that isn't a release. An earlier
+  version runs no migration, and the boot loader stays the running one's. The boot loader
+  says what it can in `state.json` (`can`), and the page offers versions only once it does,
+  so a station updates to 1.8.39 once before the list appears.
+
 **1.8.38** · Jan 1, 2027
 - **Load earlier settings from a page** (SPEC 3.13 step 1). `/earlier`, "Earlier settings
   and versions", linked from the status and setup pages: each settings file with its copies

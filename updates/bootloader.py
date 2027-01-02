@@ -61,6 +61,8 @@ MARK = "# " + MARK_TEXT
 VERSION_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 SECURITY_TAG = re.compile(r"^s(\d+)$")
 STEP = re.compile(r"^(\d{4})_[A-Za-z0-9_]+\.py$")
+LOAD = re.compile(r"^load (\d+)\.(\d+)\.(\d+)$")   # "load 1.8.30": an earlier version asked for (SPEC 3.13)
+CAN = ["load"]           # what this boot loader can be asked for, beyond updates: the station reads it
 
 log = logging.getLogger("bootloader")
 
@@ -726,6 +728,8 @@ def judge(boot: Boot, station: Station, since: float, wait_s: float = HEALTH_WAI
         return False
     log.error("%s is NOT healthy (%s); rolling back to %s", new, missing, old)
     station.stop()
+    if boot.state.get("held") == new:      # a version loaded by hand that failed: nothing to hold
+        boot.state["held"] = None
     boot.state.update(current=old, previous=None, trial=None, failed=boot.state.get("failed", []) + [new])
     boot.save()
     station.start()
@@ -739,15 +743,72 @@ def _prune(boot: Boot) -> None:
             shutil.rmtree(d, ignore_errors=True)
 
 
+def settings_since(version_dir: Path) -> tuple[int, int, int] | None:
+    """The oldest version that reads this version's settings (updates/settings_since, from
+    1.8.38); None when the version doesn't say, so nothing older can be loaded."""
+    try:
+        m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", (version_dir / "updates" / "settings_since").read_text().strip())
+    except OSError:
+        return None
+    return tuple(map(int, m.groups())) if m else None   # type: ignore[return-value]
+
+
+def load_version(boot: Boot, station: Station | None, source: Any, tags: list[str],
+                 want: tuple[int, int, int], wait_s: float = HEALTH_WAIT_S) -> str:
+    """An earlier (or any) version asked for by hand from the station's Earlier settings and
+    versions page (SPEC 3.13). Fetched, switched to and proved like an update, and rolled back
+    if it doesn't prove itself. Automatic updates are then held at it until Update now. Never
+    older than the running version's settings_since: an older one can't read the settings.
+    Its migrations aren't run (the ones it has ran already) and the boot loader stays this one."""
+    tag = vname(want)
+    current_v, _ = read_version(boot.version_dir())
+    floor = settings_since(boot.version_dir())
+    if want == current_v:
+        return f"{tag}: already running"
+    if floor is None or want < floor:
+        return (f"{tag}: not loaded; the oldest version that reads these settings is "
+                f"{vname(floor) if floor else 'not known (this version does not say)'}")
+    if f"v{tag}" not in tags:
+        return f"{tag}: not loaded; there is no such release"
+    staging = boot.root / "versions" / f".v{tag}.new"
+    shutil.rmtree(staging, ignore_errors=True)
+    source.fetch(f"v{tag}", staging)
+    one_way = sorted({p.stem for p in steps(boot.version_dir()) if getattr(_load(p), "NO_ROLLBACK", False)}
+                     - {p.stem for p in steps(staging)})
+    if one_way:     # as rollback: never back past a migration that can't be undone
+        shutil.rmtree(staging, ignore_errors=True)
+        return f"v{tag}: not loaded; migration {', '.join(one_way)} can't be undone"
+    v, _ = read_version(staging)
+    name = vname(v)
+    target = boot.version_dir(name)
+    shutil.rmtree(target, ignore_errors=True)
+    staging.rename(target)
+    boot.state["held"] = name       # judge lets go of it if the version fails
+    ok = switch(boot, station, name, f"Version v{tag}, loaded by hand", [], wait_s)
+    if ok:
+        log.info("Automatic updates are held at %s until Update now", name)
+    return f"v{tag}: {'loaded; automatic updates held at it' if ok else 'rolled back'}"
+
+
 def check_for_updates(boot: Boot, station: Station | None, what: str = "all",
-                      wait_s: float = HEALTH_WAIT_S) -> str:
-    """One scheduled check. Returns a line for the log."""
+                      wait_s: float = HEALTH_WAIT_S, by_hand: bool = False) -> str:
+    """One check, scheduled or asked for by hand. Returns a line for the log. An automatic
+    one leaves a held version be (it was loaded by hand); one asked for by hand lets go."""
     with boot.lock:
         source = release_source(boot.settings["releases"])
         tags = source.tags()
+        if (m := LOAD.match(what)):
+            return load_version(boot, station, source, tags, tuple(map(int, m.groups())), wait_s)  # type: ignore[arg-type]
         current_v, _ = read_version(boot.version_dir())
         report = []
-        if what == "all":
+        if what == "all" and boot.state.get("held"):
+            if by_hand:
+                log.info("Update now: letting go of the hold at %s", boot.state["held"])
+                boot.state["held"] = None
+                boot.save()
+            else:
+                report.append(f"held at {boot.state['held']} (loaded by hand; Update now lets go)")
+        if what == "all" and not boot.state.get("held"):
             tag = newest_version(tags, current_v)
             if tag:   # one that failed before is tried again: UPDATES.md, "Health check and rollback"
                 staging = boot.root / "versions" / f".{tag}.new"
@@ -948,6 +1009,9 @@ def run(boot: Boot) -> None:
         return
     boot.only_lock = only        # kept open while this runs; the OS lets go when it ends
     boot.state = json.loads(boot.state_path.read_text())   # an install held the lock, and wrote it meanwhile
+    if boot.state.get("can") != CAN:   # the station offers what this boot loader can do (SPEC 3.13)
+        boot.state["can"] = CAN
+        boot.save()
     station = Station(boot)
     stopping = threading.Event()
 
@@ -991,7 +1055,7 @@ def run(boot: Boot) -> None:
         asked = asked_by_hand(boot) if not boot.lock.locked() else None
         if asked is not None:
             what = asked
-            threading.Thread(target=_scheduled, args=(boot, station, what), daemon=True).start()
+            threading.Thread(target=_scheduled, args=(boot, station, what, True), daemon=True).start()
             continue
         chore = upkeep_due(boot, datetime.now())
         if chore and not boot.lock.locked():
@@ -1010,8 +1074,9 @@ def run(boot: Boot) -> None:
 
 
 def asked_by_hand(boot: Boot) -> str | None:
-    """"all" or "security" if an update was asked for, or "radio" if the setup page asked
-    for the radio software; the asking taken away. Else None.
+    """"all" or "security" if an update was asked for, "load X.Y.Z" if the Earlier settings
+    and versions page asked for a version, or "radio" if the setup page asked for the radio
+    software; the asking taken away. Else None.
     `update` by hand writes ROOT/update-now; the setup page's Update now button runs as
     the station's user, which can't write here, so it writes ~/.cc0ac-weather/update-now
     in the station's home."""
@@ -1021,7 +1086,7 @@ def asked_by_hand(boot: Boot) -> str | None:
             asked.unlink()
         except OSError:
             continue
-        what = what if what in ("all", "security", "radio") else "all"
+        what = what if what in ("all", "security", "radio") or LOAD.match(what) else "all"
         log.info("Asked by hand to check for updates (%s, %s)", what, asked)
         return what
     return None
@@ -1035,7 +1100,7 @@ def ask_for_update(boot: Boot, what: str) -> str:
     if alive.exists() and time.time() - alive.stat().st_mtime < 150:
         (boot.root / ASKED).write_text(what)
         return f"Asked the running boot loader to check; see {boot.root / 'updates.log'}"
-    return check_for_updates(boot, None, what)
+    return check_for_updates(boot, None, what, by_hand=True)
 
 
 def readable(tree: Path) -> bool:
@@ -1178,7 +1243,7 @@ def install_radio(boot: Boot, station: Station | None) -> str:
         return "installed" if shutil.which("rtl_433") else "rtl_433 still isn't there (see the lines above)"
 
 
-def _scheduled(boot: Boot, station: Station, what: str) -> None:
+def _scheduled(boot: Boot, station: Station, what: str, by_hand: bool = False) -> None:
     if what == "radio":
         try:
             log.info("Radio software asked for by the setup page: %s", install_radio(boot, station))
@@ -1186,7 +1251,8 @@ def _scheduled(boot: Boot, station: Station, what: str) -> None:
             log.error("Radio software didn't install: %s", exc)
         return
     try:
-        log.info("Scheduled check (%s): %s", what, check_for_updates(boot, station, what))
+        log.info("%s (%s): %s", "Asked by hand" if by_hand else "Scheduled check", what,
+                 check_for_updates(boot, station, what, by_hand=by_hand))
     except Exception as exc:   # the next scheduled check tries again
         log.error("Scheduled check (%s) failed: %s", what, exc)
 
@@ -1491,6 +1557,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"version {s['current']} (security revision {s['security']}), previous {s['previous'] or 'none'}\n" +
               (f"updates: yes, daily at {when} + {s['jitter_min']} min, new versions on {day}s; "
                f"last checked {s.get('last_check')}\n" if automatic else "updates: no\n") +
+              (f"held at {s['held']}: loaded by hand, so new versions wait for Update now\n" if s.get("held") else "") +
               f"migrations run: {len(s['migrations'])}; platform {boot.platform}; log {root / 'updates.log'}\n" +
               running_line(boot))
 

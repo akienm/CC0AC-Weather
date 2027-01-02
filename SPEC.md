@@ -707,8 +707,10 @@ The build order, each a release:
    way Update now does. The boot loader fetches that release, switches to it, and gives it
    the same 15-minute health check as an update. If it isn't healthy, the boot loader goes
    back to the version it came from. A loaded version **holds** automatic updates, or the
-   next weekly check would undo it. The page and the status page say "Held at 1.8.30 (you
-   loaded it)", and **Update now** lets go. Security fixes still come while it's held.
+   next weekly check would undo it. The page and the setup page (where Update now is) say
+   "Held at 1.8.30", and **Update now** lets go. Security fixes still come while it's held.
+   A version without a migration marked `NO_ROLLBACK` that the running one has isn't
+   loaded. The boot loader stays the running one's: an older one couldn't load. **Built 1.8.39.**
 3. **The boot loader's way back.** Before any change of version (an update, a security
    fix, or a load by hand), the boot loader copies the settings into `archive/` under one
    time. A new version may rewrite the settings as it starts (1.8.24 moved them into new

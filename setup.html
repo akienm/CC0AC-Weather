@@ -636,7 +636,10 @@ async function checkUpdate() {
   catch (e) { return; }
   $("updnow").hidden = false;
   if (u.available) {
-    $("updsays").innerHTML = `🟢 <b>Update available:</b> version ${esc(u.newest)} (this is ${esc(u.current)}).`;
+    $("updsays").innerHTML = u.held
+      ? `⏸️ <b>Held at ${esc(u.held)}</b>, loaded on <a href="/earlier">Earlier settings and versions</a>: automatic ` +
+        `updates wait. Update now goes to the newest, ${esc(u.newest)}.`
+      : `🟢 <b>Update available:</b> version ${esc(u.newest)} (this is ${esc(u.current)}).`;
     $("updbtn").hidden = !u.can_update;
     $("updhelp").textContent = u.can_update
       ? "What's new: github.com/akienm/CC0AC-Weather, CHANGELOG.md."

@@ -65,12 +65,13 @@ def boot_loader_running(root: Path | None = BOOT_ROOT, now: float | None = None)
 
 
 def newest(root: Path | None = BOOT_ROOT, current: str | None = None, now: float | None = None) -> dict:
-    """{"current", "newest", "available", "can_update", "problem"}; asked at most once an hour."""
+    """{"current", "newest", "available", "can_update", "problem", "held"}; asked at most once an
+    hour. "held": the version automatic updates wait at, because it was loaded by hand."""
     now = time.time() if now is None else now
     current = current or station_version()
     spec = _spec(root)
     out = {"current": current.split("/")[0], "newest": None, "available": False,
-           "can_update": boot_loader_running(root, now), "problem": None}
+           "can_update": boot_loader_running(root, now), "problem": None, "held": held(root)}
     cached = _cache.get(spec)
     if cached and now - cached[0] < CACHE_S:
         tags = cached[1]
@@ -139,9 +140,9 @@ def earlier(root: Path | None = BOOT_ROOT, current: str | None = None, now: floa
     return out
 
 
-def load(version: str, root: Path | None = BOOT_ROOT, path: Path = ASK_FILE) -> str:
+def load(version: str, root: Path | None = BOOT_ROOT, path: Path = ASK_FILE, current: str | None = None) -> str:
     """Ask the boot loader to load this version (ValueError: not one it can). What to say."""
-    info = earlier(root)
+    info = earlier(root, current)
     if not info["offered"]:
         raise ValueError("this station's boot loader can't load a version by hand yet")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
