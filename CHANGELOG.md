@@ -6,6 +6,15 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.41** · Jan 1, 2027
+- **A good update is no longer rolled back for being heard too soon.** The health check wants
+  a new reading after the switch, but a reading's time is written to the second and the switch
+  was taken to the fraction, so a reading in the switch's own second read as older. A station
+  heard often never noticed; an online-only one (Open-Meteo, asked every 15 minutes) answered
+  0.35 s after the switch, wasn't asked again until the deadline, and a good version was rolled
+  back (measured on a test install). The boot loader now switches on a whole second. Old boot
+  loaders still have it, so this covers the update after the one to 1.8.41.
+
 **1.8.40** · Jan 1, 2027
 - **A rollback puts the settings back too** (SPEC 3.13 step 3). Before any change of version
   (an update, before its migrations; a security fix; a load by hand) the boot loader copies

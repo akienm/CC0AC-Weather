@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.40 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.41 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,11 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### Fixed: a good update rolled back on a station with only online sensors *(1.8.41)*
+
+- If the only sensor was an online one, the first reading after an update could be counted as
+  too early, and the update was undone for no reason.
 
 ### A failed update puts your settings back too *(1.8.40)*
 

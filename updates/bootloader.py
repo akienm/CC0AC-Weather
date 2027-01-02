@@ -589,7 +589,7 @@ def healthy(boot: Boot, station: Station, before: list[str], since: float,
         answers = port is None or (running and dashboard_answers(port))
         wanted = {_source_of(b) for b in before}
         heard = not before or any(
-            _source_of(s["sensor_id"]) in wanted and _utc(s["updated"]) > since
+            _source_of(s["sensor_id"]) in wanted and _utc(s["updated"]) >= since
             for s in _current_json(boot).get("sensors", []) if "updated" in s)
         if running and answers and heard:
             return True, ""
@@ -782,9 +782,22 @@ def switch(boot: Boot, station: Station | None, new: str, why: str, ran: list[st
     station.stop()
     boot.state.update(previous=old, current=new, trial=trial)
     boot.save()
-    since = time.time()
+    since = next_second()
     station.start()
     return judge(boot, station, since, wait_s)
+
+
+def next_second(clock=time.time, sleep=time.sleep) -> float:
+    """Wait for the next whole second and return it. The station writes a reading's time to the
+    second, so with the switch on a whole second every reading the new version writes is at or
+    after it, and every one the stopped version wrote is before it. Taken to the fraction, a
+    reading written in the switch's own second read as older than the switch, and an
+    online-only station, heard at its start and then not for 15 minutes, failed a good
+    version (1.8.41)."""
+    now = clock()
+    whole = float(int(now) + 1)
+    sleep(whole - now)
+    return whole
 
 
 def judge(boot: Boot, station: Station, since: float, wait_s: float = HEALTH_WAIT_S) -> bool:

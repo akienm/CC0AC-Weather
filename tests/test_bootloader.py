@@ -47,7 +47,9 @@ parent = os.getppid()
 while True:
     if os.getppid() != parent:   # the test run died before tearDown: never outlive it
         sys.exit(0)
-    if behavior == "good":
+    if behavior == "good" or (behavior == "once" and not (here / "ONCE").exists()):
+        if behavior == "once":
+            (here / "ONCE").write_text("")   # heard at its start, then never again
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         (out / "current.json").write_text(json.dumps({"sensors": [{"sensor_id": "s1", "updated": now}]}))
     time.sleep(0.5)
