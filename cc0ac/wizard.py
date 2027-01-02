@@ -29,7 +29,7 @@ from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
-from cc0ac import place, renames, sensor_config
+from cc0ac import archive, place, renames, sensor_config
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -339,6 +339,7 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
               "radio": {"enabled": bool, "frequency": "915M" or "" for 433.92M},
               "updates": {"automatic": bool, "time": "HH:MM"},
               "backup": {"path", "user", "password", "keep"},
+              "archive": {"keep_days"},
               "publish": {"regen": bool, "pages": "dashboard|charts|both", "every", "path", "user", "password"},
               "buttons": [{"label", "url", "target"}, ...] in dashboard order}"""
     sensors = [s for s in answers.get("sensors", []) if str(s.get("id", "")).strip()]
@@ -432,6 +433,12 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
             raise ValueError(f"not a time of day: {when!r}")
         text = set_values(text, "updates", {"automatic": "yes" if updates.get("automatic", True) else "no",
                                             "time": f"{int(m[1]):02d}:{m[2]}"})
+    kept = answers.get("archive")
+    if kept is not None:                     # earlier copies of the settings (SPEC 3.12)
+        days = _typed(kept.get("keep_days"))
+        if days and not (days.isdigit() and int(days) <= 36500):
+            raise ValueError(f"not a number of days: {days!r}")
+        text = set_values(text, "archive", {"keep_days": days or str(archive.DEFAULT_DAYS)})
     backup = answers.get("backup")
     if backup is not None:
         keep = {k: (_one_line if k == "password" else _typed)(backup.get(k)) for k in ("path", "user", "password", "keep")
@@ -717,6 +724,7 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
                     "time": cfg.get("updates", "time", fallback="06:00")},
         "alerts": {k: ("" if k == "smtp_password" else cfg.get("alerts", k, fallback="")) for k in ALERT_KEYS},
         "smtp_password_set": bool(cfg.get("alerts", "smtp_password", raw=True, fallback="").strip()),
+        "archive": {"keep_days": str(archive.days(cfg))},
         "backup": {"path": cfg.get("backup", "path", fallback=""), "user": cfg.get("backup", "user", fallback=""),
                    "keep": cfg.get("backup", "keep", fallback="8"),
                    "password_set": bool(cfg.get("backup", "password", raw=True, fallback="").strip())},

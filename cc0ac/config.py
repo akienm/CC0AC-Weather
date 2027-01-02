@@ -6,7 +6,6 @@ import configparser
 import logging
 import os
 import re
-import shutil
 import sys
 import threading
 import time
@@ -14,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict
 
-from cc0ac import private, renames, sensor, sensor_config, subscriber, source_plugin, wizard
+from cc0ac import archive, private, renames, sensor, sensor_config, subscriber, source_plugin, wizard
 from cc0ac.layout import LAYOUT, high_low, layout  # noqa: F401  (the pages' settings read it from here)
 
 log = logging.getLogger("acurite")
@@ -379,7 +378,7 @@ DEFAULT_TITLE = "CC0AC Weather"
 # answered only for addresses on your own network (and this machine); a request
 # through the router's port forward comes from an outside address and gets a 404.
 # There is no password yet, so anyone on your network can use it. Save checks the
-# file reads as an ini file, keeps the old one as config.ini.previous, writes the
+# file reads as an ini file, keeps the old one in archive/ (SPEC 3.12), writes the
 # new one and restarts the service so it takes effect.
 
 CONFIG_MAX_BYTES = 1_000_000
@@ -401,7 +400,7 @@ def check_config(text: str, config_path: Path | None = None) -> str | None:
 
 def save_config(config_path: Path, text: str) -> None:
     """Save the settings (code-named, config.ini-shaped text) into the namespace files, each
-    keeping its old self as <name>.previous, replaced in one step each, with the permissions
+    one that changes keeping its old self in archive/ (SPEC 3.12), replaced in one step each, with the permissions
     the settings had (they hold passwords)."""
     config_path = Path(config_path)
     if not migrated(config_path) and config_path.exists():
@@ -411,8 +410,10 @@ def save_config(config_path: Path, text: str) -> None:
     have = files["wrangler"] if files["wrangler"].exists() else config_path
     mode = have.stat().st_mode & 0o777 if have.exists() else 0o600
     parts = split(renames.settings(text))
+    when = archive.stamp()
     for root in (*ROOTS[1:], "wrangler"):
-        _write_kept(files[root], parts[root], mode, keep_previous=True)
+        _write_kept(files[root], parts[root], mode, keep_previous=True, when=when)
+    archive.prune(config_path.parent, archive.days_in(text))
 
 
 def supervised() -> bool:
@@ -472,7 +473,7 @@ OLD_ROOTS = ("station", "source", "process", "display")      # the files of 1.8.
 # The code's section -> its heading.
 HEADING = {
     "station": "wrangler",
-    **{s: f"wrangler.{s}" for s in ("units", "web", "duckdns", "updates")},
+    **{s: f"wrangler.{s}" for s in ("units", "web", "duckdns", "updates", "archive")},
     "database": "database",
     "hub": "source_plugin.acurite_access", "capture": "source_plugin.rtl_433",
     "console": "source_plugin.console", "online": "source_plugin.online",
@@ -491,7 +492,7 @@ CODE = {heading: section for section, heading in HEADING.items()}
 
 # 1.8.0-1.8.23's headings, still read: <root>.<the code's section>, with station as its root.
 OLD_ROOT_OF = {
-    **dict.fromkeys(("station", "units", "device", "storage", "web", "duckdns", "updates"), "station"),
+    **dict.fromkeys(("station", "units", "device", "storage", "web", "duckdns", "updates", "archive"), "station"),
     **dict.fromkeys(("sensors", "hub", "capture", "console", "online", "forecast", "air", "quakes",
                      "climate", "lightning"), "source"),
     **dict.fromkeys(("calibration", "sanity", "alerts", "alert_rules", "reports", "publish", "backup",
@@ -665,9 +666,9 @@ def split(text: str) -> dict[str, str]:
     return out
 
 
-def _write_kept(path: Path, text: str, mode: int, keep_previous: bool) -> None:
-    if keep_previous and path.exists():
-        shutil.copy2(path, path.with_name(path.name + ".previous"))
+def _write_kept(path: Path, text: str, mode: int, keep_previous: bool, when: str | None = None) -> None:
+    if keep_previous:
+        archive.keep(path, text, when)
     tmp = path.with_name(path.name + ".saving")
     tmp.write_text(text, encoding="utf-8")
     tmp.chmod(mode)

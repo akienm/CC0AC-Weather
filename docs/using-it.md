@@ -291,8 +291,8 @@ In process.ini it is `[process.publish]`: `regen`, `pages`, `every`, `path`, `us
 Save and Revert. Save checks the text still reads as an ini file (a missing
 section header, a repeated section or option, a heading that isn't under one of
 the roots in [Where your settings live](#where-your-settings-live), or a broken `%(name)s` is refused
-with the line it's on), puts each section back in its file, keeps each old file
-as `<name>.previous`, and restarts the service, so a change takes effect at once.
+with the line it's on), puts each section back in its file, keeps each file it
+changes as it was in the `archive` folder (see [Earlier settings](#earlier-settings)), and restarts the service, so a change takes effect at once.
 Revert throws away edits you haven't saved.
 
 The page answers only addresses on your own network and the box itself; there
@@ -304,6 +304,17 @@ pages load (`current.js`, `forecast.js`, `/history.json`); your own pages,
 `/current.json`, `/summaries.json` and `history.csv` are for your network only.
 Use the box's own address (`http://10.0.0.x:12345/`), not your outside name: a
 router that loops your outside name back to you makes you look like a visitor.
+
+
+## Earlier settings
+
+Every save (the setup page, this page, `/things`, the editor) first copies each
+settings file it changes into the `archive` folder beside them, named by the time
+it was saved over, for example `archive/2027-01-01_20-05-14.wrangler.ini`. So the
+copies sort by date: what you changed last week sits together. To go back, stop
+the station, copy the one you want over the file it names (here `wrangler.ini`),
+and start it again. A month of copies is kept; the setup page's step 7 says how
+many days (0 keeps none). The weekly backup carries them too.
 
 ## Where your settings live
 

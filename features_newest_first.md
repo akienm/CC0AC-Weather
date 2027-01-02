@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.36 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.37 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,12 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### Earlier settings are kept *(1.8.37)*
+
+- **Every save keeps what it replaced.** The settings files a save changes are first copied
+  into the `archive` folder, named by the time, so you can find what you had last week and
+  put it back. A month is kept; the setup page says how long.
 
 ### One place for each setting *(1.8.36)*
 

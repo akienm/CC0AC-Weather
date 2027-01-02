@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from cc0ac import plugins, private, sensor, sensor_config, subscriber, source_plugin, wizard
+from cc0ac import archive, plugins, private, sensor, sensor_config, subscriber, source_plugin, wizard
 
 KINDS = ("source_plugin", "output_plugin")
 SENSOR_KEYS = ("title", "icon", "link", "calibration", "disposition", "outdoor", "also", "subscribers")
@@ -138,8 +138,9 @@ def _creds_text(old: str, values: dict[str, str | None]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _write(path: Path, text: str, private_file: bool = False) -> None:
-    """Whole or not at all; a .creds file is the owner's alone."""
+def _write(path: Path, text: str, private_file: bool = False, when: str | None = None) -> None:
+    """Whole or not at all; a .creds file is the owner's alone. The old file goes to archive/."""
+    archive.keep(path, text, when)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -211,9 +212,10 @@ def save_pagelet(folder: Path, kind: str, name: str, values: Any = None, creds: 
     entry = _checked(folder, written, mod.overlay)
     if entry.get("plugin") != name:
         raise ValueError(f"{ini.name} sets up {entry.get('plugin')!r}, not {name}")
-    _write(ini, text)
+    when = archive.stamp()
+    _write(ini, text, when=when)
     if creds_text is not None:
-        _write(creds_path, creds_text, private_file=True)
+        _write(creds_path, creds_text, private_file=True, when=when)
     return ini.name
 
 
@@ -399,9 +401,10 @@ def save_instance(folder: Path, write_path: Path, name: Any, values: Any = None,
         raise ValueError(next((p for p in problems), "the station wouldn't read it"))
     if "{key}" in merged.get(section, "url", raw=True, fallback="") and not merged.get(section, "key", fallback="").strip():
         raise ValueError("the address has {key} in it, and no key is set")
-    _write(ini, text)
+    when = archive.stamp()
+    _write(ini, text, when=when)
     if creds_text is not None:
-        _write(creds_path, creds_text, private_file=True)
+        _write(creds_path, creds_text, private_file=True, when=when)
     return ini.name
 
 
@@ -427,14 +430,16 @@ def remove_instance(folder: Path, write_path: Path, name: Any) -> list[str]:
         raise ValueError(f"there's no source {name!r}")
     section = url.section_for(name)
     changed: list[str] = []
+    when = archive.stamp()
     own = _instance_file(name)
     plain = folder / SOURCES_FILE
     if plain.is_file() and f"[{section}]" in _read(plain):
-        _write(plain, _without_section(_read(plain), section))
+        _write(plain, _without_section(_read(plain), section), when=when)
         changed.append(plain.name)
     if own:
         for path in (folder / own, folder / own.replace(".source_plugin.ini", ".source_plugin.creds")):
             if path.exists():
+                archive.keep(path, None, when)
                 path.unlink()
                 changed.append(path.name)
     if name in catalog.own(config.read_config(folder / "config.ini"))[0]:

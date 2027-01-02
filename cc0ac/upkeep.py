@@ -148,6 +148,9 @@ def snapshot(cfg: configparser.ConfigParser, config_path: Path, dest: Path) -> P
                         "*.output_plugin.creds", "*.source.ini"):
             for f in sorted(folder.glob(pattern)):
                 files.setdefault(f.name, f)
+        for f in sorted((folder / "archive").glob("*")):   # the settings' earlier copies (SPEC 3.12)
+            if f.is_file():
+                files.setdefault(f"archive/{f.name}", f)
         for f in private.files(cfg):         # what config.ini points into: without it, a restore has no passwords
             files.setdefault(f.name, f)
         if db.exists():

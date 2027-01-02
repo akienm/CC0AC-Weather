@@ -120,7 +120,8 @@ class Move(unittest.TestCase):
         before = {r: f.read_text() for r, f in files.items()}
         config.save_config(self.path, config.read_text(self.path))
         self.assertEqual({r: f.read_text() for r, f in files.items()}, before)
-        self.assertTrue(all(f.with_name(f.name + ".previous").exists() for f in files.values()))
+        # Nothing changed, so nothing was copied into archive/ (SPEC 3.12; .previous before 1.8.37).
+        self.assertEqual(list((self.path.parent / "archive").glob("*")), [])
 
     def test_a_new_setting_lands_in_its_roots_file(self):
         config.load_config(self.path)

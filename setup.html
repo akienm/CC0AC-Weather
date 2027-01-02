@@ -202,6 +202,12 @@
   <label for="bk_keep">Keep this many copies</label>
   <input type="number" id="bk_keep" min="1" max="999" placeholder="8" style="max-width:120px">
   <div class="row" style="margin-top:12px"><button id="backupnow">Copy now</button><span id="bkstatus"></span></div>
+  <h3>Earlier settings</h3>
+  <p class="help">Each time settings are saved (here, on /things, in the editor or on the settings page), the files the save
+     changes are first copied into the <code>archive</code> folder beside them, named by the time: for example
+     <code>archive/2027-01-01_20-05-14.wrangler.ini</code>. To go back, copy one over the file it names.</p>
+  <label for="ar_days">Keep them this many days (0: keep none)</label>
+  <input type="number" id="ar_days" min="0" max="36500" placeholder="30" style="max-width:120px">
 </section>
 
 <section>
@@ -603,6 +609,7 @@ async function start(first) {
   $("bk_path").value = bk.path || "";
   $("bk_user").value = bk.user || "";
   $("bk_keep").value = bk.keep || "8";
+  $("ar_days").value = (state.current.archive || {}).keep_days ?? "30";
   if (bk.user) $("bkbox").open = true;
   if (bk.password_set) {
     $("bkpwset").textContent = "A password is saved; leave this blank to keep it.";
@@ -677,6 +684,7 @@ function answers() {
     radio: {enabled: $("radioon").checked, frequency: $("band").value},
     alerts,
     updates: {automatic: $("upd_yes").checked, time: $("upd_time").value.trim() || "06:00"},
+    archive: {keep_days: $("ar_days").value.trim() || "30"},
     backup: {path: $("bk_path").value.trim(), user: $("bk_user").value.trim(),
              password: $("bk_password").value, keep: $("bk_keep").value.trim() || "8"},
     publish: {regen: $("pub_on").checked, pages: $("pub_pages").value, every: $("pub_every").value.trim() || "60",

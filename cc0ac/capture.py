@@ -80,7 +80,7 @@ from cc0ac.config import (
     receiver_names,
     strike_limit,
 )
-from cc0ac import catalog, documents, hub_point, names, renames, sensor, service, subscriber, source_plugin
+from cc0ac import archive, catalog, documents, hub_point, names, renames, sensor, service, subscriber, source_plugin
 from cc0ac.recorder import (
     SAME_READING_S,
     Recorder,
@@ -278,6 +278,8 @@ def run_daemon(cfg: configparser.ConfigParser, config_path: Path | None = None) 
     with recorder.lock:
         recorder.seed_heard(db_path, time.time())
     upkeep.forget_backup_if_unset(cfg)      # issue #15: a backup taken away leaves no advisory
+    if config_path is not None:             # the settings copies past their days (SPEC 3.12)
+        archive.prune(Path(config_path).parent, archive.days(cfg))
     recorder.refresh_snapshot(write_path, sensors, page)
 
     queues = []

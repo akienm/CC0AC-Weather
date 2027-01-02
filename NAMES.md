@@ -88,7 +88,7 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | File | Holds |
 |---|---|
 | `config.ini` | the settings before 1.8, one section per part; moved into the files below and kept, no longer read |
-| `wrangler.ini` | the wrangler's own settings: `[wrangler]` (its name, place, `folder`), `[wrangler.units]`, `[wrangler.web]`, `[wrangler.updates]` |
+| `wrangler.ini` | the wrangler's own settings: `[wrangler]` (its name, place, `folder`), `[wrangler.units]`, `[wrangler.web]`, `[wrangler.updates]`, `[wrangler.archive]` (`keep_days`) |
 | `database.ini` | `[database]`: `file`, the wrangler's one database (unset: `weather.db` in its folder) |
 | `source_plugin.ini` | the source plugins' settings: `[source_plugin.<name>]` |
 | `source.ini` | the sources' settings: `[source.sensor.<id>]`, `[source.<name>]` |
@@ -100,6 +100,7 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | `<name>.source_plugin.ini`, `<name>.source_plugin.creds` | one source plugin's settings, and its credentials |
 | `<name>.source.ini` | one source's settings |
 | `<name>.output_plugin.ini`, `<name>.output_plugin.creds` | one output plugin's settings, and its credentials |
+| `archive/<datetime>.<file>` | a settings file as it was before a save replaced it (`archive/2027-01-01_20-05-14.wrangler.ini`; SPEC 3.12) |
 | `names.json` | the keys given to sensors, and the keys retired |
 | `wiring.json` | the wiring: what each source plugin, source and process says it writes (section 9) |
 | `sources.json` | 1.8.0–1.8.24's catalog; read if `wiring.json` is not there yet, removed when it is written |

@@ -188,6 +188,8 @@ def write_values(path: Path, values: dict[str, str]) -> None:
         if name in todo:
             lines[i] = f"{name}={todo.pop(name)}"
     lines += [f"{k}={v}" for k, v in todo.items()]
+    from cc0ac import archive
+    archive.keep(path, "\n".join(lines) + "\n")
     tmp = path.with_name(path.name + ".saving")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:

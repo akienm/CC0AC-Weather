@@ -648,6 +648,31 @@ subscriber; no saddlebag, no key, and no editor can make one.
 - **Faces and device settings** (NAMES.md): when one face first needs to differ.
 - **An editable wiring map:** it stays a map; each thing is edited where it lives.
 
+### 3.12 Earlier copies of the settings (1.8.37)
+
+Akien, Jan 1: *"ok, then how about <datetime>.<name....s?>.<extension> then it's easy to
+toss versions older than x. or to find the thing i did last week? we tell them by default
+we only keep a month's worth, but they can set that in the setup?"* Chosen over a hidden
+git, which is one more thing to install on Windows and one more thing that can break where
+the owner can't see it.
+
+- Before a save replaces or removes a settings file, its old self is copied into `archive/`
+  beside it as `<datetime>.<name>`: `archive/2027-01-01_20-05-14.wrangler.ini`. The files
+  one save changes share its time; a file the save leaves as it was is not copied. Every
+  writer does it: the setup page, the settings page, `/things` (a thing's own `.ini` and
+  `.creds`, and a removed source's files), the editor, and `secrets.env`.
+- A copy keeps its file's permissions, so a key stays the owner's alone; the folder is the
+  owner's alone.
+- `[wrangler.archive] keep_days`, 30 unset, set on the setup page (step 7); 0 keeps none.
+  Older copies are removed at each save and each start. A file in `archive/` whose name
+  doesn't start with a time is left alone.
+- The weekly backup carries `archive/`.
+- Going back is copying a file over the one it names, by hand, for now. It replaces the one
+  `<name>.previous` each save kept before 1.8.37, which the next save overwrote.
+- **Built 1.8.37.** Room left: a page that lists the copies, shows what changed, and puts
+  one back; and with it Daniel's revert to an earlier version (#16), which can then put
+  back the settings that version wrote.
+
 ## 4. Step 3: the widget, built from the map
 
 Anthony's ask, and the Travel Kit's widget, from one piece of code.

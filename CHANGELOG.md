@@ -6,6 +6,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.37** · Jan 1, 2027
+- **Earlier copies of the settings** (SPEC 3.12). Before a save replaces or removes a
+  settings file, its old self is copied into `archive/` beside it, named by the time:
+  `archive/2027-01-01_20-05-14.wrangler.ini`. Every writer does it (setup, the settings
+  page, `/things` including a thing's keys and a removed source, the editor,
+  `secrets.env`); a file a save leaves as it was isn't copied, and a copy keeps its file's
+  permissions. A month is kept, set on the setup page (step 7, `[wrangler.archive]
+  keep_days`; 0 keeps none), pruned at each save and start. The weekly backup carries
+  them. Replaces the single `<name>.previous`, which the next save overwrote. Tested:
+  setup saves in the browser on a test station (45 days set and read back, the two changed
+  files copied under one time), a 2-month-old copy removed at start with a file of the
+  owner's left alone.
+
 **1.8.36** · Jan 1, 2027
 - **One home for each setting** (SPEC 3.11, step 4). The setup page's step 10, "What the
   dashboard shows", no longer sets the dashboard's panes, the Outdoor chart's lines or the

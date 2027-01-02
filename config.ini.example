@@ -204,6 +204,12 @@ every_minutes = 5
 automatic = yes
 time = 06:00
 
+[archive]
+; Before a save replaces a settings file, its old self is copied into archive/ beside
+; it, named by the time: archive/2027-01-01_20-05-14.wrangler.ini. To go back, copy
+; one over the file it names. Copies older than keep_days are removed; 0 keeps none.
+keep_days = 30
+
 [backup]
 ; Once a week, at the update time, the settings, the readings database and
 ; history.csv are copied to this place as one .tar.gz, and the newest `keep` are
