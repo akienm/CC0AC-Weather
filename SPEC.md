@@ -669,9 +669,56 @@ the owner can't see it.
 - The weekly backup carries `archive/`.
 - Going back is copying a file over the one it names, by hand, for now. It replaces the one
   `<name>.previous` each save kept before 1.8.37, which the next save overwrote.
-- **Built 1.8.37.** Room left: a page that lists the copies, shows what changed, and puts
-  one back; and with it Daniel's revert to an earlier version (#16), which can then put
-  back the settings that version wrote.
+- **Built 1.8.37.** Going back by page, and the software with it (#16): 3.13.
+
+### 3.13 Loading an earlier version: the settings, the software, and the boot loader's way back
+
+Akien, Jan 1: *"Why can't we just have something like a menu option for load older
+version?"* and *"I didn't mean settings, but there's no reason you couldn't do the same
+thing with settings. So you just have a file that doesn't have a date time prefix and that's
+the active one. And then you can also load any prior one and save it as the active one. But
+it will overwrite the active one and the old active one will become a new time-stamped one"*,
+then *"That also gives the bootloader a way to back up if something goes catastrophically
+wrong"*.
+
+One rule runs through all three: **the undated thing is the active one; an earlier one is
+loaded by making it active, and what it replaces is kept, with the time.** Nothing is ever
+lost by going back, so going back can be undone the same way.
+
+**Measured first** (Jan 1, six older releases run on 1.8.37's settings in a throwaway
+folder): every release from 1.8.24 reads them as 1.8.37 does. It started, served the
+dashboard, and read the same units, receivers, frequency, uploads and backup settings. A
+source added later than the release (the URL source, 1.8.33) is left out with one line in
+the log, and the rest runs. 1.8.22 and 1.8.23 read the older `config.ini`, which stopped
+being kept up to date at 1.8.24, so they would run on settings months old. **So the
+oldest version offered is 1.8.24**, named once in the release (`updates/settings_since`)
+and read by the page and by the boot loader alike.
+
+The build order, each a release:
+
+1. **Earlier settings, on a History page (`/earlier`).** Each settings file is listed with
+   its copies in `archive/`, newest first. Picking a copy shows what it would change
+   (a key's value is never shown, only that it differs). **Make this the active one**
+   copies it over the active file, and the active one goes into `archive/` with the time.
+   Then the station restarts. A copy that wouldn't read is refused, and nothing is written.
+   Your own network only, like the settings page. **Built 1.8.38.**
+2. **Earlier software, on the same page.** The releases from `settings_since` on are
+   listed, with the one running marked. **Load this version** asks the boot loader, the
+   way Update now does. The boot loader fetches that release, switches to it, and gives it
+   the same 15-minute health check as an update. If it isn't healthy, the boot loader goes
+   back to the version it came from. A loaded version **holds** automatic updates, or the
+   next weekly check would undo it. The page and the status page say "Held at 1.8.30 (you
+   loaded it)", and **Update now** lets go. Security fixes still come while it's held.
+3. **The boot loader's way back.** Before any change of version (an update, a security
+   fix, or a load by hand), the boot loader copies the settings into `archive/` under one
+   time. A new version may rewrite the settings as it starts (1.8.24 moved them into new
+   files). If that version then fails its health check, the boot loader puts back the
+   software **and** the settings from that moment, so the version it returns to finds them
+   as it left them. What the failed version wrote is kept in `archive/` too.
+
+Not in this: going back past a migration marked `NO_ROLLBACK` is refused, as rollback is
+today (none has ever been marked). A version older than `settings_since` isn't offered,
+and the page says why.
 
 ## 4. Step 3: the widget, built from the map
 

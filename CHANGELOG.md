@@ -6,6 +6,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.38** · Jan 1, 2027
+- **Load earlier settings from a page** (SPEC 3.13 step 1). `/earlier`, "Earlier settings
+  and versions", linked from the status and setup pages: each settings file with its copies
+  in `archive/`, newest first. **What it changes** shows the difference from the active file;
+  for a file of keys (`.creds`, `secrets.env`) only which keys differ, never a value. **Make
+  this the active one** copies it over the active file, the active one going into `archive/`
+  with the time first, then restarts the station. So going back is undone the same way. A
+  copy that doesn't read as settings, or that the station would refuse, changes nothing. A
+  key's copy stays readable only by the station's user. Your own network only, like setup.
+- `updates/settings_since`: the oldest version that reads today's settings, 1.8.24,
+  measured by running six older releases on 1.8.37's settings (SPEC 3.13). For step 2,
+  loading an earlier version.
+
 **1.8.37** · Jan 1, 2027
 - **Earlier copies of the settings** (SPEC 3.12). Before a save replaces or removes a
   settings file, its old self is copied into `archive/` beside it, named by the time:

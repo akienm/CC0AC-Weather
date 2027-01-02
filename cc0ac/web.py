@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from cc0ac import alert_rules, alerts, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, things, units, upkeep, wizard
+from cc0ac import alert_rules, alerts, archive, chart_cache, diagnostics, display, hub_point, mcp_server, measured, place, private, publish, release, reports, secure_web, things, units, upkeep, wizard
 from cc0ac.config import (
     from_namespace,
     read_config,
@@ -188,6 +188,15 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if path == "/things.json":
                 if self._config_allowed():
                     self._things_state(dict(urllib.parse.parse_qsl(url.query)).get("kind", ""))
+                return
+            if path in ("/earlier", "/earlier.html"):
+                # Earlier settings and earlier versions (SPEC 3.13): from home only.
+                if self._config_allowed():
+                    self._send((page_dir / "earlier.html").read_bytes(), PAGE_TYPES[".html"])
+                return
+            if path == "/earlier.json":
+                if self._config_allowed():
+                    self._earlier_state(dict(urllib.parse.parse_qsl(url.query)).get("copy", ""))
                 return
             if path in ("/editor", "/editor.html"):
                 # The editor (SPEC 3.10): from home only, like the settings it saves.
@@ -364,7 +373,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._mcp()
                 return
             if target not in ("/config.cgi", "/setup.cgi", "/update.cgi", "/alerts.cgi", "/dismiss.cgi", "/retry.cgi", "/hub.cgi", "/radio.cgi", "/place.cgi",
-                              "/measured.cgi", "/editor.cgi", "/things.cgi"):
+                              "/measured.cgi", "/editor.cgi", "/things.cgi", "/earlier.cgi"):
                 self.send_error(404)
                 return
             if not self._config_allowed():
@@ -403,6 +412,9 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 return
             if target == "/things.cgi":
                 self._save_thing()
+                return
+            if target == "/earlier.cgi":
+                self._load_earlier()
                 return
             if target == "/place.cgi":
                 self._look_up_place()
@@ -513,6 +525,50 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 self._answer(400, str(e))
                 return
             self._send(json.dumps(state, ensure_ascii=False).encode("utf-8"), "application/json")
+
+        def _earlier_state(self, copy: str) -> None:
+            """The settings files and their copies, and the versions that can be loaded; with
+            ?copy=, what loading that copy would change."""
+            assert config_path is not None
+            try:
+                if copy:
+                    state = {"copy": copy, "difference": archive.difference(config_path.parent, copy)}
+                else:
+                    state = {"files": archive.listing(config_path.parent),
+                             "keep_days": archive.days(cfg) if cfg is not None else archive.DEFAULT_DAYS,
+                             "software": release.earlier()}
+            except (ValueError, LookupError, OSError) as e:
+                self._answer(400, str(e))
+                return
+            self._send(json.dumps(state, ensure_ascii=False).encode("utf-8"), "application/json")
+
+        def _load_earlier(self) -> None:
+            """{copy}: that copy becomes the active settings file, the active one kept with the
+            time, then a restart. {version}: the boot loader is asked to load that version."""
+            assert config_path is not None
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                ask = json.loads(self.rfile.read(length).decode("utf-8")) if 0 < length <= 1000 else None
+                if not isinstance(ask, dict):
+                    raise ValueError("expected {copy} or {version}")
+                if ask.get("version"):
+                    said = release.load(str(ask["version"]))
+                    log.info("Version %s asked for from %s", ask["version"], self.client_address[0])
+                    self._answer(202, said)
+                    return
+                name = archive.restore(config_path.parent, str(ask.get("copy") or ""),
+                                       check=lambda: read_config(config_path))
+            except (ValueError, LookupError, UnicodeDecodeError) as e:
+                self._answer(400, f"Not loaded: {e}")
+                return
+            except OSError as e:
+                log.error("Loading an earlier copy failed: %s", e)
+                self._answer(500, f"Not loaded: {e}")
+                return
+            log.info("%s loaded as the active %s from %s; restarting", ask["copy"], name, self.client_address[0])
+            alerts.mark_restart()
+            restart_soon()
+            self._answer(200, f"{ask['copy']} is now the active {name}; the one it replaced is kept. Restarting.")
 
         def _save_thing(self) -> None:
             """{kind, name, values, creds}: one thing's own files, then a restart. A save the

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC0AC Weather: earlier settings and versions</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕰</text></svg>">
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* Loading an earlier version (SPEC 3.13). The file without a time in its name is the active
+     one; an earlier copy is loaded by making it active, and the active one it replaces is kept
+     with the time, so going back can itself be undone. A key's value is never shown. */
+  :root { --bg: #000; --surface: #111; --border: #333; --text: #e8e8e8; --muted: #888; --accent: #4af; --warn: #f44;
+          --ok: #4c8; --font: "Helvetica Neue", Helvetica, Arial, Roboto, "Liberation Sans", sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; padding: 12px; }
+  h1 { font-size: 16px; color: var(--muted); letter-spacing: 1px; margin-bottom: 4px; }
+  h1 a { color: var(--accent); text-decoration: none; font-size: 13px; margin-left: 12px; letter-spacing: 0; }
+  h2 { font-size: 14px; font-weight: normal; margin: 16px 0 6px; }
+  .lede, .note { color: var(--muted); font-size: 12px; margin-bottom: 8px; max-width: 70em; }
+  .card { background: var(--surface); border: 1px solid var(--border); padding: 10px; margin-bottom: 8px; max-width: 70em; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row b { font-weight: normal; min-width: 16em; }
+  .row .st { color: var(--muted); font-size: 11px; }
+  select { background: #000; color: var(--text); border: 1px solid var(--border); padding: 3px 6px; font: inherit; }
+  button { background: #1a1a1a; color: var(--accent); border: 1px solid var(--accent); padding: 3px 12px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  pre { background: #000; border: 1px solid var(--border); padding: 6px; margin-top: 6px; font-size: 12px; overflow-x: auto;
+        white-space: pre-wrap; }
+  pre .add { color: var(--ok); } pre .del { color: var(--warn); } pre .hd { color: var(--muted); }
+  .msg { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .msg.err { color: var(--warn); }
+</style>
+</head>
+<body>
+<h1>EARLIER SETTINGS · EARLIER VERSIONS <a href="/status">Status</a><a href="/setup">Setup</a><a href="/editor">Page editor</a><a href="/things">Things</a><a href="/">Dashboard</a></h1>
+<p class="lede">The file without a time in its name is the active one. Loading an earlier copy makes it the
+  active one; the one it replaces is kept with the time, so you can come back to it the same way.</p>
+
+<section id="software" hidden>
+  <h2>Version</h2>
+  <div class="card">
+    <div class="row"><b id="running"></b><span class="st" id="heldsays"></span></div>
+    <div class="row" style="margin-top:6px">
+      <select id="versions"></select><button id="loadver">Load this version</button>
+    </div>
+    <p class="note" id="since" style="margin-top:6px"></p>
+    <div class="msg" id="vermsg"></div>
+  </div>
+</section>
+
+<h2>Settings</h2>
+<p class="note" id="keep"></p>
+<div id="files"><div class="note">Reading…</div></div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const when = w => w.replace('_', ' ').replace(/-(\d\d)-(\d\d)$/, ':$1:$2');
+
+async function send(ask, msg, button) {
+  button.disabled = true;
+  msg.className = 'msg'; msg.textContent = 'Asking…';
+  const r = await fetch('/earlier.cgi', {method: 'POST', headers: {'X-CC0AC-Config': 'save', 'Content-Type': 'application/json'},
+    body: JSON.stringify(ask)});
+  msg.textContent = await r.text();
+  if (!r.ok) { msg.className = 'msg err'; button.disabled = false; return; }
+  setTimeout(show, ask.copy ? 8000 : 60000);        // the station restarts; read it again once it's back
+}
+
+function fileCard(f) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.name = f.name;
+  const copies = f.copies.map(c => `<option value="${esc(c.file)}">${esc(when(c.when))}</option>`).join('');
+  card.innerHTML = `<div class="row"><b>${esc(f.name)}</b>` +
+    `<span class="st">${f.active ? '' : 'not active now · '}${f.copies.length} earlier cop${f.copies.length === 1 ? 'y' : 'ies'}` +
+    `${f.private ? ' · keys: values never shown' : ''}</span></div>` +
+    (f.copies.length ? `<div class="row" style="margin-top:6px"><select>${copies}</select>` +
+      `<button class="see">What it changes</button><button class="load">Make this the active one</button></div>` +
+      `<pre hidden></pre><div class="msg"></div>` : '');
+  if (!f.copies.length) return card;
+  const sel = card.querySelector('select'), pre = card.querySelector('pre'), msg = card.querySelector('.msg');
+  card.querySelector('.see').addEventListener('click', async () => {
+    const r = await fetch('/earlier.json?copy=' + encodeURIComponent(sel.value));
+    if (!r.ok) { msg.className = 'msg err'; msg.textContent = await r.text(); return; }
+    const d = await r.json();
+    pre.innerHTML = d.difference.split('\n').map(l =>
+      /^(\+\+\+|---|@@)/.test(l) ? `<span class="hd">${esc(l)}</span>` :
+      l.startsWith('+') ? `<span class="add">${esc(l)}</span>` :
+      l.startsWith('-') ? `<span class="del">${esc(l)}</span>` : esc(l)).join('\n');
+    pre.hidden = false;
+  });
+  sel.addEventListener('change', () => { pre.hidden = true; });
+  const load = card.querySelector('.load');
+  load.addEventListener('click', () => {
+    if (!confirm(`Make the copy from ${when(sel.value.split('.')[0])} the active ${f.name}? ` +
+                 'The active one is kept, and the station restarts.')) return;
+    send({copy: sel.value}, msg, load);
+  });
+  return card;
+}
+
+function software(s) {
+  const box = document.getElementById('software');
+  box.hidden = !s;
+  if (!s) return;
+  document.getElementById('running').textContent = `Running ${s.current}`;
+  document.getElementById('heldsays').textContent = s.held ? `Held at ${s.held} (you loaded it): automatic updates wait ` +
+    'until you press Update now on the setup page' : '';
+  const sel = document.getElementById('versions'), button = document.getElementById('loadver');
+  sel.innerHTML = s.versions.map(v => `<option value="${esc(v)}"${v === s.current ? ' disabled' : ''}>${esc(v)}` +
+    `${v === s.current ? ' (running)' : ''}</option>`).join('');
+  const first = s.versions.find(v => v !== s.current);
+  if (first) sel.value = first;
+  button.disabled = !s.can_load || !first;
+  document.getElementById('since').textContent = (s.problem ? s.problem + '. ' : '') +
+    `Versions older than ${s.since} aren't offered: they can't read today's settings. ` +
+    (s.can_load ? 'A loaded version gets 15 minutes to prove itself, as an update does; if it doesn\'t, the station goes back.'
+                : 'Only a station the boot loader runs can change version.');
+}
+
+document.getElementById('loadver').addEventListener('click', () => {
+  const v = document.getElementById('versions').value, button = document.getElementById('loadver');
+  if (!confirm(`Load version ${v}? The station restarts on it, and automatic updates wait until you press Update now.`)) return;
+  send({version: v}, document.getElementById('vermsg'), button);
+});
+
+async function show() {
+  const r = await fetch('/earlier.json');
+  const box = document.getElementById('files');
+  if (!r.ok) { box.innerHTML = `<div class="msg err">${esc(await r.text())}</div>`; return; }
+  const d = await r.json();
+  document.getElementById('keep').textContent = `Each save keeps the files it replaced, for ${d.keep_days} days ` +
+    '(set on the setup page, step 7).';
+  box.innerHTML = '';
+  d.files.forEach(f => box.appendChild(fileCard(f)));
+  if (!d.files.some(f => f.copies.length))
+    box.insertAdjacentHTML('afterbegin', '<p class="note">No earlier copies yet: the next save keeps one.</p>');
+  software(d.software && d.software.offered ? d.software : null);
+}
+show();
+</script>
+</body>
+</html>

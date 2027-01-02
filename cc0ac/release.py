@@ -46,6 +46,17 @@ def _version(text: str) -> tuple[int, ...] | None:
     return tuple(map(int, m.groups())) if m else None
 
 
+def _spec(root: Path | None) -> str:
+    """Where the releases are: the boot loader's own setting, else GitHub."""
+    spec = f"github:{REPO}"
+    if root is not None:
+        try:
+            spec = json.loads((root / "bootloader.json").read_text()).get("releases") or spec
+        except (OSError, ValueError):
+            pass
+    return spec
+
+
 def boot_loader_running(root: Path | None = BOOT_ROOT, now: float | None = None) -> bool:
     try:
         return root is not None and (time.time() if now is None else now) - (root / "running").stat().st_mtime < 150
@@ -57,12 +68,7 @@ def newest(root: Path | None = BOOT_ROOT, current: str | None = None, now: float
     """{"current", "newest", "available", "can_update", "problem"}; asked at most once an hour."""
     now = time.time() if now is None else now
     current = current or station_version()
-    spec = f"github:{REPO}"
-    if root is not None:
-        try:
-            spec = json.loads((root / "bootloader.json").read_text()).get("releases") or spec
-        except (OSError, ValueError):
-            pass
+    spec = _spec(root)
     out = {"current": current.split("/")[0], "newest": None, "available": False,
            "can_update": boot_loader_running(root, now), "problem": None}
     cached = _cache.get(spec)
@@ -82,6 +88,76 @@ def newest(root: Path | None = BOOT_ROOT, current: str | None = None, now: float
         out["newest"] = top[1:]
         out["available"] = mine is not None and top_v > mine
     return out
+
+
+# ── Loading an earlier version (SPEC 3.13 step 2) ─────────────────────────────
+
+SINCE_FILE = Path(__file__).resolve().parents[1] / "updates" / "settings_since"
+
+
+def settings_since(path: Path = SINCE_FILE) -> tuple[int, ...]:
+    """The oldest version that reads the settings this one writes (measured, SPEC 3.13)."""
+    try:
+        return _version(path.read_text()) or (1, 8, 24)
+    except OSError:
+        return (1, 8, 24)
+
+
+def _boot_state(root: Path | None) -> dict:
+    try:
+        got = json.loads((root / "state.json").read_text()) if root is not None else {}
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def held(root: Path | None = BOOT_ROOT) -> str | None:
+    """The version automatic updates are held at, because it was loaded by hand; else None."""
+    return _boot_state(root).get("held")
+
+
+def loads_versions(root: Path | None = BOOT_ROOT) -> bool:
+    """Whether the boot loader can load a version by hand (it says so in its state, 1.8.39)."""
+    return "load" in (_boot_state(root).get("can") or [])
+
+
+def earlier(root: Path | None = BOOT_ROOT, current: str | None = None, now: float | None = None) -> dict:
+    """{"current", "held", "since", "versions" (newest first, the running one included),
+    "can_load", "problem"}: what the History page offers."""
+    current = (current or station_version()).split("/")[0]
+    since = settings_since()
+    out = {"current": current, "held": held(root), "since": ".".join(map(str, since)), "offered": False,
+           "versions": [], "can_load": False, "problem": None}
+    if not loads_versions(root):              # a boot loader from before 1.8.39, or none
+        return out
+    top = newest(root, current, now)          # fills the cache of tags, at most once an hour
+    out.update(offered=True, can_load=top["can_update"], problem=top["problem"])
+    if _spec(root) in _cache:
+        tags = _cache[_spec(root)][1]
+        found = sorted({v for t in tags if VERSION_TAG.match(t) and (v := _version(t)) and v >= since}, reverse=True)
+        out["versions"] = [".".join(map(str, v)) for v in found]
+    return out
+
+
+def load(version: str, root: Path | None = BOOT_ROOT, path: Path = ASK_FILE) -> str:
+    """Ask the boot loader to load this version (ValueError: not one it can). What to say."""
+    info = earlier(root)
+    if not info["offered"]:
+        raise ValueError("this station's boot loader can't load a version by hand yet")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
+        raise ValueError(f"not a version: {version!r}")
+    if version == info["current"]:
+        raise ValueError(f"{version} is the one running")
+    if _version(version) < settings_since():
+        raise ValueError(f"{version} is older than {info['since']}, the oldest that reads today's settings")
+    if version not in info["versions"]:
+        raise ValueError(f"there's no release {version}" + (f" ({info['problem']})" if info["problem"] else ""))
+    if not info["can_load"]:
+        raise ValueError("only a station the boot loader runs can change version; this one was started by hand")
+    ask(f"load {version}", path)
+    return (f"Asked the boot loader for {version}. It fetches it, restarts the station on it, and "
+            f"gives it 15 minutes to prove itself; if it doesn't, it goes back to {info['current']}. "
+            f"Automatic updates are held until you press Update now.")
 
 
 def ask(what: str = "all", path: Path = ASK_FILE) -> None:

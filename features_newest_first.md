@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.37 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.38 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,13 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### Load earlier settings from a page *(1.8.38)*
+
+- **Earlier settings and versions** (linked from the status and setup pages) lists each
+  settings file with its earlier copies. Pick one to see what it would change, then make it
+  the active one. The one it replaces is kept too, so you can always come back. Passwords
+  and keys are never shown, only whether they differ.
 
 ### Earlier settings are kept *(1.8.37)*
 

@@ -311,9 +311,12 @@ router that loops your outside name back to you makes you look like a visitor.
 Every save (the setup page, this page, `/things`, the editor) first copies each
 settings file it changes into the `archive` folder beside them, named by the time
 it was saved over, for example `archive/2027-01-01_20-05-14.wrangler.ini`. So the
-copies sort by date: what you changed last week sits together. To go back, stop
-the station, copy the one you want over the file it names (here `wrangler.ini`),
-and start it again. A month of copies is kept; the setup page's step 7 says how
+copies sort by date: what you changed last week sits together. To go back, open
+**Earlier settings and versions** (`/earlier`, linked from the status and setup
+pages), pick the file and the copy, look at **What it changes**, then **Make this
+the active one**. The file you had is kept in `archive/` the same way, so you can
+come back to it. Passwords and keys are never shown there, only whether they
+differ. A month of copies is kept; the setup page's step 7 says how
 many days (0 keeps none). The weekly backup carries them too.
 
 ## Where your settings live

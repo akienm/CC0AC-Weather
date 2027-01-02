@@ -100,7 +100,8 @@ Where a thing's settings live. `<name>` is the thing's name from sections 4–6.
 | `<name>.source_plugin.ini`, `<name>.source_plugin.creds` | one source plugin's settings, and its credentials |
 | `<name>.source.ini` | one source's settings |
 | `<name>.output_plugin.ini`, `<name>.output_plugin.creds` | one output plugin's settings, and its credentials |
-| `archive/<datetime>.<file>` | a settings file as it was before a save replaced it (`archive/2027-01-01_20-05-14.wrangler.ini`; SPEC 3.12) |
+| `archive/<datetime>.<file>` | a settings file as it was before a save replaced it (`archive/2027-01-01_20-05-14.wrangler.ini`; SPEC 3.12). The file without a time is the active one; `/earlier` makes a copy active (SPEC 3.13) |
+| `updates/settings_since` | the oldest version that reads this release's settings; older ones aren't offered for loading (SPEC 3.13) |
 | `names.json` | the keys given to sensors, and the keys retired |
 | `wiring.json` | the wiring: what each source plugin, source and process says it writes (section 9) |
 | `sources.json` | 1.8.0–1.8.24's catalog; read if `wiring.json` is not there yet, removed when it is written |

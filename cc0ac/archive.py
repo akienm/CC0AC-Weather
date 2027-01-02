@@ -111,3 +111,126 @@ def prune(settings_folder: Path, keep_days: int, now: datetime | None = None) ->
         log.info("Removed %d settings cop%s older than %d days", len(gone), "y" if len(gone) == 1 else "ies", keep_days)
     return gone
 
+
+
+# ── Loading an earlier copy (SPEC 3.13 step 1) ────────────────────────────────
+# "you just have a file that doesn't have a date time prefix and that's the active one. And
+# then you can also load any prior one and save it as the active one. But it will overwrite
+# the active one and the old active one will become a new time-stamped one" (Akien, Jan 1).
+
+SUFFIXES = (".ini", ".creds", ".env")        # what the writers above keep copies of
+
+
+def _settings_file(name: str) -> bool:
+    return "/" not in name and "\\" not in name and not name.startswith(".") and name.endswith(SUFFIXES)
+
+
+def private(path: Path) -> bool:
+    """A file of keys: its values are never shown, only whether they differ."""
+    return path.name.endswith((".creds", ".env"))
+
+
+def listing(settings_folder: Path) -> list[dict]:
+    """Every settings file that is active or has copies: {"name", "active", "private",
+    "copies": [{"file", "when"}] newest first}, by name."""
+    folder = Path(settings_folder)
+    files: dict[str, dict] = {}
+    for f in folder.iterdir():
+        if f.is_file() and _settings_file(f.name):
+            files[f.name] = {"name": f.name, "active": True, "private": private(f), "copies": []}
+    arch = folder / FOLDER
+    if arch.is_dir():
+        for f in arch.iterdir():
+            m = NAMED.match(f.name)
+            if not m or not f.is_file() or not _settings_file(m.group(2)):
+                continue
+            entry = files.setdefault(m.group(2), {"name": m.group(2), "active": False,
+                                                  "private": private(Path(m.group(2))), "copies": []})
+            entry["copies"].append({"file": f.name, "when": m.group(1)})
+    for entry in files.values():
+        entry["copies"].sort(key=lambda c: c["file"], reverse=True)
+    return [files[k] for k in sorted(files)]
+
+
+def copy_path(settings_folder: Path, copy: str) -> tuple[Path, Path]:
+    """(the copy, the active file it names), or ValueError for anything that isn't a copy
+    in archive/ (a name with a path in it, say)."""
+    m = NAMED.match(copy or "")
+    if not m or "/" in copy or "\\" in copy or not _settings_file(m.group(2)):
+        raise ValueError(f"not a settings copy: {copy!r}")
+    src = Path(settings_folder) / FOLDER / copy
+    if not src.is_file():
+        raise LookupError(f"no copy called {copy}")
+    return src, Path(settings_folder) / m.group(2)
+
+
+def _masked(a: str, b: str) -> tuple[str, str]:
+    """A file of keys, with each value shown only as the same or not."""
+    def pairs(text: str) -> dict[str, str]:
+        out = {}
+        for line in text.splitlines():
+            k, eq, v = line.partition("=")
+            if eq and not line.lstrip().startswith(("#", ";", "[")):
+                out[k.strip()] = v.strip()
+        return out
+    pa, pb = pairs(a), pairs(b)
+
+    def mask(text: str, mine: dict, theirs: dict, word: str) -> str:
+        lines = []
+        for line in text.splitlines():
+            k, eq, v = line.partition("=")
+            if eq and not line.lstrip().startswith(("#", ";", "[")):
+                key = k.strip()
+                same = key in theirs and theirs[key] == mine[key]
+                line = f"{key} = {'(set)' if same else word}" if mine[key] else f"{key} ="
+            lines.append(line)
+        return "\n".join(lines) + "\n"
+    return mask(a, pa, pb, "(the active one's)"), mask(b, pb, pa, "(this copy's)")
+
+
+def difference(settings_folder: Path, copy: str) -> str:
+    """What making the copy active would change, as a diff from the active file to the copy.
+    A file of keys shows which keys differ, never a value."""
+    import difflib
+    src, active = copy_path(settings_folder, copy)
+    now = active.read_text(encoding="utf-8", errors="replace") if active.is_file() else ""
+    then = src.read_text(encoding="utf-8", errors="replace")
+    if private(active):
+        now, then = _masked(now, then)
+    out = "".join(difflib.unified_diff(now.splitlines(True), then.splitlines(True),
+                                       f"{active.name} (active now)", f"{active.name} ({copy})"))
+    return out or "The same as the active one."
+
+
+def restore(settings_folder: Path, copy: str, check=None) -> str:
+    """Make the copy the active one; the active one goes into archive/ with the time first.
+    check(): reads the settings as the station would, raising ValueError if they wouldn't;
+    then the active one is put back, and nothing has changed. The file's name."""
+    src, active = copy_path(settings_folder, copy)
+    data = src.read_bytes()
+    if active.suffix == ".ini":
+        try:
+            configparser.ConfigParser(interpolation=None, strict=False).read_string(data.decode("utf-8"))
+        except (configparser.Error, UnicodeDecodeError) as e:
+            raise ValueError(f"{copy} doesn't read as settings: {e}") from None
+    if active.is_file() and active.read_bytes() == data:
+        raise ValueError(f"{copy} is the same as the active {active.name}")
+    before = active.read_bytes() if active.is_file() else None
+    kept = keep(active)
+    tmp = active.with_name(active.name + ".loading")
+    tmp.write_bytes(data)
+    shutil.copymode(src, tmp)
+    _as_owner(tmp, src)
+    tmp.replace(active)
+    if check is not None:
+        try:
+            check()
+        except ValueError:
+            if kept is not None:                # put the active one back as it was
+                shutil.copy2(kept, active)
+                _as_owner(active, kept)
+                kept.unlink(missing_ok=True)
+            elif before is None:
+                active.unlink(missing_ok=True)
+            raise
+    return active.name
