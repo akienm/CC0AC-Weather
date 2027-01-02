@@ -43,6 +43,11 @@
   .msg { font-size: 12px; color: var(--muted); }
   .msg.err { color: var(--warn); }
   .note { color: var(--muted); font-size: 12px; margin: 8px 0; }
+  /* Your own sources (SPEC 3.11): the url source plugin's instances, one card each, and a new one. */
+  .card.own { border-color: #246; }
+  .card.new { border-style: dashed; }
+  .bar button.remove { color: var(--warn); border-color: var(--warn); margin-left: auto; }
+  .grid h3 { grid-column: 1 / -1; font-size: 13px; font-weight: normal; color: var(--muted); margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -74,10 +79,11 @@ async function show(kind) {
   document.getElementById('problems').innerHTML = (STATE.problems || []).map(p => `<div class="problem">${esc(p)}</div>`).join('');
   grid.innerHTML = KIND === 'source' ? STATE.sensors.map(sensorCard).join('') ||
       '<div class="note">No sensors yet: they appear here once the station has heard them.</div>'
-    : STATE.things.map(pagelet).join('');
+    : STATE.things.map(pagelet).join('') + (STATE.own ? ownSources(STATE.own) : '');
   grid.querySelectorAll('input, select').forEach(el => el.addEventListener('input', () => mark(el)));
   grid.querySelectorAll('input[type=checkbox]').forEach(el => el.addEventListener('change', () => mark(el)));
-  grid.querySelectorAll('.bar button').forEach(b => b.addEventListener('click', () => save(b.closest('.card'))));
+  grid.querySelectorAll('.bar button.save').forEach(b => b.addEventListener('click', () => save(b.closest('.card'))));
+  grid.querySelectorAll('.bar button.remove').forEach(b => b.addEventListener('click', () => remove(b.closest('.card'))));
   grid.querySelectorAll('input[data-every]').forEach(el => el.addEventListener('change', () => {
     el.closest('.card').querySelector('.subs').hidden = el.checked; }));
 }
@@ -87,10 +93,35 @@ function now(el) { return el.type === 'checkbox' ? el.checked : el.value; }
 function mark(el) {
   el.classList.toggle('changed', now(el) !== was(el));
   const card = el.closest('.card');
-  card.querySelector('.bar button').disabled = !card.querySelector('.changed');
+  const button = card.querySelector('.bar button.save');
+  button.disabled = !card.querySelector('.changed') || (card.classList.contains('new') &&
+    !(card.querySelector('[data-instance]').value.trim() && card.querySelector('[data-key=url]').value.trim()));
 }
 
-function bar() { return '<div class="bar"><button disabled>Save</button><span class="msg"></span></div>'; }
+function bar(more) { return `<div class="bar"><button class="save" disabled>Save</button><span class="msg"></span>${more || ''}</div>`; }
+
+// Your own sources: each an instance of the url source plugin, asked on its clock; and a new one.
+function ownFields(fields, values) {
+  return fields.map(f => f.secret
+    ? `<label class="f">${esc(f.label)} 🔒</label><input type="password" data-creds="${esc(f.key)}" autocomplete="new-password"
+         placeholder="${values && f.set ? 'set; type to replace' : 'not set'}">`
+    : `<label class="f">${esc(f.label)}</label><input type="text" data-key="${esc(f.key)}" value="${esc(values ? f.value : (f.key === 'parser' ? 'json' : ''))}">`).join('');
+}
+function ownSources(own) {
+  const cards = own.instances.map(s => `<div class="card own" data-name="url" data-instance="${esc(s.instance)}">
+    <h2>${esc(s.instance)}<span class="st${s.on ? ' on' : ''}">${s.on ? 'on' : 'off'}</span></h2>
+    <div class="about">Your own source: asks ${esc(s.host)} every ${esc(Math.round(s.every / 60))} min; its answer is
+      <code>database.${esc(s.instance)}.*</code></div>
+    <div class="from">Settings from ${esc(s.file)}</div>
+    <div class="row"><input type="checkbox" data-key="enabled"${s.on ? ' checked' : ''}> <span>On</span></div>
+    ${ownFields(s.fields, true)}${bar('<button class="remove">Remove</button>')}</div>`).join('');
+  const fresh = `<div class="card new" data-name="url" data-new="1"><h2>New source<span class="st">url</span></h2>
+    <div class="about">${esc(own.about)} Its name is for ever: a name taken away is never given again.</div>
+    <label class="f">Name <span class="from">lower case letters, digits and _ (e.g. river)</span></label>
+    <input type="text" data-instance value="">
+    ${ownFields(own.fields, false)}${bar()}</div>`;
+  return '<h3>Your own sources</h3>' + (own.problems || []).map(p => `<div class="problem">${esc(p)}</div>`).join('') + cards + fresh;
+}
 
 // A source plugin's or an upload's pagelet: exactly the fields its plugin publishes.
 function pagelet(t) {
@@ -138,11 +169,25 @@ async function save(card) {
     values.subscribers = card.querySelector('[data-every]').checked ? null
       : [...card.querySelectorAll('[data-sub]:checked')].map(el => el.dataset.sub).join(', ');
   }
-  const msg = card.querySelector('.msg'), button = card.querySelector('.bar button');
+  const ask = {kind: KIND, name: card.dataset.name, values, creds};
+  if (card.dataset.new) {
+    ask.instance = card.querySelector('[data-instance]').value.trim(); ask.new = true;
+    card.querySelectorAll('[data-key]').forEach(el => { if (el.value.trim()) values[el.dataset.key] = el.value.trim(); });
+  } else if (card.dataset.instance) ask.instance = card.dataset.instance;
+  post(card, ask, 'Saving…');
+}
+
+async function remove(card) {
+  if (!confirm(`Take ${card.dataset.instance} away? Its settings and key go, and its name is retired for good.`)) return;
+  post(card, {kind: KIND, name: 'url', instance: card.dataset.instance, remove: true}, 'Taking it away…');
+}
+
+async function post(card, ask, doing) {
+  const msg = card.querySelector('.msg'), button = card.querySelector('.bar button.save');
   button.disabled = true;
-  msg.className = 'msg'; msg.textContent = 'Saving…';
+  msg.className = 'msg'; msg.textContent = doing;
   const r = await fetch('/things.cgi', {method: 'POST', headers: {'X-CC0AC-Config': 'save', 'Content-Type': 'application/json'},
-    body: JSON.stringify({kind: KIND, name: card.dataset.name, values, creds})});
+    body: JSON.stringify(ask)});
   msg.textContent = await r.text();
   if (!r.ok) { msg.className = 'msg err'; button.disabled = false; return; }
   setTimeout(() => show(KIND), 8000);       // the station restarts; read it again once it's back

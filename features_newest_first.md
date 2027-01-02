@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.33 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.34 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,14 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### Add your own sources from the Things page *(1.8.34)*
+
+- **New source:** on the Things page, under *Source plugins*, fill in a name and a web
+  address (plus how often, and a key if the service needs one) and save. Its answers show
+  up as `database.<name>.*`, ready to put on a page.
+- **Each of your sources is a card** you can change, or take away with *Remove*. A name
+  you've used once is never given to anything else, so old history never gets mixed up.
 
 ### Your own sources can carry a key *(1.8.33)*
 

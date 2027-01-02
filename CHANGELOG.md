@@ -6,6 +6,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.34** · Jan 1, 2027
+- **Add and take away your own sources on `/things`** (SPEC 3.11, step 2). Under *Source
+  plugins*, each source you fetch by address is its own card (where it asks, how often, the
+  name its answer goes in), and a dashed *New source* card makes one: a name, the address,
+  how often, a key if it needs one. It's saved as `<name>.source_plugin.ini`, the key in its
+  `.creds` (readable only by the station); the station reads it back the way it would on
+  start and refuses anything it would leave out, with the reason, before writing a thing.
+  A name already taken, by a sensor, a source, a built-in part or one ever retired, is
+  refused. *Remove* asks first, takes away the source's files (or its section in
+  `source.ini`) and retires its name for good, so a later source never inherits its
+  history; its last answer stays. Tested in Chrome on a test station: made a river-gauge
+  source, refused a taken name, took one away.
+
 **1.8.33** · Jan 1, 2027
 - **Your own fetched sources are the URL source plugin** (SPEC 3.11, step 1). Each
   `[source.<name>]` you wrote, or a `<name>.source_plugin.ini` with `plugin = url`, is one

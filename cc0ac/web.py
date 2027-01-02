@@ -498,6 +498,8 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             try:
                 now = read_config(config_path)
                 state = things.sensors(now) if kind == "source" else {"things": things.pagelets(now, kind)}
+                if kind == "source_plugin":
+                    state["own"] = things.instances(now)        # your own sources (SPEC 3.11)
             except ValueError as e:
                 self._answer(400, str(e))
                 return
@@ -511,12 +513,21 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             if not 0 < length <= CONFIG_MAX_BYTES:
                 self._answer(400, "Not saved: empty, or too big.")
                 return
+            said = ""
             try:
                 ask = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(ask, dict):
                     raise ValueError("expected {kind, name, values}")
                 read_config(config_path)                    # the station's files lists, as they stand
-                if ask.get("kind") == "source":
+                if ask.get("kind") == "source_plugin" and ask.get("instance") is not None:
+                    if ask.get("remove"):
+                        gone = things.remove_instance(config_path.parent, write_path, ask["instance"])
+                        saved = ", ".join(gone)
+                        said = f"{ask['instance']} taken away ({saved}); its name is retired"
+                    else:
+                        saved = things.save_instance(config_path.parent, write_path, ask["instance"], ask.get("values"),
+                                                     ask.get("creds"), new=bool(ask.get("new")))
+                elif ask.get("kind") == "source":
                     saved = things.save_sensor(config_path.parent, ask.get("name"), ask.get("values"))
                 else:
                     saved = things.save_pagelet(config_path.parent, ask.get("kind"), ask.get("name"),
@@ -531,7 +542,7 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
             log.info("%s saved from %s; restarting", saved, self.client_address[0])
             alerts.mark_restart()
             restart_soon()
-            self._answer(200, f"Saved into {saved}; restarting.")
+            self._answer(200, f"{said or f'Saved into {saved}'}; restarting.")
 
         def _measured(self) -> None:
             """Something you measured, from the dashboard: {kind, value_in, time, note} adds it,

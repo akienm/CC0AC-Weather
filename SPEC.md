@@ -601,7 +601,7 @@ subscriber; no saddlebag, no key, and no editor can make one.
    - *Depends on:* the plugin loader taking more than one file for one plugin (today it
      refuses a second: "already uses the plugin"). A plugin says it can have many
      (`MANY = True`); each instance reads its own section, `source.<name>`.
-2. **Add and remove a source on `/things`** (1.8.34). A *New source* card: a name, the
+2. **Add and remove a source on `/things`** (1.8.34). **Built 1.8.34.** A *New source* card: a name, the
    address, how often, the key. Saved as `<name>.source_plugin.ini` (and `.creds`) through
    the door `/things` already has: read back through the station's own reader first, a file
    it would leave out refused with its reason, then the restart. Each instance is its own

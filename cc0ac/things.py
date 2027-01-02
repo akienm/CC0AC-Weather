@@ -249,3 +249,146 @@ def save_sensor(folder: Path, sid: Any, values: Any) -> str:
     _write(path, text)
     return path.name
 
+
+
+# ── Your own sources (SPEC 3.11 step 2): the url source plugin's instances ─────────────
+
+SOURCES_FILE = "source.ini"
+MAX_NAME = 40
+
+
+def taken_names(cfg: configparser.ConfigParser, write_path: Path) -> set[str]:
+    """Every name a new source may not have: the sensors' keys and every name ever retired
+    (names.json), the roots, the built-in sources and plugins, and the sources there now."""
+    from cc0ac import catalog, names
+    return (names.Keys(Path(write_path) / "names.json").taken() | set(catalog.BUILT_IN) | set(catalog.OLD_NAME)
+            | set(source_plugin.plugin_names()) | set(subscriber.plugin_names()) | set(catalog.own(cfg)[0]))
+
+
+def _instance_file(name: str) -> str | None:
+    for f in source_plugin.FILES:
+        if f.get("name") == name and f.get("plugin") == "url" and "problem" not in f:
+            return f["file"]
+    return None
+
+
+def instances(cfg: configparser.ConfigParser) -> dict:
+    """Your own sources, one card each, and the fields a new one is made with: what the url
+    source plugin publishes, a key's value never, only whether one is set."""
+    from cc0ac import catalog
+    from cc0ac.source_plugins import url
+    found, problems = catalog.own(cfg)
+    cards = []
+    for name, spec in sorted(found.items()):
+        section = url.section_for(name)
+        fields = []
+        for s in url.SETTINGS:
+            value = cfg.get(section, s.key, raw=True, fallback="")
+            fields.append({"key": s.key, "label": s.label, "secret": s.secret,
+                           **({"set": bool(value.strip())} if s.secret else {"value": value})})
+        cards.append({"instance": name, "on": spec["enabled"], "host": spec["host"], "every": spec["every"],
+                      "file": _instance_file(name) or f"{SOURCES_FILE} [{section}]", "fields": fields})
+    return {"instances": cards, "problems": problems, "about": _about(url),
+            "fields": [{"key": s.key, "label": s.label, "secret": s.secret} for s in url.SETTINGS]}
+
+
+def _check_name(name: Any) -> str:
+    from cc0ac import catalog
+    if not isinstance(name, str) or not catalog.NAME.match(name.strip()) or len(name.strip()) > MAX_NAME:
+        raise ValueError(f"a source's name is lower case letters, digits and underscores, starting with a letter, "
+                         f"at most {MAX_NAME}")
+    return name.strip()
+
+
+def save_instance(folder: Path, write_path: Path, name: Any, values: Any = None, creds: Any = None,
+                  new: bool = False) -> str:
+    """Make a new source (new=True), or change one, in its own <name>.source_plugin.ini and its
+    key in <name>.source_plugin.creds. Checked the way the station reads it before anything is
+    written: a name taken now or ever, an address that isn't http(s), a clock faster than a
+    minute, each refused. Returns the file it saved."""
+    from cc0ac import catalog, config
+    from cc0ac.source_plugins import url
+    name = _check_name(name)
+    folder = Path(folder)
+    live = config.read_config(folder / "config.ini")
+    existing = catalog.own(live)[0]
+    if new and name in taken_names(live, write_path):
+        raise ValueError(f"the name {name!r} is taken (by a sensor, a source, or one retired): pick another")
+    if not new and name not in existing:
+        raise ValueError(f"there's no source {name!r}")
+    settings = url.SETTINGS
+    values = _clean(values, {s.key for s in settings if not s.secret} | {"enabled"}, "values")
+    creds = _clean(creds, {s.key for s in settings if s.secret}, "creds")
+    if new and not (values.get("url") or "").strip():
+        raise ValueError("a new source needs its address")
+    if not values and not creds:
+        raise ValueError("nothing to save")
+    ini_name = _instance_file(name) or f"{name}.source_plugin.ini"
+    ini, creds_path = folder / ini_name, folder / ini_name.replace(".source_plugin.ini", ".source_plugin.creds")
+    text = _read(ini) or "[source_plugin]\nplugin = url\n"
+    text = wizard.set_values(text, "source_plugin", values)
+    written = {ini.name: text}
+    creds_text = _creds_text(_read(creds_path), creds) if creds else None
+    if creds_text is not None:
+        written[creds_path.name] = creds_text
+    entry = _checked(folder, written, source_plugin.overlay)
+    if entry.get("plugin") != "url" or entry.get("name") != name:
+        raise ValueError(f"{ini.name} sets up {entry.get('plugin')!r}, not the source {name}")
+    # As it would stand: what source.ini says of it now, under what is saved.
+    section = url.section_for(name)
+    merged = configparser.ConfigParser(interpolation=None)
+    merged.add_section(section)
+    for k, v in (live.items(section, raw=True) if live.has_section(section) else ()):
+        merged.set(section, k, v)
+    for k, v in {**values, **creds}.items():
+        if v is None:
+            merged.remove_option(section, k)
+        else:
+            merged.set(section, k, v.replace("%", "%%"))
+    found, problems = catalog.own(merged)
+    if name not in found:
+        raise ValueError(next((p for p in problems), "the station wouldn't read it"))
+    if "{key}" in merged.get(section, "url", raw=True, fallback="") and not merged.get(section, "key", fallback="").strip():
+        raise ValueError("the address has {key} in it, and no key is set")
+    _write(ini, text)
+    if creds_text is not None:
+        _write(creds_path, creds_text, private_file=True)
+    return ini.name
+
+
+def _without_section(text: str, section: str) -> str:
+    lines = text.splitlines()
+    spans = wizard._section_spans(lines)
+    if section not in spans:
+        return text
+    start, end = spans[section]
+    return "\n".join(lines[:start] + lines[end:]).rstrip("\n") + "\n"
+
+
+def remove_instance(folder: Path, write_path: Path, name: Any) -> list[str]:
+    """Take a source away: its own files, and its section in source.ini if it has one. Its name
+    is retired (names.json), so no source or sensor is ever given it again and nothing built on
+    it can come to mean something else. What it last fetched stays, unread. Returns the files."""
+    from cc0ac import catalog, config, names
+    from cc0ac.source_plugins import url
+    name = _check_name(name)
+    folder = Path(folder)
+    live = config.read_config(folder / "config.ini")
+    if name not in catalog.own(live)[0]:
+        raise ValueError(f"there's no source {name!r}")
+    section = url.section_for(name)
+    changed: list[str] = []
+    own = _instance_file(name)
+    plain = folder / SOURCES_FILE
+    if plain.is_file() and f"[{section}]" in _read(plain):
+        _write(plain, _without_section(_read(plain), section))
+        changed.append(plain.name)
+    if own:
+        for path in (folder / own, folder / own.replace(".source_plugin.ini", ".source_plugin.creds")):
+            if path.exists():
+                path.unlink()
+                changed.append(path.name)
+    if name in catalog.own(config.read_config(folder / "config.ini"))[0]:
+        raise ValueError(f"{name} is still set somewhere other than {SOURCES_FILE} or its own file")
+    names.Keys(Path(write_path) / "names.json").retire_key(name)
+    return changed

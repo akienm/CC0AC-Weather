@@ -114,6 +114,12 @@ class Keys:
             self.retired.append(key)
             self.save()
 
+    def retire_key(self, key: str) -> None:
+        """A name given to something that isn't a sensor (a source taken away) kept out of use for good."""
+        if key and key not in self.retired:
+            self.retired.append(key)
+            self.save()
+
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"sensors": self.sensors, "retired": self.retired}, indent=1) + "\n")
