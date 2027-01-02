@@ -217,6 +217,55 @@ def save_pagelet(folder: Path, kind: str, name: str, values: Any = None, creds: 
     return ini.name
 
 
+def own_files_take(folder: Path, old_text: str, new_text: str) -> tuple[str, dict[Path, str]]:
+    """One home for each setting (SPEC 3.11 step 4). A setting the setup page changes whose
+    plugin has its own file (`<name>.<kind>.ini`, saved from /things) goes into that file,
+    which the station reads over the settings; written into the settings it would change
+    nothing. Returns the settings text with those keys as they were, and {file: its text}.
+    A credential is left where setup puts it: its own page never shows it back."""
+    def parsed(text: str) -> configparser.ConfigParser:
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.read_string(text)
+        return cp
+    old, new = parsed(old_text), parsed(new_text)
+    folder, out = Path(folder), {}
+    for kind in KINDS:
+        mod = _module(kind)
+        for ini_path in sorted(folder.glob(f"*.{kind}.ini")):
+            try:
+                own = parsed(_read(ini_path))
+                f = {"plugin": own.get(kind, "plugin", fallback="").strip(), "file": ini_path.name}
+                plugin = mod.load(f["plugin"])
+            except (configparser.Error, LookupError, ValueError):
+                continue        # a file the station leaves out itself; its page says why
+            if getattr(plugin, "MANY", False):
+                continue        # an own source's instance: setup never shows it
+            section = _section(kind, plugin, f["plugin"])
+            secret = {s.key for s in getattr(plugin, "SETTINGS", ()) if s.secret}
+            had = dict(old[section]) if old.has_section(section) else {}
+            has = dict(new[section]) if new.has_section(section) else {}
+            # What the station reads now: its own file over the settings.
+            reads = {**had, **{k: v for k, v in own[kind].items() if k != "plugin"}} if own.has_section(kind) else had
+            changed = {k: has.get(k) for k in set(had) | set(has)
+                       if reads.get(k) != has.get(k) and k not in secret}
+            if not changed:
+                continue
+            ini = folder / f["file"]
+            text = _read(ini) or f"[{kind}]\nplugin = {f['plugin']}\n"
+            out[ini] = wizard.set_values(text, kind, changed)
+            new_text = wizard.set_values(new_text, section, {k: had.get(k) for k in changed})
+    for kind in KINDS:
+        mine = {p.name: t for p, t in out.items() if p.name.endswith(f".{kind}.ini")}
+        if mine:
+            _checked(folder, mine, _module(kind).overlay)
+    return new_text, out
+
+
+def write_own_files(files: dict[Path, str]) -> None:
+    for path, text in files.items():
+        _write(path, text)
+
+
 SLUG = re.compile(r"[^a-z0-9]+")
 
 

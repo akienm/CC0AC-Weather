@@ -162,11 +162,15 @@ and south of the equator it reverses the wind and the seasons.
 
 ## Choosing what the dashboard shows
 
-The setup page's **What the dashboard shows** lists the dashboard's panes:
-tick the ones to show and put them in order with the arrows. Your own sensors
-can come first, above the forecast. Warnings and advisories always stay at
-the top. Below that, tick the lines the **Outdoor temperature** chart draws:
-Dew point off, for example, leaves the temperature more room. A line left off
+The **editor** (`/editor`) sets everything a page shows; the setup page's
+**What the dashboard shows** links straight to each of these. Pick the
+dashboard (`/editor#unit=page_dashboard`) and drag its panes into order, take
+one off, or make your own. Your own sensors can come first, above the
+forecast. Warnings and advisories always stay at the top. Pick the **Outdoor
+temperature** chart (`/editor#unit=chart_outdoor`) for the lines it draws:
+Dew point off, for example, leaves the temperature more room. Today's high
+and low beside the outdoor temperature is the Outdoor card's `high_low`
+(`/editor#unit=card_outdoor`). A line left off
 still shows in the chart's legend, struck through; click its name there to
 see it until the page reloads. Any line on any chart can be hidden that way.
 

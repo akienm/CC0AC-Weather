@@ -245,19 +245,17 @@
 
 <section>
   <h2><span class="n">10</span>What the dashboard shows</h2>
-  <p>Which panes the dashboard shows, and in what order. Warnings and advisories always stay at the top.
-     A kiosk or an embed can choose its own with <code>?panes=</code> on its address (docs/using-it.md, "Putting the dashboard in another page").</p>
-  <table>
-    <thead><tr><th>Show</th><th>Pane</th><th></th></tr></thead>
-    <tbody id="panes"></tbody>
-  </table>
-  <p style="margin-top:14px">The lines on the <b>Outdoor temperature</b> chart. A line left off can still be
-     shown for a look: click its name under the chart.</p>
-  <div class="row" id="outdoorlines"></div>
-  <p style="margin-top:14px"><label><input type="checkbox" id="highlow"> Today's high and low beside the
-     temperature on the Outdoor card</label> (▲ and ▼; Records &amp; normals shows them too).</p>
-  <p class="help">The <b>Maps</b> pane shows the Weather Service's radar, satellite and forecast maps where it
-     forecasts; set your own pictures in <code>[maps]</code> in display.ini (config.ini.example shows how).</p>
+  <p>Which panes the dashboard shows and in what order, the lines on the Outdoor temperature chart, and
+     today's high and low on the Outdoor card are all set in the <a href="/editor">editor</a>, where
+     everything a page shows is set (SPEC 3.11):</p>
+  <ul>
+    <li><a href="/editor#unit=page_dashboard">The dashboard's panes</a>: drag them into order, take one off, make your own.</li>
+    <li><a href="/editor#unit=chart_outdoor">The Outdoor temperature chart's lines</a>.</li>
+    <li><a href="/editor#unit=card_outdoor">The Outdoor card</a>: its rows, and <code>high_low</code> for today's high and low.</li>
+  </ul>
+  <p class="help">A kiosk or an embed can still choose its own panes with <code>?panes=</code> on its address
+     (docs/using-it.md, "Putting the dashboard in another page"). The <b>Maps</b> pane's pictures are set in
+     <code>[maps]</code> in display.ini (config.ini.example shows how).</p>
 </section>
 
 <section>
@@ -524,54 +522,6 @@ $("addbutton").onclick = () => {
   $("buttons").querySelector(`input[data-b="${buttons.length - 1}"]`).focus();
 };
 
-// [layout] (cc0ac/config.py LAYOUT, SPEC.md section 2): the panes in order, each shown or not,
-// and the Outdoor temperature chart's lines.
-const PANE_NAMES = {outdoor: "Outdoor", hourly: "Hourly forecast", daily: "Daily forecast", sky: "Sun & moon",
-                    rooms: "Your sensors", climate: "Records & normals", air: "Air quality", quakes: "Earthquakes",
-                    maps: "Maps"};
-const LINE_NAMES = {temp: "Temp", low: "Low", high: "High", dew_point: "Dew point", feels_like: "Feels like",
-                    sensors: "Sensors marked Outdoor"};
-let panes = [], lines = [];
-// Panes made in the editor (SPEC 3.10), by name: their titles come with the layout.
-let madePanes = {};
-const paneTitle = n => PANE_NAMES[n] || madePanes[n] || n;
-function drawPanes() {
-  $("panes").innerHTML = panes.map((p, i) => `<tr>
-    <td style="width:12%"><input type="checkbox" data-pshow="${i}" ${p.show ? "checked" : ""} aria-label="Show ${esc(paneTitle(p.name))}"></td>
-    <td>${esc(paneTitle(p.name))}${p.name in madePanes ? ' <small>(made in the editor)</small>' : ''}</td>
-    <td class="move" style="white-space:nowrap"><button type="button" data-pup="${i}" ${i ? "" : "disabled"}>↑</button> <button type="button" data-pdown="${i}" ${i < panes.length - 1 ? "" : "disabled"}>↓</button></td>
-  </tr>`).join("");
-  $("outdoorlines").innerHTML = lines.map((l, i) =>
-    `<label style="margin-right:14px"><input type="checkbox" data-line="${i}" ${l.show ? "checked" : ""}> ${esc(LINE_NAMES[l.name])}</label>`).join("");
-}
-$("panes").addEventListener("change", e => { const d = e.target.dataset; if (d.pshow !== undefined) panes[+d.pshow].show = e.target.checked; });
-$("outdoorlines").addEventListener("change", e => { const d = e.target.dataset; if (d.line !== undefined) lines[+d.line].show = e.target.checked; });
-$("panes").addEventListener("click", e => {
-  const d = e.target.dataset;
-  const i = d.pup !== undefined ? +d.pup : d.pdown !== undefined ? +d.pdown + 1 : null;
-  if (i === null) return;
-  [panes[i - 1], panes[i]] = [panes[i], panes[i - 1]];
-  drawPanes();
-});
-function readLayout(laid) {
-  laid = laid || {};
-  madePanes = laid.made || {};
-  const shown = laid.dashboard || Object.keys(PANE_NAMES);
-  const known = [...Object.keys(PANE_NAMES), ...Object.keys(madePanes)];
-  panes = [...shown.filter(n => known.includes(n)), ...known.filter(n => !shown.includes(n))]
-    .map(name => ({name, show: shown.includes(name)}));
-  const on = laid.outdoor_chart || Object.keys(LINE_NAMES);
-  lines = Object.keys(LINE_NAMES).map(name => ({name, show: on.includes(name)}));
-  $("highlow").checked = !!laid.high_low;
-  drawPanes();
-}
-function layoutAnswer() {
-  const dashboard = panes.filter(p => p.show).map(p => p.name), outdoor_chart = lines.filter(l => l.show).map(l => l.name);
-  if (!dashboard.length) throw new Error("Show at least one pane on the dashboard.");
-  if (!outdoor_chart.length) throw new Error("Show at least one line on the Outdoor temperature chart.");
-  return {dashboard, outdoor_chart, high_low: $("highlow").checked};
-}
-
 async function load() {
   $("hub").textContent = "Looking for the hub…";
   const r = await fetch("setup.json", {cache: "no-store"});
@@ -649,7 +599,6 @@ async function start(first) {
   buttons = (state.current.buttons || []).map(b => ({label: b.label || "", url: b.url || "", target: b.target || ""}));
   $("buttonsours").hidden = !state.current.buttons_follow_place;
   drawButtons();
-  readLayout(state.current.layout);
   const bk = state.current.backup;
   $("bk_path").value = bk.path || "";
   $("bk_user").value = bk.user || "";
@@ -733,7 +682,6 @@ function answers() {
     publish: {regen: $("pub_on").checked, pages: $("pub_pages").value, every: $("pub_every").value.trim() || "60",
               path: $("pub_path").value.trim(), user: $("pub_user").value.trim(), password: $("pub_password").value},
     buttons: buttons.map(b => ({label: b.label.trim(), url: b.url.trim(), target: b.target.trim()})),
-    layout: layoutAnswer(),
   };
 }
 

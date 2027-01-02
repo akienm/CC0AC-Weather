@@ -88,27 +88,6 @@ class MadeHere(unittest.TestCase):
         self.assertIn("kind:card", FILES)
 
 
-class TheSetupPage(unittest.TestCase):
-    def test_lists_a_made_pane(self):
-        laid = wizard.laid_out(cfg_of(with_garden()))
-        self.assertEqual(laid["made"], {"garden": "Garden"})
-        self.assertEqual(laid["dashboard"][-1], "garden")
-
-    def test_saves_it_back(self):
-        text = with_garden()
-        made = wizard.made_panes(units_of(text))
-        out = wizard.layout_values(text, {"dashboard": ["garden"] + PANES}, made=made)
-        self.assertEqual(units_of(out)["page_dashboard"]["panes"].split(), ["garden"] + PANES)
-        with self.assertRaisesRegex(ValueError, "no such name 'garden'"):
-            wizard.layout_values(text, {"dashboard": ["garden"] + PANES})
-
-    def test_a_shipped_pane_is_not_made(self):
-        self.assertEqual(wizard.made_panes(CAME), {})
-
-    def test_the_whole_setup_answer_keeps_it(self):
-        text = with_garden()
-        out = wizard.apply_setup(text, {"layout": {"dashboard": PANES[:2] + ["garden"], "outdoor_chart": ["temp"]}})
-        self.assertEqual(units_of(out)["page_dashboard"]["panes"].split(), PANES[:2] + ["garden"])
 
 
 class ThePages(unittest.TestCase):
@@ -128,8 +107,6 @@ class ThePages(unittest.TestCase):
         self.assertIn("madePanes(want);", self.weather)
         self.assertIn("drawUnit('pane_' + n)", self.weather)
 
-    def test_the_setup_page(self):
-        self.assertIn("madePanes = laid.made || {};", self.setup)
 
 
 if __name__ == "__main__":

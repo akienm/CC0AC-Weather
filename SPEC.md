@@ -627,6 +627,10 @@ subscriber; no saddlebag, no key, and no editor can make one.
    The one setting with two homes today is setup's step 10 (the dashboard's panes, the
    Outdoor chart's lines, high and low), all of them display elements' properties the
    editor already edits. Step 10 becomes a line that leads to the editor.
+   **Built 1.8.36.** Building it measured a second one: once `/things` had saved a plugin
+   into its own file, the station read that file over the settings, so setup's switch for
+   the hub (or an upload) was saved where nothing read it. A setup save now writes a
+   changed setting into the plugin's own file when there is one (`things.own_files_take`).
    - *Depends on:* nothing before it; last because it takes something off a page people use.
 
 **Held together by:**

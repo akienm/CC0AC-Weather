@@ -112,27 +112,6 @@ class TheDatabaseCarriesNone(unittest.TestCase):
                 self.assertNotIn(key, src)
 
 
-class TheSetupPageWritesTheElements(unittest.TestCase):
-    def test_into_display_sections_and_the_older_keys_go(self):
-        text = wizard.layout_values("[layout]\ndashboard = rooms\nhigh_low = true\n",
-                                    {"dashboard": ["outdoor", "maps"], "high_low": True})
-        self.assertNotIn("[layout]\ndashboard", text)
-        self.assertIn("[display.page_dashboard]\npanes = outdoor maps", text)
-        self.assertIn("[display.card_outdoor]\nhigh_low = true", text)
-        got = wizard.laid_out(cfg(text))
-        self.assertEqual(got["dashboard"], ["outdoor", "maps"])
-        self.assertIs(got["high_low"], True)
-
-    def test_off_and_usual_remove_their_lines(self):
-        on = wizard.layout_values("", {"dashboard": ["rooms"], "high_low": True})
-        off = wizard.layout_values(on, {"dashboard": list(wizard.LAYOUT["dashboard"]), "high_low": False})
-        self.assertNotIn("panes =", off)
-        self.assertNotIn("high_low =", off)
-        self.assertIs(wizard.laid_out(cfg(off))["high_low"], False)
-
-    def test_an_own_section_shows_on_the_setup_page(self):
-        got = wizard.laid_out(cfg("[display.page_dashboard]\npanes = maps rooms\n"))
-        self.assertEqual(got["dashboard"], ["maps", "rooms"])
 
 
 class ThePagesReadTheElements(unittest.TestCase):

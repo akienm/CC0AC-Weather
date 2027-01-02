@@ -69,12 +69,6 @@ class MapsSettings(unittest.TestCase):
         self.assertIs(high_low(cfg("[layout]\nhigh_low = yes\n")), True)
         self.assertIs(high_low(cfg("[layout]\nhigh_low = maybe\n")), False)
 
-    def test_the_setup_page_saves_high_low_only_when_on(self):
-        on = wizard.layout_values("[layout]\n", {"high_low": True})
-        self.assertIn("high_low = true", on)
-        self.assertNotIn("high_low", wizard.layout_values(on, {"high_low": False}))
-        with self.assertRaises(ValueError):
-            wizard.layout_values("", {"high_low": "yes"})
 
 
 class MapsPane(unittest.TestCase):

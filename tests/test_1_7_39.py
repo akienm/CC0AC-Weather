@@ -57,46 +57,6 @@ class ReadLayout(unittest.TestCase):
             self.assertEqual(config.layout(cfg_of("[layout]\ndashboard = radar\n"))["dashboard"], ALL_PANES)
 
 
-class WriteLayout(unittest.TestCase):
-    def test_a_layout_is_written(self):
-        text = wizard.layout_values("[station]\nname = x\n", {"dashboard": ["rooms", "outdoor"],
-                                                                "outdoor_chart": ["temp", "feels_like"]})
-        # 1.8.6: kept as the display elements' properties, not in [layout] (SPEC 3.4.5).
-        self.assertIn("[display.page_dashboard]\npanes = rooms outdoor", text)
-        self.assertIn("[display.chart_outdoor]\nlines = temp feels_like", text)
-        got = wizard.laid_out(cfg_of(text))
-        self.assertEqual((got["dashboard"], got["outdoor_chart"]), (["rooms", "outdoor"], ["temp", "feels_like"]))
-
-    def test_the_usual_layout_adds_no_section(self):
-        text = "[station]\nname = x\n"
-        self.assertEqual(wizard.layout_values(text, {"dashboard": ALL_PANES, "outdoor_chart": ALL_LINES}), text)
-
-    def test_the_usual_layout_removes_an_old_one(self):
-        text = wizard.layout_values("[layout]\ndashboard = rooms\n", {"dashboard": ALL_PANES})
-        self.assertNotIn("dashboard =", text)
-        self.assertEqual(config.layout(cfg_of(text))["dashboard"], ALL_PANES)
-
-    def test_refused(self):
-        for bad in ({"dashboard": []}, {"dashboard": ["radar"]}, {"dashboard": ["rooms", "rooms"]},
-                    {"dashboard": "rooms"}, {"outdoor_chart": [3]}, ["rooms"]):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                wizard.layout_values("", bad)
-
-    def test_apply_setup_writes_it_and_setup_state_reads_it(self):
-        text = wizard.apply_setup("", {"layout": {"dashboard": ["rooms", "outdoor", "daily"],
-                                                  "outdoor_chart": ["temp", "low", "high", "feels_like", "sensors"]}})
-        state = wizard.setup_state(cfg_of(text), leases=Path("/nonexistent"))
-        self.assertEqual(state["current"]["layout"]["dashboard"], ["rooms", "outdoor", "daily"])
-        self.assertNotIn("dew_point", state["current"]["layout"]["outdoor_chart"])
-
-    def test_layout_is_not_read_as_a_sensor(self):
-        # Any section the station doesn't know is a sensor's; a setup save removes a sensor not on the page.
-        self.assertIn("dashboard = rooms", wizard.apply_setup("[station]\nname = x\n\n[layout]\ndashboard = rooms\n",
-                                                               {"sensors": []}))
-
-    def test_an_older_page_leaves_it_alone(self):
-        text = "[layout]\ndashboard = rooms\n"
-        self.assertIn("dashboard = rooms", wizard.apply_setup(text, {}))
 
 
 class Served(unittest.TestCase):
@@ -156,10 +116,6 @@ class Pages(unittest.TestCase):
         page = (HERE / "charts.html").read_text()
         self.assertIn('line("Dew point", COLORS[2], on("dew_point"))', page)
 
-    def test_the_setup_page_sends_it(self):
-        page = (HERE / "setup.html").read_text()
-        self.assertIn("layout: layoutAnswer()", page)
-        self.assertIn("readLayout(state.current.layout)", page)
 
 
 if __name__ == "__main__":

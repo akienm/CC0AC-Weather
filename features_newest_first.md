@@ -1,6 +1,6 @@
 # What's new since you last heard from us
 
-Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.35 (Jan 1, 2027)**: over 80
+Covers everything from **1.5.3 (Nov 21, 2026) through 1.8.36 (Jan 1, 2027)**: over 80
 releases in six weeks. Newest first, grouped by month. For the full list of what
 CC0AC-Weather does, see [What it does, alpha order](README.md#what-it-does)
 in the README. Every release, with the details, is in the
@@ -12,6 +12,15 @@ We'd love to hear from you if you have that kind of hardware.
 ---
 
 ## January 2027
+
+### One place for each setting *(1.8.36)*
+
+- **What the dashboard shows is set in the editor.** The setup page's "What the dashboard
+  shows" now links to the dashboard's panes, the Outdoor chart's lines and the Outdoor card
+  in the editor, instead of setting them itself. Your choices stay as they are.
+- **A setting on the setup page reaches the station even after you've saved it on the
+  Things page.** Before, once the Things page had saved the hub (or an upload), switching it
+  off on the setup page did nothing.
 
 ### From a new source to your dashboard *(1.8.35)*
 
@@ -73,9 +82,9 @@ Both were asked for in [issue #14](https://github.com/akienm/CC0AC-Weather/issue
   days. They come from NOAA, and your browser fetches them straight from there. Tap
   one to open it at its source. Outside the US, add your own pictures under `[maps]`;
   the settings file shows how.
-  *To do:* if you chose your own panes on the setup page, tick **Maps** there.
+  *To do:* if you chose your own panes, put **Maps** back on the dashboard in the editor.
 - **Today's high and low beside the outdoor temperature,** small, with ▲ and ▼. It's
-  off until you turn it on in the setup page's "What the dashboard shows".
+  off until you turn it on: the Outdoor card's `high_low` in the editor.
 
 ### The editor: change the dashboard in your browser *(1.8.7–1.8.10, 1.8.22)*
 

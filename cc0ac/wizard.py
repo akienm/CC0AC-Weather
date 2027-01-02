@@ -30,7 +30,6 @@ from pathlib import Path
 from typing import Any
 
 from cc0ac import place, renames, sensor_config
-from cc0ac.layout import LAYOUT
 
 LEASES = Path("/var/lib/misc/dnsmasq.leases")
 USB = Path("/sys/bus/usb/devices")
@@ -459,9 +458,8 @@ def apply_setup(text: str, answers: dict, keys: Mapping[str, str] | None = None)
     buttons = answers.get("buttons")
     if buttons is not None:
         text = set_values(text, "buttons", button_values(text, buttons))
-    laid = answers.get("layout")
-    if laid is not None:
-        text = layout_values(text, laid, made=made_panes(_display_units(text)))
+    if answers.get("layout") is not None:     # one home for each setting (SPEC 3.11 step 4)
+        raise ValueError("the dashboard's panes, the Outdoor chart's lines and the high and low are set in the editor now")
     alerts = answers.get("alerts")
     if alerts is not None:
         kept: dict[str, str | None] = {k: _typed(alerts.get(k)) or None for k in ALERT_KEYS if k in alerts}
@@ -611,76 +609,6 @@ def _layout_keys(text: str) -> set[str]:
     return set(cp["layout"]) if cp.has_section("layout") else set()
 
 
-def made_panes(units: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    """The panes made in the editor (SPEC 3.10): a group named pane_<name> the shipped
-    dashboard doesn't have. {name: title}. The dashboard lists them by name like its own."""
-    return {u[5:]: (p.get("title") or u[5:]) for u, p in units.items()
-            if u.startswith("pane_") and u[5:] not in LAYOUT["dashboard"] and p.get("kind") == "group"
-            and re.fullmatch(r"[a-z0-9_]+", u[5:])}
-
-
-def _display_units(text: str) -> dict:
-    from . import display
-    cfg = configparser.ConfigParser(interpolation=None)
-    try:
-        cfg.read_string(text)
-    except configparser.Error:
-        return {}
-    return display.load(cfg=cfg)["units"]
-
-
-def layout_values(text: str, laid: dict, made: Collection[str] = ()) -> str:
-    """The setup page's layout: {"dashboard": [...], "outdoor_chart": [...]}, each the names shown,
-    in order, and high_low, true or false. A list that is the usual one is removed, not written,
-    so a station left as it came picks up any pane a later version adds."""
-    if not isinstance(laid, dict):
-        raise ValueError("layout should be an object")
-    values: dict[str, str | None] = {}
-    if "high_low" in laid:
-        if not isinstance(laid["high_low"], bool):
-            raise ValueError("layout high_low should be true or false")
-        values["high_low"] = "true" if laid["high_low"] else None    # off is the usual: removed
-    for key, names in LAYOUT.items():
-        if key not in laid:
-            continue
-        picked = laid[key]
-        if not isinstance(picked, list) or not all(isinstance(n, str) for n in picked):
-            raise ValueError(f"layout {key} should be a list of names")
-        picked = [n.strip().lower() for n in picked]
-        unknown = [n for n in picked if n not in names and not (key == "dashboard" and n in made)]
-        if unknown:
-            raise ValueError(f"layout {key}: no such name {unknown[0]!r} (one of {', '.join(names)})")
-        if not picked:
-            raise ValueError(f"layout {key}: show at least one")
-        if len(set(picked)) != len(picked):
-            raise ValueError(f"layout {key}: a name is listed twice")
-        values[key] = None if tuple(picked) == names else " ".join(picked)
-    spans = _section_spans(text.splitlines())
-    if "layout" in spans:
-        text = set_values(text, "layout", dict.fromkeys(values))
-    for key, value in values.items():
-        section, prop = LAYOUT_HOMES[key]
-        if value is not None or section in _section_spans(text.splitlines()):
-            text = set_values(text, section, {prop: value})
-    return text
-
-
-def laid_out(cfg: configparser.ConfigParser) -> dict:
-    """The layout as the setup page shows it: what the display map says, the station's settings in."""
-    from . import display
-    units = display.load(cfg=cfg)["units"]
-    made = made_panes(units)
-    out: dict = {"made": made}
-    for key, names in LAYOUT.items():
-        section, prop = LAYOUT_HOMES[key]
-        listed = [n for n in units.get(section[len("display."):], {}).get(prop, "").split()
-                  if n in names or (key == "dashboard" and n in made)]
-        out[key] = listed or list(names)
-    section, prop = LAYOUT_HOMES["high_low"]
-    out["high_low"] = units.get(section[len("display."):], {}).get(prop, "").strip().lower() in ("true", "yes", "on", "1")
-    return out
-
-
 def button_values(text: str, buttons: list) -> dict[str, str | None]:
     """[buttons] as the setup page lists them: button1..N in its order, each
     Label | URL, plus | Target=<window> when it names one. Rows with neither label nor
@@ -778,7 +706,6 @@ def setup_state(cfg: configparser.ConfigParser, leases: Path = LEASES) -> dict:
         "sensor_order": {str(n): sid for n, sid in enumerate(sensor_config.titles(cfg), 1)},
         "sensor_disposition": {sid: sensor_config.disposition(cfg, sid) for sid in sensor_config.titles(cfg)},
         "sensor_outdoor": sorted(sensor_config.outdoor(cfg)),
-        "layout": laid_out(cfg),
         "station": {k: cfg.get("station", k, fallback="") for k in ("name", "latitude", "longitude", "elevation_ft", "timezone", "postal_code")},
         "address_looked_up": cfg.get("station", "address_lookup", fallback="").rpartition(":")[2],
         "forecast": cfg.getboolean("forecast", "enabled", fallback=False),

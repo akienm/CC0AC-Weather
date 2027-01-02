@@ -6,6 +6,19 @@ it. **\*** marks what is written but not yet tested: run, that is, not just
 read. [What it runs on](README.md#what-it-runs-on-and-whats-been-tested) says what each
 tested part ran on.
 
+**1.8.36** · Jan 1, 2027
+- **One home for each setting** (SPEC 3.11, step 4). The setup page's step 10, "What the
+  dashboard shows", no longer sets the dashboard's panes, the Outdoor chart's lines or the
+  high and low: each is a display element's property (`page_dashboard.panes`,
+  `chart_outdoor.lines`, `card_outdoor.high_low`) and the editor sets it. Step 10 links to
+  each one in the editor (`/editor#unit=<element>`). What you chose before stands; an older
+  `[layout]` section still reads, and a save from the editor moves it to its element.
+- **A setting the setup page shows now reaches a plugin's own file.** Once `/things` had
+  saved a plugin (`acurite_access.source_plugin.ini`, say), the station read that file over
+  the settings, so switching the hub off on the setup page was saved where nothing read it:
+  measured, setup said off and the hub stayed on. A setup save now writes a changed setting
+  into the plugin's own file when it has one. Credentials stay where setup puts them.
+
 **1.8.35** · Jan 1, 2027
 - **From a new source to the dashboard, with links the whole way** (SPEC 3.11, step 3). On
   the editor's wiring map, a source plugin's box, or one of your own sources', leads to its

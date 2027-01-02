@@ -469,11 +469,20 @@ def _make_web_handler(write_path: Path, db_path: Path | None = None, sensors: Se
                 except ValueError as e:
                     self._answer(400, f"Not saved: {e}")
                     return
+            own_files = {}
+            if target == "/setup.cgi":
+                # A setting with its own file from /things is saved there (SPEC 3.11 step 4).
+                try:
+                    text, own_files = things.own_files_take(config_path.parent, read_text(config_path), text)
+                except (ValueError, OSError, configparser.Error) as e:
+                    self._answer(400, f"Not saved: {e}")
+                    return
             problem = check_config(text, config_path)
             if problem:
                 self._answer(400, problem)
                 return
             try:
+                things.write_own_files(own_files)
                 if target == "/setup.cgi":
                     # What the page saves that is private goes to secrets.env; config.ini keeps a reference.
                     text = private.move_private(text, config_path)
