@@ -573,6 +573,77 @@ only to the station's own network like setup, and never published.
        reads change in the layout view (the wiring's display boxes lead there). Wiring a
        new source into the database is the next thing to design.
 
+### 3.11 What is left for the editors: the plan (Jan 1, 2027)
+
+Akien, Jan 1: *"make a plan that you can look over and make sure it's all harmonious and
+coherent. then build in the order your plan suggests… it should make any dependencies more
+clear."* Built so far: the page editor (3.10) and `/things` (5.8, one card per source
+plugin, upload and sensor). What neither can do yet is **make a new source**, and that is
+what makes the system grow without new code. So the plan starts there.
+
+**What is there today.** An owner can already add a fetched source with settings alone
+(`[source.river]` with `url`, `every`, `parser = json`; `catalog.own`). But it predates the
+model: a thread of its own fetches it and writes `river.json` itself, past the database
+subscriber; no saddlebag, no key, and no editor can make one.
+
+**The steps, in dependency order:**
+
+1. **The URL source plugin** (structure, no editor; 1.8.33). `source_plugins/url.py`, the
+   first plugin of **many instances**: each `[source.<name>]`, or each
+   `<name>.source_plugin.ini` naming `plugin = url`, is one instance carrying one sensor,
+   `<name>`. A round emits one document reading of that sensor, its saddlebag the host
+   asked, how much came back, and the error if any (never the URL: it may hold a key). The
+   database subscriber keeps it as `<name>.json`, served as `database.<name>.*`, exactly as
+   today, so nothing an owner built on `river` changes. The key, if the service wants one,
+   is `key` in `<name>.source_plugin.creds`, written into the URL where it says `{key}`.
+   What triggers it is its clock (`every`, never faster than a minute). The own-source
+   thread in catalog.py goes, as the quakes thread did in 1.8.18.
+   - *Depends on:* the plugin loader taking more than one file for one plugin (today it
+     refuses a second: "already uses the plugin"). A plugin says it can have many
+     (`MANY = True`); each instance reads its own section, `source.<name>`.
+2. **Add and remove a source on `/things`** (1.8.34). A *New source* card: a name, the
+   address, how often, the key. Saved as `<name>.source_plugin.ini` (and `.creds`) through
+   the door `/things` already has: read back through the station's own reader first, a file
+   it would leave out refused with its reason, then the restart. Each instance is its own
+   card, edited like any plugin's. *Remove* takes its files away, and its name is retired
+   (3.9: a name is never used again), so a later source can't inherit its history.
+   - *Depends on:* step 1 (a pagelet per instance needs instances).
+   - *The name* is checked against every name already taken (sensors' keys, retired ones,
+     the roots, the built-in parts): the same rule `[source.<name>]` is held to today.
+3. **From a new source to the dashboard** (1.8.35). Its values are already in the page
+   editor's palette (`database.<name>.*`) and its box on the wiring map (wiring.json); this
+   step proves the whole way through on a throwaway station with a real address, and adds
+   the missing links: a source's box on the wiring map leads to its `/things` card, and its
+   card leads to its names in the editor.
+   - *Depends on:* step 2.
+4. **One home for each setting** (1.8.36). Each setting gets one page that owns it:
+   - **setup**: the first run and the wrangler's own facts (the hub, the radio, the
+     sensors' names, the place, alerts, updates, backup, publishing, the buttons). A
+     setting shown there for the first run writes the same place its own page does.
+   - **`/things`**: each source plugin, upload and sensor, one card each.
+   - **`/editor`**: everything a face shows.
+   - **config**: every file as text, for the hand that wants it.
+
+   The one setting with two homes today is setup's step 10 (the dashboard's panes, the
+   Outdoor chart's lines, high and low), all of them display elements' properties the
+   editor already edits. Step 10 becomes a line that leads to the editor.
+   - *Depends on:* nothing before it; last because it takes something off a page people use.
+
+**Held together by:**
+- **One name, one thing:** the instance, its sensor and its database names share `<name>`.
+- **The contract boundary:** the plugin only emits; the database subscriber writes what a
+  face reads; a face reads `database.<name>` only (3.4.5).
+- **Keys stay in `.creds`:** never in a saddlebag, wiring.json, a log, or the page.
+- **Old files keep working:** `[source.<name>]` in source.ini or config.ini still reads.
+
+**Room left, not built** (each waits for a need):
+- *Triggers* other than the clock (another source changing, a time of day).
+- *Parsers* other than JSON (CSV, XML, a picture's address).
+- **Maps** as a source: `[maps]` is where the Maps pane's pictures come from, so it
+  belongs on `/things`, not setup or display.ini.
+- **Faces and device settings** (NAMES.md): when one face first needs to differ.
+- **An editable wiring map:** it stays a map; each thing is edited where it lives.
+
 ## 4. Step 3: the widget, built from the map
 
 Anthony's ask, and the Travel Kit's widget, from one piece of code.
